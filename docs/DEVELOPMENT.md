@@ -65,7 +65,7 @@ A tag is a release.
 3. Push a `v<version>` tag.
 
 `.github/workflows/release.yml` runs the tests, builds the wheel, the sdist and the extension zip, and
-publishes a GitHub release with the changelog section as notes (pre-release below 1.0). Running the
+publishes a GitHub release with the changelog section as notes (marked Latest, never a pre-release: `releases/latest` skips them). Running the
 workflow by hand is a dry run: the files are uploaded as a workflow artifact and nothing is published.
 
 ## Agents

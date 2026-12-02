@@ -195,7 +195,7 @@ A tag is a release, cut from `main` by the maintainer: bump those six versions, 
 `## <version> - <YYYY-MM-DD>` section to `CHANGELOG.md`, push a `v<version>` tag; `release.yml` runs the tests,
 builds the wheel/sdist, the extension zip and the desktop apps (macOS signed and notarized; update files signed
 with the updater key; `latest.json` for the app's updater; `SHA256SUMS`), and publishes a GitHub release
-(pre-release below 1.0). App and extension files have fixed names, so `releases/latest/download/<file>` links
+marked Latest (never a pre-release, even below 1.0: `releases/latest` skips pre-releases). App and extension files have fixed names, so `releases/latest/download/<file>` links
 stay valid. Running `release.yml` by hand is a dry run (files as an artifact, nothing published). Before a
 release, run `update-test.yml` by hand (an old build updating to a new one; Linux in CI, Windows installers
 for a real PC). The signing secrets are listed at the top of `release.yml`; losing the updater key means
