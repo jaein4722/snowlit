@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 - 2026-12-11
+
+- The macOS app can create, rename and delete folders again, and every other action that asks first (delete
+  forever, delete a chat, rename a citation key, rename or remove an AI connection) works there too. Its webview
+  shows no browser prompts, so these now ask in the page, the same on every system.
+- Releases are published as the latest release, so the download links and the app's update check find them.
+
 ## 0.2.0 - 2026-12-01
 
 The first release with a desktop app for macOS, Windows and Linux that updates itself, an English interface,
