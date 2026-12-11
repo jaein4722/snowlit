@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, DblpHit, Paper } from "./api";
 import { copyText } from "./clipboard";
 import { t, tn, type Key } from "./i18n";
+import { ask } from "./dialogs";
 
 const LABEL: Record<string, [Key, string]> = {
   dblp: ["bib.status.dblp", "ok"],
@@ -130,8 +131,8 @@ export default function BibPanel({ paper, onChange }: { paper: Paper; onChange: 
       <div className="row wrap">
         {b.raw && <button onClick={async () => { if (await copyText(b.raw) === "copied") { setCopied(true); setTimeout(() => setCopied(false), 1200); } }}>{t(copied ? "bib.copied" : "common.copy")}</button>}
         {b.key && <button className="ghost" onClick={() => copyText(`\\cite{${b.key}}`)}>{t("bib.copyCite")}</button>}
-        {b.key && <button className="ghost" onClick={() => {
-          const k = prompt(t("bib.renamePrompt", { cite: `\\cite{${b.key}}` }), b.key);
+        {b.key && <button className="ghost" onClick={async () => {
+          const k = await ask(t("bib.renamePrompt", { cite: `\\cite{${b.key}}` }), b.key);
           if (k && k !== b.key) run(t("bib.renaming"), () => api.renameKey(paper.id, k));
         }}>{t("bib.renameKey")}</button>}
         <button className="ghost" onClick={() => run(t("bib.resolving"), () => api.resolveBib(paper.id))} disabled={!!busy}>{t("bib.resolve")}</button>

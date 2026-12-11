@@ -292,6 +292,13 @@ button.chatgpt { background: #0d0d0d; color: #fff; border-color: #0d0d0d; border
 .copybib select { border: 1px solid var(--acc); border-left: 0; border-radius: 0 var(--r-sm) var(--r-sm) 0; background: var(--acc2); color: var(--acc); font-size: var(--fs-meta); padding: 0 4px; }
 .copybox textarea { width: 100%; min-height: 220px; font: var(--fs-meta) ui-monospace, SFMono-Regular, Menlo, monospace; }
 .eqdialog { width: 640px; }
+/* ask / confirm / notify (dialogs.tsx): above other dialogs, since Settings opens some of them */
+.dialog-bg { z-index: 70; align-items: center; }
+.dialog { width: 420px; }
+.dialog-msg { margin: 0 0 12px; white-space: pre-line; line-height: 1.5; }
+.dialog input { width: 100%; box-sizing: border-box; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+button.danger { background: var(--warn); border-color: var(--warn); color: #fff; }
 .eqdialog .eq-src { display: block; max-width: 100%; max-height: 180px; margin: 10px auto; background: #fff; border: 1px solid var(--line); border-radius: var(--r-sm); }
 .eqdialog textarea { font: var(--fs-ui-sm) ui-monospace, SFMono-Regular, Menlo, monospace; }
 .eq-preview { overflow-x: auto; padding: 4px 8px; border: 1px dashed var(--line); border-radius: var(--r-sm); margin-bottom: 8px; }

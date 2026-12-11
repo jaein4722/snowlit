@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ChatGPTAuth, conn, ProviderStatus } from "./api";
 import { t, tn, type Key } from "./i18n";
+import { ask, confirmBox, notify } from "./dialogs";
 
 type P = Record<string, any>;
 
@@ -259,15 +260,15 @@ export default function AISettings({ s, setS }: { s: any; setS: (f: (old: any) =
     ...(n.jev?.enabled && n.jev?.route_chat ? (["light", "strong"] as const).filter((k) => n.jev[k] === name).map((k) => t(k === "light" ? "ai.jevLight" : "ai.jevStrong")) : []),
   ];
 
-  const remove = (name: string) => {
+  const remove = async (name: string) => {
     const u = used(s, name);
-    if (u.length && !confirm(t("ai.removeConfirm", { name, features: u.join(", ") }))) return;
+    if (u.length && !(await confirmBox(t("ai.removeConfirm", { name, features: u.join(", ") }), { ok: t("common.delete"), danger: true }))) return;
     update((n) => { delete n.providers[name]; });
   };
-  const rename = (name: string) => {
-    const to = prompt(t("ai.newName"), name)?.trim();
+  const rename = async (name: string) => {
+    const to = await ask(t("ai.newName"), name);
     if (!to || to === name) return;
-    if (s.providers[to]) { alert(t("ai.nameExists", { name: to })); return; }
+    if (s.providers[to]) { await notify(t("ai.nameExists", { name: to })); return; }
     update((n) => {
       n.providers = Object.fromEntries(Object.entries(n.providers).map(([k, v]) => [k === name ? to : k, v]));
       for (const [k] of FEATURES) if (n.features[k] === name) n.features[k] = to;
