@@ -1,5 +1,5 @@
 # A tag is a release. Push v0.1.0 (matching the versions that ci.yml checks, with a "## 0.1.0 - <date>"
-# section in CHANGELOG.md): the tests run, then the Python package, the Chrome extension and the desktop app
+# section in CHANGELOG.md): the tests run, the desktop app is built once, installed and run, then the Python package, the Chrome extension and the desktop app
 # (macOS signed and notarized, Windows and Linux unsigned) are published as a GitHub release, marked
 # Latest (never a pre-release: releases/latest skips pre-releases). The desktop app checks the release's latest.json for updates; its files and the extension's carry no
 # version in their names, so https://github.com/jaein4722/snowlit/releases/latest/download/<file> always gives
@@ -21,11 +21,12 @@ permissions:
   contents: read
 
 jobs:
-  tests:
+  tests:  # everything in ci.yml but the desktop app, which the job below builds once and checks itself
     uses: ./.github/workflows/ci.yml
+    with:
+      skip_desktop: true
 
-  desktop:
-    needs: tests
+  desktop:  # alongside the tests; the release job waits for both
     name: desktop app · ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -128,10 +129,19 @@ jobs:
             cp "$appimage" dist/Snowlit-linux-x86_64.AppImage; sig "$appimage" dist/Snowlit-linux-x86_64.AppImage
           fi
           ls -la dist
+      - name: The app being published installs and runs
+        uses: ./.github/actions/desktop-smoke
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.name }}
           path: dist/
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-${{ matrix.name }}
+          path: shot-*.png
+          if-no-files-found: ignore
 
   release:
     needs: [tests, desktop]
