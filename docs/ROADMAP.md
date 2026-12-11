@@ -38,7 +38,43 @@ Basic UX only, enough for someone new to use it without help; everything else wa
 - Install from a clean clone following the README (macOS).
 - Version 0.1.0 notes.
 
-## 0.2.0 — next release
+## 0.3.0 — next release (draft, 2026-12-11)
+
+Owner's direction: bibliographic accuracy (with a migration of the stored data), Decision APIs in depth, AI
+connections that add and switch models as smoothly as multi-agent tools such as Orca, and bulk actions in the
+library. More may be added.
+
+Before it: 0.2.1 (PR #14 releases as Latest, PR #15 in-page dialogs) and the unmerged
+`feat/translated-pdf-engine`; the third-party licence notices for the built UI.
+
+- **Accuracy and migration.** 5 (published version beyond dblp, with its status scheme) changes bib.json, so it
+  comes with bib.json version 3 and a migration in the existing pattern: back up to `backups/`, safe to run
+  again after an interruption, the library marked with the new format at the end. New: a Snowlit that finds a
+  newer bib.json or library format than it knows opens the library read-only and says why, instead of
+  dropping fields when it writes (another device not yet updated).
+- **Decision APIs.** 1, 2, 23. One set of question definitions (same work; is the published version of) with
+  an adapter per API: OpenRouter Decisions (Jev, Gemini Decision 1 and the other decision models it lists under
+  `output_modalities=decisions`) and OpenAI `/v1/decisions` (`gpt-6-luna`; `input`, a `questions` array,
+  `predicate` instead of `noul`). Accept/veto only, default off; a failed call leaves the entry for the user and
+  never moves to another paid provider. The evaluation set (23) runs offline from recorded responses, and a
+  live script compares models on false accepts and abstentions.
+- **AI connections.** 30 plus a connection catalog modelled on how multi-agent tools such as Orca work; the
+  logic is reimplemented, no code is copied. One declarative spec per provider (binary, prompt delivery, model
+  and effort flags, a seed model list and an optional discovery command whose result is laid over the seed),
+  effort levels per model, a short discovery cache, CLI detection by PATH, then the usual install folders, then
+  a path the user gives, sign-in checked by exit code, installed and available CLIs listed apart with an
+  install link. Not taken: anything that drives the Codex CLI or `chatgpt.com/backend-api`, reading another
+  tool's credentials, scanning `~/.claude`.
+- **No sessions left behind; Snowlit keeps the record.** Snowlit runs papers, not coding agents: a CLI call
+  leaves no session of its own (the Claude CLI always gets `--no-session-persistence`, not only in lean mode;
+  today a non-lean call leaves a session per temporary folder in `~/.claude/projects`). What the AI answered is
+  kept by Snowlit in the paper's folder as plain files, as summaries, chats, highlights and translation notes
+  already are; selection explanations are not kept yet. The token usage log (32) is the per-machine side.
+- **Library bulk actions.** Check several papers (click, Shift for a range, select all): move to the trash with
+  one undo, add to or remove from a folder, export their `.bib`; in the trash, restore or delete them for good.
+  After PR #15, which changes the same screen.
+
+## 0.2.0 (released 2026-12-01)
 
 One release, no 0.1.x in between. The packaged app brings more users, and changing the library's stored
 data after that means migrations for everyone. So the rule for bibliography work: what changes stored data
@@ -89,9 +125,10 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
 11. Q&A evidence: ask for short verbatim quotes as evidence, anchor them in the PDF like highlights,
     click → jump + flash. Mark claims not found in the paper.
 12. Prompts out of code: `prompts/*.md` defaults + per-feature overrides in settings.
-13. Speed: reuse a session per paper/chat for Claude (`claude --resume`, long-lived
-    `claude --input-format stream-json`) so the paper text is sent once. ChatGPT route: no
-    `previous_response_id` over HTTP; check whether prompt caching or WebSocket continuation helps.
+13. Speed: send the paper text once per conversation without leaving CLI sessions behind (no
+    `claude --resume`: sessions are not kept, see 0.3.0); a long-lived `claude --input-format stream-json`
+    process for the length of one chat is still possible. ChatGPT route: no `previous_response_id` over HTTP;
+    check whether prompt caching or WebSocket continuation helps.
 13a. ChatGPT: several saved accounts (picker), and the "Using ChatGPT plan · Manage usage" hint near the chat box
     per OpenAI's UI guidelines.
 

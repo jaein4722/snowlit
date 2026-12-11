@@ -83,7 +83,7 @@ Legend: ✅ have · 🟡 partial · ❌ missing · 🚫 marked "out of scope" in
 | Tags, AI keywords → tags ⚠ | Field only | ❌ | ROADMAP #18 |
 | Star ratings ⚠ | None | ❌ | |
 | Recently opened papers ⚠ | None | ❌ | |
-| Trash (restore within 30 days) ⚠ | Permanent delete right away | ❌ | A trash matters even more because the library is a synced folder |
+| Trash (restore within 30 days) ⚠ | Trash with restore and an undo after delete | ✅ | Selecting several papers at once is planned for 0.3.0 |
 | PDF ZIP export ⚠ | None | ❌ | |
 | Zotero import ⚠ | None | ❌ | Together with .bib import (#14) |
 
