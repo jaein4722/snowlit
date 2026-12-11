@@ -133,7 +133,7 @@ jobs:
         uses: ./.github/actions/desktop-smoke
       - uses: actions/upload-artifact@v7
         with:
-          name: desktop-${{ matrix.name }}
+          name: release-app-${{ matrix.name }}  # its own prefix: the release job takes every release-app-*
           path: dist/
       - name: Screenshots
         if: always()
@@ -176,7 +176,7 @@ jobs:
       - name: The desktop apps
         uses: actions/download-artifact@v8
         with:
-          pattern: desktop-*
+          pattern: release-app-*
           path: dist
           merge-multiple: true
 
