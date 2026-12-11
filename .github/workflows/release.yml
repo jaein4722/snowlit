@@ -1,7 +1,7 @@
 # A tag is a release. Push v0.1.0 (matching the versions that ci.yml checks, with a "## 0.1.0 - <date>"
 # section in CHANGELOG.md): the tests run, then the Python package, the Chrome extension and the desktop app
-# (macOS signed and notarized, Windows and Linux unsigned) are published as a GitHub release (pre-release
-# below 1.0). The desktop app checks the release's latest.json for updates; its files and the extension's carry no
+# (macOS signed and notarized, Windows and Linux unsigned) are published as a GitHub release, marked
+# Latest (never a pre-release: releases/latest skips pre-releases). The desktop app checks the release's latest.json for updates; its files and the extension's carry no
 # version in their names, so https://github.com/jaein4722/snowlit/releases/latest/download/<file> always gives
 # the newest (the wheel and sdist keep theirs: pip needs it). SHA256SUMS lists every file. Run it by hand for a dry run: it builds and uploads the files as a workflow artifact, publishes
 # nothing; without the Apple secrets the dry run's macOS app is unsigned.
@@ -201,5 +201,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          pre=""; case "$VERSION" in 0.*) pre="--prerelease";; esac
-          gh release create "$GITHUB_REF_NAME" dist/* --title "Snowlit $VERSION" --notes-file "$NOTES_PATH" $pre
+          # Not a pre-release, even below 1.0: releases/latest/download/<file> (the downloads and the app's
+          # update check) skips pre-releases.
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Snowlit $VERSION" --notes-file "$NOTES_PATH" --latest
