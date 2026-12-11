@@ -35,6 +35,7 @@ import Library from "./Library";
 import Reader from "./Reader";
 import Settings from "./Settings";
 import UpdateBanner from "./UpdateBanner";
+import { DialogHost } from "./dialogs";
 
 function useHash() {
   const [h, setH] = useState(location.hash);
@@ -86,6 +87,7 @@ function App() {
       {page}
       {showSettings && <Settings onClose={() => setShowSettings(false)} />}
       <UpdateBanner />
+      <DialogHost />
     </>
   );
 }

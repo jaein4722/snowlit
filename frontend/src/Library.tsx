@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, Folder, PaperSummary } from "./api";
+import { ask, confirmBox, notify } from "./dialogs";
 import { go } from "./main";
 import { BibBadge } from "./BibPanel";
 import { copyText } from "./clipboard";
@@ -18,15 +19,15 @@ function FolderNode({ f, all, sel, setSel, depth, onDropPaper, reload }: {
   const [over, setOver] = useState(false);
   const active = sel.kind === "folder" && sel.id === f.id;
   const rename = async () => {
-    const n = prompt(t("lib.folderName"), f.name);
+    const n = await ask(t("lib.folderName"), f.name);
     if (n && n !== f.name) { await api.updateFolder(f.id, { name: n }); reload(); }
   };
   const addSub = async () => {
-    const n = prompt(t("lib.subfolderName"));
+    const n = await ask(t("lib.subfolderName"));
     if (n) { await api.createFolder(n, f.id); setOpen(true); reload(); }
   };
   const del = async () => {
-    if (confirm(t("lib.deleteFolderConfirm", { name: f.name }))) { await api.deleteFolder(f.id); setSel({ kind: "all" }); reload(); }
+    if (await confirmBox(t("lib.deleteFolderConfirm", { name: f.name }), { ok: t("common.delete"), danger: true })) { await api.deleteFolder(f.id); setSel({ kind: "all" }); reload(); }
   };
   return (
     <>
@@ -41,7 +42,7 @@ function FolderNode({ f, all, sel, setSel, depth, onDropPaper, reload }: {
           const pid = e.dataTransfer.getData("snowlit/paper");
           const fid = e.dataTransfer.getData("snowlit/folder");
           if (pid) onDropPaper(pid, f.id);
-          if (fid && fid !== f.id) { try { await api.updateFolder(fid, { parent: f.id }); reload(); } catch (err: any) { alert(err.message); } }
+          if (fid && fid !== f.id) { try { await api.updateFolder(fid, { parent: f.id }); reload(); } catch (err: any) { notify(err.message); } }
         }}
         draggable
         onDragStart={(e) => e.dataTransfer.setData("snowlit/folder", f.id)}
@@ -150,7 +151,7 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
     try { await api.restorePaper(p.id); if (undo?.id === p.id) setUndo(null); reload(); } catch (e: any) { setErr(e.message); }
   };
   const purge = async (p: PaperSummary) => {
-    if (confirm(t("lib.purgeConfirm", { title: p.title || t("common.untitled") }))) { await api.purgePaper(p.id); reload(); }
+    if (await confirmBox(t("lib.purgeConfirm", { title: p.title || t("common.untitled") }), { ok: t("common.delete"), danger: true })) { await api.purgePaper(p.id); reload(); }
   };
   const copyBib = async () => {
     const text = api.exportText(curFolder);
@@ -178,7 +179,7 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
         <div className={"folder" + (sel.kind === "all" ? " active" : "")} onClick={() => setSel({ kind: "all" })}><LibraryIcon size={16} />{t("lib.all")}</div>
         <div className={"folder" + (sel.kind === "unfiled" ? " active" : "")} onClick={() => setSel({ kind: "unfiled" })}><Inbox size={16} />{t("lib.unfiled")}</div>
         <div className={"folder" + (inTrash ? " active" : "")} onClick={() => setSel({ kind: "trash" })}><Trash2 size={16} />{t("lib.trash")}{trashCount > 0 && <small className="fcount">{trashCount}</small>}</div>
-        <div className="side-h">{t("common.folders")} <button className="icon" title={t("lib.newFolderName")} aria-label={t("lib.newFolderName")} onClick={async () => { const n = prompt(t("lib.newFolderName")); if (n) { await api.createFolder(n, null); loadFolders(); } }}><FolderPlus size={15} /></button></div>
+        <div className="side-h">{t("common.folders")} <button className="icon" title={t("lib.newFolderName")} aria-label={t("lib.newFolderName")} onClick={async () => { const n = await ask(t("lib.newFolderName")); if (n) { await api.createFolder(n, null); loadFolders(); } }}><FolderPlus size={15} /></button></div>
         <div className="tree"
           onDragOver={(e) => { if (e.dataTransfer.types.includes("snowlit/folder")) e.preventDefault(); }}
           onDrop={async (e) => { const fid = e.dataTransfer.getData("snowlit/folder"); if (fid && e.target === e.currentTarget) { await api.updateFolder(fid, { parent: null }); loadFolders(); } }}>

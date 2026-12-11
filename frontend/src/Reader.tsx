@@ -8,6 +8,7 @@ import { copyText } from "./clipboard";
 import EquationDialog from "./Equation";
 import CitationCard, { entryAt } from "./Citation";
 import { t, type Key } from "./i18n";
+import { confirmBox } from "./dialogs";
 import { typeLabel } from "./AISettings";
 import { isDark, setTheme } from "./theme";
 import type { EqRegion, RefEntry } from "./api";
@@ -499,7 +500,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                       {chats.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
                     </select>
                     <button className="icon" title={t("reader.newChat")} aria-label={t("reader.newChat")} onClick={async () => { const c = await api.newChat(id); setChats([c, ...chats]); setChatId(c.id); }}><Plus size={15} /></button>
-                    {chatId && <button className="icon" title={t("common.delete")} aria-label={t("common.delete")} onClick={async () => { if (!confirm(t("reader.deleteChatConfirm"))) return; await api.deleteChat(id, chatId); const rest = chats.filter((c) => c.id !== chatId); setChats(rest); setChatId(rest[0]?.id || null); }}><X size={15} /></button>}
+                    {chatId && <button className="icon" title={t("common.delete")} aria-label={t("common.delete")} onClick={async () => { if (!(await confirmBox(t("reader.deleteChatConfirm"), { ok: t("common.delete"), danger: true }))) return; await api.deleteChat(id, chatId); const rest = chats.filter((c) => c.id !== chatId); setChats(rest); setChatId(rest[0]?.id || null); }}><X size={15} /></button>}
                   </div>
                   <div className="msgs">
                     {!curChat?.messages.length && <p className="hint">{t("reader.chatHint")}</p>}
