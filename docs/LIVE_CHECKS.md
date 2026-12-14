@@ -6,6 +6,12 @@ this file records the runs that did not. Update it when a check is run again or 
 Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then verified live), **not verified**
 (with the reason). Translation is not covered here (it is being reworked separately).
 
+## 2026-12-14 (macOS, Chrome, isolated server, scratch copies of two published papers set in Times)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Highlight and selection alignment | 21 three-word highlights at the start, middle and end of lines on page 2 of a one-column and a two-column paper; each highlight's drawn box compared with its glyph boxes from PyMuPDF, at two zoom levels and on a page turned 90°; a drag selection checked by eye | fixed: the text layer was set in sans-serif, so mid-line highlights were off by up to 5 px (about a letter) at 130 %, and the selection with them; set in the PDF's own fonts, they are within 1 px except at punctuation outside the highlight. the turned page too. Ligatures (ﬁ) now match too |
+
 ## 2026-12-14 (macOS, Chrome, isolated server: temporary HOME, file secret store, a six-page scratch paper, a fake translator command that can be slowed or made to fail)
 
 | Area | How it was checked | Result |
