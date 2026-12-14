@@ -4,7 +4,7 @@
     "description": "Extension name"
   },
   "extDescription": {
-    "message": "보고 있는 논문(arXiv, DOI, PDF)을 내 Snowlit 라이브러리로 가져와 엽니다.",
+    "message": "보고 있는 arXiv 논문이나 DOI, PDF를 내 Snowlit 라이브러리로 가져옵니다. 실행 중인 Snowlit 앱 또는 서버가 필요합니다.",
     "description": "Store description"
   },
   "actionTitle": {
@@ -85,7 +85,7 @@
     "description": "Server address label"
   },
   "optionsServerHint": {
-    "message": "로컬이면 http://localhost:8765, 홈서버면 그 주소",
+    "message": "이 컴퓨터는 http://localhost:8765, 원격 서버는 HTTPS 주소를 입력하세요.",
     "description": "Server address hint"
   },
   "optionsToken": {
@@ -93,7 +93,7 @@
     "description": "Token label"
   },
   "optionsTokenHint": {
-    "message": "서버를 토큰으로 보호했다면 같은 값",
+    "message": "토큰이 필요한 서버만 입력하세요. 확장 프로그램은 브라우저를 종료할 때까지 기억합니다.",
     "description": "Token hint"
   },
   "optionsSave": {
@@ -116,5 +116,39 @@
   "optionsSavedOffline": {
     "message": "저장됨 · 서버에 연결할 수 없음",
     "description": "Saved, server unreachable"
+  },
+  "popupHint": {
+    "message": "선택한 논문의 주소 또는 PDF를 내 Snowlit 서버로 보냅니다."
+  },
+  "invalidServer": {
+    "message": "서버 주소를 확인하세요. HTTP는 localhost와 127.0.0.1에서만 사용할 수 있습니다. 원격 서버에는 HTTPS를 사용하세요."
+  },
+  "unsupportedPage": {
+    "message": "웹에서 논문 페이지나 PDF를 연 뒤 다시 시도하세요. 로컬 파일은 Snowlit에서 직접 올릴 수 있습니다."
+  },
+  "insecurePdf": {
+    "message": "HTTPS로 PDF를 열거나 내려받은 파일을 Snowlit에 직접 올려 주세요."
+  },
+  "serverPermission": {
+    "message": "서버 설정을 열고 저장을 눌러 Snowlit 서버 접근을 허용해 주세요."
+  },
+  "hostDenied": {
+    "message": "$HOST$ 접근을 허용하지 않아 작업을 중단했습니다.",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadFailed": {
+    "message": "PDF를 내려받지 못했습니다(HTTP $STATUS$). 브라우저에서 PDF를 열고 다시 시도하세요.",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "openFinalPdf": {
+    "message": "PDF를 직접 열고 다시 시도해 주세요. 주소가 바뀌거나 연결할 수 없어 다운로드를 중단했습니다."
   }
 }

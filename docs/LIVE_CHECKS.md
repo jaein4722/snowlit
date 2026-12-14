@@ -6,6 +6,14 @@ this file records the runs that did not. Update it when a check is run again or 
 Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then verified live), **not verified**
 (with the reason). Translation is not covered here (it is being reworked separately).
 
+## 2026-12-14 (Chrome for Testing on macOS, disposable profile and local test server)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Extension settings | Loaded the unpacked extension, inspected grants, saved a loopback address with a test token, then tried a non-local HTTP address | verified: only localhost and 127.0.0.1 granted, token in session storage only, remote HTTP rejected and the previous setting kept |
+| 0.3.0 extension ZIP and server wheel | Checked both versions at runtime and loaded the unpacked ZIP into Chrome for Testing and connected to a local Snowlit process with a temporary library. Sent the public arXiv address for 1706.03762 twice via the popup's worker message. | verified: both reader tabs displayed text on page one of 15 and neither URL contained a token. The second import left a single library entry. |
+| Extension import | Opened the real popup programmatically and clicked Import on a local DOI path and a test PDF response. Supplied an arXiv URL to the worker from the popup. | verified: identifier and file requests reached the expected endpoints, tabs opened without the token. The programmatic popup does not grant activeTab on an arbitrary site. A manual toolbar click, host prompt, menu, shortcut and institutional login still need release checks. |
+
 ## 2026-12-14 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library, outbound network sent to a closed port; 0.3.0 branches merged together, third round)
 
 | Area | How it was checked | Result |

@@ -1,5 +1,6 @@
 {
   "manifest_version": 3,
+  "minimum_chrome_version": "102",
   "name": "__MSG_extName__",
   "default_locale": "ko",
   "version": "0.2.1",
@@ -9,7 +10,8 @@
   "background": { "service_worker": "background.js", "type": "module" },
   "options_page": "options.html",
   "permissions": ["activeTab", "contextMenus", "storage"],
-  "host_permissions": ["<all_urls>"],
+  "host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
+  "optional_host_permissions": ["https://*/*"],
   "commands": {
     "import-current": { "suggested_key": { "default": "Alt+Shift+F" }, "description": "__MSG_commandImport__" }
   },

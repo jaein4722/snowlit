@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Chrome extension installs with access to localhost and 127.0.0.1. It asks for individual HTTPS hosts
+  when saving a remote server or importing a direct PDF. Remote HTTP addresses must switch to HTTPS.
+  Server tokens move out of Chrome Sync and last for the browser session. The reader signs in separately.
+
 - Decision APIs as a pluggable verifier: the check of near-matching dblp records and the chat router can use
   OpenRouter's Decisions API (Jev, Gemini Decision 1 and the other decision models it lists) or OpenAI's
   Decisions API (`gpt-6-luna`), still off by default. A refused or missing answer is no longer counted as a
