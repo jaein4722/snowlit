@@ -356,6 +356,8 @@ def test_library_search_matches_every_word_without_case_or_accents(tmp_path, mon
     assert ids("1706.03762") == [b["id"]] and ids("10.1214/009053607000000677") == [a["id"]]
     assert ids("kernels") == [a["id"]]  # tags
     assert ids("ＡＴＴＥＮＴＩＯＮ") == [b["id"]]  # full-width letters fold too
+    # a preprint's published version: its DOI is in the bibliographic record only
+    assert "10.5555/published.1" in server._searchable({"bib": {"record": {"doi": "10.5555/PUBLISHED.1", "eprint": "2401.00001"}}})
 
 
 def test_token_mode(tmp_path, monkeypatch):

@@ -286,9 +286,10 @@ def _fold(s: str) -> str:
 def _searchable(p: dict) -> str:
     """What the library search looks in: title, authors, venue (full and short), year, cite key, DOI, arXiv id, tags."""
     b = p.get("bib", {})
-    parts = [p.get("title", ""), " ".join(p.get("authors", [])), p.get("venue", ""),
-             (b.get("record") or {}).get("venue_short", ""), str(p.get("year", "") or ""), b.get("key", ""),
-             p.get("doi", ""), p.get("arxiv_id", ""), " ".join(p.get("tags", []))]
+    rec = b.get("record") or {}  # a preprint's published DOI is in its record, not in the paper's own identifiers
+    parts = [p.get("title", ""), " ".join(p.get("authors", [])), p.get("venue", ""), rec.get("venue_short", ""),
+             str(p.get("year", "") or ""), b.get("key", ""), p.get("doi", ""), p.get("arxiv_id", ""),
+             rec.get("doi", ""), rec.get("eprint", ""), " ".join(p.get("tags", []))]
     return _fold(" ".join(x for x in parts if isinstance(x, str)))
 
 
