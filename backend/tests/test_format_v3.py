@@ -16,6 +16,8 @@ HIT = {"key": "conf/iccv/KirillovMRMRGXW23", "title": "Segment Anything", "venue
 
 
 def _write_ro(path, data):
+    if path.exists():  # Windows cannot replace a read-only destination during simulated sync.
+        path.chmod(stat.S_IRUSR | stat.S_IWUSR)
     atomic_write_json(path, data)
     os.chmod(path, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)  # as 0.2 left them
 
@@ -380,7 +382,7 @@ def test_a_newer_file_synced_in_after_its_backup_is_not_overwritten(tmp_path, mo
 
     def sync_arrives(lib, step, stamp, directory, names):
         real(lib, step, stamp, directory, names)
-        atomic_write_json(d / "identity.json", newer)
+        _write_ro(d / "identity.json", newer)
     monkeypatch.setattr(bib_store, "_backup", sync_arrives)
     L = Library(root)
     with pytest.raises(ValueError):
