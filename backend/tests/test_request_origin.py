@@ -35,3 +35,12 @@ def test_json_requests_require_json_content_type(client, headers):
     result = client.put("/api/settings", content=b'{"ui_language":"en"}', headers=headers)
     assert result.status_code == 415
     assert client.get("/api/settings").json()["ui_language"] == "auto"
+
+
+def test_token_protected_reader_can_use_its_own_origin(client, monkeypatch):
+    monkeypatch.setenv("SNOWLIT_TOKEN", "reader-token")
+    origin = "https://snowlit.example:8765"
+    with TestClient(server.app, base_url=origin) as remote:
+        response = remote.post("/api/folders", json={"name": "Reading"},
+                               headers={"origin": origin, "x-snowlit-token": "reader-token"})
+    assert response.status_code == 200
