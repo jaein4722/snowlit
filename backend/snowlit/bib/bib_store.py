@@ -86,6 +86,24 @@ class UserPaste:
 READ_ONLY = True
 
 
+def version_problem(lib: Library, directory: Path, *, creating: bool = False):
+    """Check the complete pair before any file is changed, including on a synced or trashed paper."""
+    paths = [directory / BIB_FILE, directory / ID_FILE]
+    for path in paths:
+        if not path.exists():
+            # A v1 migration can resume a partial pair while its original entry is still in meta.json.
+            partial = any(other.exists() for other in paths)
+            legacy = (read_json(directory / "meta.json") or {}).get("bib") or {}
+            if not creating and (lib.format >= FORMAT or (partial and "raw" not in legacy)):
+                return tr("library.missingFile", file=path.relative_to(lib.root))
+            continue
+        data = read_json(path)
+        version = data.get("version", 1) if isinstance(data, dict) else None
+        if type(version) is not int or version > VERSION:
+            return tr("library.newerFormat", format=f"{path.relative_to(lib.root)} ({version})")
+    return None
+
+
 def _write(path: Path, data: dict, lib: Library) -> None:
     lib.check_writable()
     if path.exists():
@@ -109,14 +127,16 @@ def read_identity(lib: Library, pid: str) -> dict:
     return read_json(lib.pdir(pid) / ID_FILE) or {}
 
 
-def _store(lib: Library, meta: dict) -> dict:
+def _store(lib: Library, meta: dict, directory: Path | None = None, *, creating: bool = False) -> dict:
+    directory = directory or lib.pdir(meta["id"])
+    lib.check_writable(directory, creating=creating)
     b = meta.get("bib") or {}
     core = {"_notice": NOTICE, "version": VERSION} | {k: b.get(k) for k in CORE if k in b}
     record = b.get("record") or {}
     identity = {"_notice": NOTICE, "version": VERSION, "arxiv_id": meta.get("arxiv_id", ""), "doi": meta.get("doi", ""),
                 "dblp_key": record.get("dblp_key", ""), "key": b.get("key", "")}
-    _write(lib.pdir(meta["id"]) / BIB_FILE, core, lib)
-    _write(lib.pdir(meta["id"]) / ID_FILE, identity, lib)
+    _write(directory / BIB_FILE, core, lib)
+    _write(directory / ID_FILE, identity, lib)
     lib.forget(meta["id"])
     return meta
 
@@ -401,7 +421,7 @@ def init_paper(lib: Library, meta: dict) -> dict:
     """A new paper: an empty (unresolved) entry and the identifiers it was created with."""
     meta["bib"] = {"raw": "", "status": "unresolved", "source_url": "", "is_preprint": False} | {
         k: v for k, v in (meta.get("bib") or {}).items() if k not in CORE}
-    return _store(lib, meta)
+    return _store(lib, meta, creating=True)
 
 
 def set_identifiers(lib: Library, meta: dict, *, arxiv_id: str | None = None, doi: str | None = None) -> dict:
@@ -425,7 +445,7 @@ def migrate(lib: Library) -> int:
         return 0
     stamp = time.strftime("%Y%m%d-%H%M%S")
     moved = 0
-    for d in sorted((lib.root / "papers").iterdir()):
+    for d in sorted([*lib.paper_dirs(), *lib.paper_dirs("trash")]):
         meta_path = d / "meta.json"
         if not d.is_dir() or not meta_path.exists():
             continue
@@ -438,8 +458,11 @@ def migrate(lib: Library) -> int:
         backup = lib.root / "backups" / f"layout-v2-{stamp}" / d.name
         backup.mkdir(parents=True, exist_ok=True)
         shutil.copy2(meta_path, backup / "meta.json")
-        _store(lib, old)
-        lib.save_meta(old)  # rewrites meta.json without the bibliographic fields
+        _store(lib, old, d)
+        if d.parent.name == "trash":
+            lib._save_meta_at(d, old)
+        else:
+            lib.save_meta(old)  # rewrites meta.json without the bibliographic fields
         moved += 1
     lib.set_format(FORMAT)
     notice = lib.root / "AGENTS.md"

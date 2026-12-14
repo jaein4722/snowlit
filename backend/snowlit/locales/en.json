@@ -1,4 +1,7 @@
 {
+  "library.migrationFailed": "The library is read-only because migration failed ({error}).",
+  "library.missingFile": "The library is read-only because {file} is missing.",
+  "library.invalidFile": "Cannot safely read {file}. The library is read-only.",
   "server.foreignOrigin": "This website cannot make changes to Snowlit.",
   "server.contentType": "Send JSON as application/json or upload a PDF as multipart/form-data.",
   "library.newFolder": "New folder",

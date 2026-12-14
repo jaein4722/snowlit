@@ -22,7 +22,7 @@ from .ai import features as ai
 from .ai import chatgpt
 from .ai.providers import Msg, ProviderError, make_provider, preview
 from .bib.bibtex import parse_entry
-from .storage import Library
+from .storage import Library, LibraryReadOnly
 from . import i18n
 from .i18n import t as tr
 
@@ -53,31 +53,36 @@ app.add_middleware(
 )
 
 _state: dict = {}
+_state_lock = threading.RLock()
 
 
 def cfg() -> dict:
-    if "cfg" not in _state:
-        _state["cfg"] = config.runtime(config.load_stored(), **_state.get("overrides", {}))
-    return _state["cfg"]
+    with _state_lock:
+        if "cfg" not in _state:
+            _state["cfg"] = config.runtime(config.load_stored(), **_state.get("overrides", {}))
+        return _state["cfg"]
 
 
 def lib() -> Library:
-    root = cfg()["library_dir"]
-    if _state.get("lib_root") != root:
-        _state["lib"] = Library(root)
-        _state["lib_root"] = root
-        from .bib import bib_store
-        bib_store.READ_ONLY = bool(cfg().get("bib_readonly_files", True))
-        bib_store.migrate(_state["lib"])  # bibliographic data out of meta.json (backed up first; once)
-        try:
-            _state["lib"].purge_trash()  # papers trashed more than 30 days ago
-        except Exception:
-            pass
-        try:  # stored entries follow the current renderer and settings (keys unchanged)
-            service.rerender_all(_state["lib"], cfg())
-        except Exception:
-            pass
-    return _state["lib"]
+    from .bib import bib_store
+    with _state_lock:
+        c = cfg()
+        root = c["library_dir"]
+        if _state.get("lib_root") == root:
+            return _state["lib"]
+        candidate = Library(root)
+        bib_store.READ_ONLY = bool(c.get("bib_readonly_files", True))
+        if not candidate.read_only:
+            try:
+                bib_store.migrate(candidate)
+            except Exception as exc:
+                # This request can still read. Leave initialization pending for the next one.
+                candidate.read_only_reason = tr("library.migrationFailed", error=exc)
+                return candidate
+            candidate.purge_trash()
+            service.rerender_all(candidate, c)
+        _state.update(lib=candidate, lib_root=root)
+        return candidate
 
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "::1"}
@@ -116,7 +121,14 @@ async def guard(request: Request, call_next):
     return await call_next(request)
 
 
+@app.exception_handler(LibraryReadOnly)
+async def library_read_only(request, exc):
+    return JSONResponse({"detail": str(exc)}, status_code=409)
+
+
 def _err(e: Exception):
+    if isinstance(e, LibraryReadOnly):
+        raise e
     if isinstance(e, KeyError):
         raise HTTPException(404, tr("server.notFound"))
     if isinstance(e, (ValueError, ProviderError)):
@@ -127,7 +139,9 @@ def _err(e: Exception):
 # ---------------- health / settings ----------------
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version": app.version, "library": str(lib().root)}
+    library = lib()
+    return {"ok": True, "version": app.version, "library": str(library.root),
+            "read_only": library.read_only, "read_only_reason": library.read_only_reason}
 
 
 @app.get("/api/settings")
