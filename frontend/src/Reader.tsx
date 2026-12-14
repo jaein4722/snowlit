@@ -355,19 +355,27 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
   /** Translate the pages not done yet, two at a time. A page that fails is skipped (and tried again on the next
    *  run); three failures in a row stop the run, as the AI itself is then most likely unreachable. */
   const runFull = async () => {
-    const st = await api.translationStatus(id);
+    if (fullRun.current) return;  // a double click: one run at a time
+    const ctl = new AbortController();  // before the first await, so leaving the paper meanwhile cancels it
+    fullAbort.current = ctl;
+    fullRun.current = true; setFullBusy(true); setErr("");
+    let st: TranslationStatus;
+    try { st = await api.translationStatus(id); } catch (e: any) { fullRun.current = false; setFullBusy(false); setErr(e.message || String(e)); return; }
+    if (ctl.signal.aborted) { setFullBusy(false); return; }
     const done = new Set(st.done);
     const todo = Array.from({ length: st.total }, (_, i) => i + 1).filter((n) => !done.has(n));
-    const ctl = new AbortController();
-    fullAbort.current = ctl;
-    fullRun.current = true; setFullBusy(true); setErr(""); setFull(st);
+    setFull(st);
+    // A page the hover or translated-PDF view already asked for is shared, without this run's signal: Stop then
+    // stops waiting for it (the view still gets its answer).
+    const stopped = new Promise<never>((_, no) => ctl.signal.addEventListener("abort", () => no(new DOMException("", "AbortError"))));
+    stopped.catch(() => {});
     const failed: number[] = [];
     let streak = 0, why = "";
     const worker = async () => {
       while (fullRun.current && todo.length) {
         const n = todo.shift()!;
         try {
-          await loadBlocks(n, false, ctl.signal); done.add(n); streak = 0;
+          await Promise.race([loadBlocks(n, false, ctl.signal), stopped]); done.add(n); streak = 0;
           setFull((f) => f && { ...f, done: [...done].sort((a, b) => a - b) });
         } catch (e: any) {
           if (ctl.signal.aborted) return;
