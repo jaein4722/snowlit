@@ -1,11 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-14
+
+Import an existing BibTeX library, check citations in a LaTeX manuscript and compare published versions
+across dblp, Crossref and arXiv. You can now organize papers in bulk, revisit saved explanations and
+choose a model for each AI feature.
+
+**Before opening a shared library**, update Snowlit on every device. The first open backs up changed files
+to `backups/` and migrates the library to format 3. Snowlit 0.2.x opens a format 3 library read-only.
 
 - The Chrome extension installs with access to localhost and 127.0.0.1. It asks for individual HTTPS hosts
   when saving a remote server or importing a direct PDF. Remote HTTP addresses must switch to HTTPS.
   Server tokens move out of Chrome Sync and last for the browser session. The reader signs in separately.
-
 - Decision APIs as a pluggable verifier: the check of near-matching dblp records and the chat router can use
   OpenRouter's Decisions API (Jev, Gemini Decision 1 and the other decision models it lists) or OpenAI's
   Decisions API (`gpt-6-luna`), still off by default. A refused or missing answer is no longer counted as a
@@ -28,9 +34,6 @@
 - A saved API key goes only to the address it was saved for. Changing a connection's address or kind clears its
   saved key unless a new one is typed with it (the row says so), and Test and the model list never send the
   saved key to an address still being typed. A failed connection test is logged as failed in token usage.
-- The library moves to format 3 (`bib.json` version 3) when this version first opens it; every changed file is
-  backed up to `backups/` first. Update Snowlit on every device that shares the library: older versions open
-  it read-only.
 - A library, or a paper, written by a newer Snowlit opens read-only with a banner saying why, instead of losing
   what this version doesn't know when it writes. AI features whose answer would be kept say so before asking the
   model, so no usage is spent on it.
