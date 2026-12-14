@@ -106,7 +106,10 @@ export function withToken(path: string) {
 /** fetch, with "the server can't be reached" said in the user's language instead of "Failed to fetch". */
 async function reach(input: string, init: RequestInit): Promise<Response> {
   try { return await fetch(input, init); }
-  catch { throw Object.assign(new Error(t("api.unreachable")), { status: 0 }); }
+  catch (e: any) {
+    if (e?.name === "AbortError") throw e;  // the caller cancelled it: not a connection problem
+    throw Object.assign(new Error(t("api.unreachable")), { status: 0 });
+  }
 }
 
 /** Sent after the server took a settings change (decisions.ts asks for the verifier again). */
@@ -172,7 +175,9 @@ export type ChatGPTAuth = {
 
 export type StreamHandlers ={ onDelta?: (text: string, full: string) => void; onStatus?: (text: string) => void;
   /** status events of long jobs carry how far they are (n of total) */
-  onProgress?: (ev: { text: string; n?: number; total?: number }) => void };
+  onProgress?: (ev: { text: string; n?: number; total?: number }) => void;
+  /** cancels the request; the server then stops the AI call (the promise rejects with an AbortError) */
+  signal?: AbortSignal };
 
 /** .bib import (roadmap 14): what each entry of the user's file would become. */
 export type ImportAction = "add" | "paste" | "file" | "rename" | "skip";
@@ -203,7 +208,7 @@ export type ImportResult = {
 async function stream<T>(path: string, body: unknown, h: StreamHandlers = {}): Promise<T> {
   const headers: Record<string, string> = { "content-type": "application/json", "x-snowlit-lang": language() };
   if (conn.token) headers["x-snowlit-token"] = conn.token;
-  const r = await reach(url(path), { method: "POST", headers, body: JSON.stringify(body ?? {}) });
+  const r = await reach(url(path), { method: "POST", headers, body: JSON.stringify(body ?? {}), signal: h.signal });
   if (!r.ok || !r.body) {
     let msg = `${r.status}`;
     try { msg = (await r.json()).detail || msg; } catch { /* ignore */ }
@@ -245,7 +250,7 @@ const exportPath = (folder: string | null, ids?: string[]) =>
 export const api = {
   stream: <T = AIText>(id: string, kind: string, body: unknown, h: StreamHandlers, force = false) =>
     stream<T>(`/api/papers/${id}/stream/${kind}${force ? "?force=true" : ""}`, body, h),
-  streamChat: (id: string, cid: string, message: string, opts: { images?: string[]; quote?: string; page?: number }, h: StreamHandlers) =>
+  streamChat: (id: string, cid: string, message: string, opts: { images?: string[]; quote?: string; page?: number; use?: { connection: string; model: string } }, h: StreamHandlers) =>
     stream<Chat>(`/api/papers/${id}/chats/${cid}/stream`, { message, ...opts }, h),
   previewCommand: (conf: any) => req<{ command: string | null }>("POST", "/api/providers/preview", conf),
   testProvider: (conf: any) => req<{ ok: boolean; reply?: string; error?: string; seconds: number; first_token_seconds?: number | null }>("POST", "/api/providers/test", conf),

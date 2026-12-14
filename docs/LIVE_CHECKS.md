@@ -6,6 +6,18 @@ this file records the runs that did not. Update it when a check is run again or 
 Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then verified live), **not verified**
 (with the reason). Translation is not covered here (it is being reworked separately).
 
+## 2026-12-14 (macOS, Chrome, isolated server, scratch copies of two published papers set in Times)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Highlight and selection alignment | 21 three-word highlights at the start, middle and end of lines on page 2 of a one-column and a two-column paper; each highlight's drawn box compared with its glyph boxes from PyMuPDF, at two zoom levels and on a page turned 90°; a drag selection checked by eye | fixed: the text layer was set in sans-serif, so mid-line highlights were off by up to 5 px (about a letter) at 130 %, and the selection with them; set in the PDF's own fonts, they are within 1 px except at punctuation outside the highlight. the turned page too. Ligatures (ﬁ) now match too |
+
+## 2026-12-14 (macOS, Chrome, isolated server: temporary HOME, file secret store, a six-page scratch paper, a fake translator command that can be slowed or made to fail)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Interrupted translation | A page request dropped after 2 s and retried at once (curl); full translation stopped after 1.5 s, then continued; one page failing; every page failing; translated-PDF view after the AI failed and came back | fixed: Stop kept waiting for the pages in progress and the translated-PDF view never tried a failed page again (no way to retry); now Stop ends the AI calls at once (no command left running), a failed page is skipped and named, three failures in a row stop the run, and a failed page in the translated-PDF view has Try again. The server side was already fine (dropped request: command ended, lock released) |
+
 ## 2026-12-14 (macOS, Chrome, isolated server: temporary HOME, file secret store, scratch library of five papers)
 
 | Area | How it was checked | Result |
@@ -103,6 +115,10 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 | PDF viewer startup (Chromium on macOS) | Set Python's `.mjs` mapping to `text/plain` before the server started. Opened a 13-page PDF in the built reader. | fixed: reproduced the load failure, then verified the worker arrived as `text/javascript` and the first and last pages rendered. |
 | PDF errors (Chromium on macOS) | Blocked the worker, returned HTTP 404 and 503, served invalid PDF bytes and interrupted the PDF request in separate browser sessions. | verified in Korean and English: distinct messages, no token in the message and no zero page count. |
 | AI providers and per-feature model menu (macOS, Chrome, isolated server, fresh settings) | Opened AI connections and AI per feature on a new config: ChatGPT not signed in, no API keys, Claude Code installed | verified: one card per provider; ChatGPT shows its sign-in, Claude Code "Ready" with its four known models, Anthropic, OpenRouter and OpenAI a "Enter a key" button, local model and custom command "Add"; the old connection list under "Manage connections yourself (advanced)". The per-feature menu grouped ChatGPT and Claude Code models with the provider in each option; choosing "Claude Code CLI · opus" for summaries saved `features.summary = claude` and `feature_models.summary.model = opus`. Real model lists from API providers were not fetched (no keys) |
+
+| Another model for one paper (macOS, Chrome, isolated server, two fake CLI connections) | Opened the menu on the 3-line summary's "answered by" line and picked the second connection; picked it for the chat, asked a question, then chose "As in AI settings" | verified: the menu listed the feature's connection, Claude Code (installed) and the second connection, and said five connections that can't answer yet were left out (ChatGPT not signed in, no API keys); the summary was written again and named `fake-b · big-1`; the chat line read "… · this paper only", the answer named `fake-b`, the choice was kept in this browser for this paper and cleared by "As in AI settings"; `config.json` was not changed. Real providers not called |
+
+| Windows real use (desktop app 0.3.0, Korean Windows 11, WebView2 158) | Imported from arXiv, uploaded a PDF with a Korean name, made nested folders with Korean names, moved papers to the trash and back, exported and imported `.bib`, switched to dark mode, asked a question and opened the translated PDF (a fake CLI connection). The fixes were checked in the same app pointed at this branch's server, and the chat box again in Chrome on macOS | fixed: code and citation keys fell back to a Hangul monospace font that draws `\` as a won sign (now a backslash, with Windows and Linux fonts named); the page number stuck out past the page and gave the reader a horizontal scrollbar with classic scrollbars (now 744 = 744 px on Windows, 941 = 941 px on macOS); the chat box kept one line and scrolled its wrapped placeholder (now 45 px for the placeholder on Windows; 40, 76, 160 px for empty, four and twelve lines and back to 40 px when cleared on macOS); a paper with no authors showed a lone "·" under its title. Accents lost by `.bib` import are fixed separately |
 
 | `.bib` import with LaTeX accents (macOS, isolated server and empty library) | Previewed and applied a CRLF `.bib` with `@string`, a dblp-matched entry and an unmatched `@misc` written with `{\"U}ber`, `K{\"o}ln` and `M{\"u}ller, J{\"u}rgen`, then listed the library | fixed: the preview and the library showed "Uber eine kleine Arbeit in Koln" by "Muller, Jurgen" (first seen in the Windows app); now "Über eine kleine Arbeit in Köln" by "Jürgen Müller". The two dblp entries were added from their records as before |
 

@@ -740,6 +740,12 @@ def explanation_delete(pid: str, eid: str):
         _err(e)
 
 
+# which feature's settings a request kind runs with (body "use" picks another connection and model for it)
+_FEATURE_OF = {"summary3": "summary", "summary": "summary", "highlights": "highlights", "explain": "explain",
+               "translate": "translate", "translate-note": "translate", "translate-blocks": "translate",
+               "equation": "equation"}
+
+
 @app.post("/api/papers/{pid}/ai/{kind}")
 async def ai_run(pid: str, kind: str, request: Request, force: bool = False):
     body = {}
@@ -747,6 +753,8 @@ async def ai_run(pid: str, kind: str, request: Request, force: bool = False):
         body = await request.json()
     L, C = lib(), cfg()
     try:
+        if kind in _FEATURE_OF:
+            C = ai.with_choice(C, _FEATURE_OF[kind], body.get("use"))
         if kind == "summary3":
             return await ai.summary3(L, C, pid, force)
         if kind == "summary":
@@ -775,6 +783,7 @@ class ChatIn(BaseModel):
     images: list[str] = []
     quote: str = ""
     page: int | None = None
+    use: dict | None = None  # this paper's chosen connection and model; the chat router is not asked then
 
 
 # ---------------- AI streaming (NDJSON: one JSON event per line) ----------------
@@ -795,13 +804,14 @@ async def ai_stream(pid: str, kind: str, request: Request, force: bool = False):
     body = {}
     if request.headers.get("content-type", "").startswith("application/json"):
         body = await request.json()
-    L, C = lib(), cfg()
+    L, C0 = lib(), cfg()
     try:
         L.get(pid)
     except Exception as e:
         _err(e)
 
     async def gen():
+        C = ai.with_choice(C0, _FEATURE_OF.get(kind, ""), body.get("use")) if kind in _FEATURE_OF else C0
         if kind in ("summary3", "summary"):
             cached = None if force else L.read_blob(pid, f"ai/{kind}")
             if cached:
@@ -839,8 +849,9 @@ async def chat_stream(pid: str, cid: str, body: ChatIn):
     imgs = [base64.b64decode(i) for i in body.images][:4]
 
     async def gen():
-        job = await ai.job_chat(L, C, pid, cid, body.message, imgs or None, body.quote, body.page)
-        async for ev in ai.stream_job(C, job):
+        C2 = ai.with_choice(C, "chat", body.use)
+        job = await ai.job_chat(L, C2, pid, cid, body.message, imgs or None, body.quote, body.page, route=not body.use)
+        async for ev in ai.stream_job(C2, job):
             yield ev
     return _ndjson(gen)
 

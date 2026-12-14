@@ -218,3 +218,33 @@ def test_explain_again_keeps_the_place_in_the_list(client):
     a, b = (events(tc, url, {"text": t, "page": 1})[-1]["result"] for t in ("First.", "Second."))
     again = events(tc, url, {"text": "First.", "page": 1, "replace": a["id"]})[-1]["result"]
     assert [e["id"] for e in kept(tc, pid)] == [again["id"], b["id"]]
+
+
+def test_asking_again_with_another_model_runs_once_and_changes_no_setting(client):
+    """The reader picks a connection and model for one paper's request; the answer names them, settings stay."""
+    tc, pid, _, server = client
+    from snowlit import config
+    c = config.load()
+    c["providers"]["fake2"] = {"type": "fake", "model": "fake-model-2"}
+    config.save(c)
+    server._state.clear()
+    before = config.load()
+    url = f"/api/papers/{pid}/stream/explain"
+    e = events(tc, url, {"text": "A passage.", "page": 1, "use": {"connection": "fake2", "model": "vendor/big-1.5", "effort": "low"}})[-1]["result"]
+    assert (e["provider"], e["model"], e["effort"]) == ("fake2", "vendor/big-1.5", "low")
+    plain = events(tc, url, {"text": "Another passage.", "page": 1})[-1]["result"]
+    assert (plain["provider"], plain["model"]) == ("fake", "fake-model-1")  # the next request is as set
+    assert config.load() == before
+    s3 = tc.post(f"/api/papers/{pid}/ai/summary3?force=true", json={"use": {"connection": "fake2", "model": ""}}).json()
+    assert s3["provider"] == "fake2" and s3["model"] == "fake-model-2"  # empty model: the connection's own
+
+
+def test_a_chosen_model_must_be_a_known_connection_and_a_plain_name(client):
+    tc, pid, _, _ = client
+    url = f"/api/papers/{pid}/stream/explain"
+    for use in ({"connection": "nope", "model": "m"}, {"connection": "fake", "model": "m --dangerous"},
+                {"connection": "fake", "model": "-flag"}, {"connection": "fake", "model": "m", "effort": "high; rm"}):
+        ev = events(tc, url, {"text": "A passage.", "page": 1, "use": use})
+        assert ev[-1]["t"] == "error", use
+    assert kept(tc, pid) == []
+    assert tc.post(f"/api/papers/{pid}/ai/summary3", json={"use": {"connection": "nope"}}).status_code == 400
