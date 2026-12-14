@@ -146,6 +146,9 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <name> (<team>)" \
 **Your own AI**
 - Sign in with ChatGPT (uses your Plus or Pro plan), Claude Code CLI, Anthropic API, OpenRouter, or any
   OpenAI-compatible endpoint such as Ollama, vLLM or LM Studio. Choose one per feature.
+- Every answer says which connection and model wrote it. Click that line to run the summary, highlights or an
+  explanation again with another model, for this paper only, or to pick the model for this paper's questions.
+  Your settings stay as they are.
 - Optional Decision API (off by default): OpenRouter Decisions (Jev, Gemini Decision 1 and others) or OpenAI
   Decisions (`gpt-6-luna`) can rate an unclear dblp match or a possible published version, and route chat
   questions to a lighter or stronger connection. It answers with a probability only: a record is accepted only if

@@ -250,7 +250,7 @@ const exportPath = (folder: string | null, ids?: string[]) =>
 export const api = {
   stream: <T = AIText>(id: string, kind: string, body: unknown, h: StreamHandlers, force = false) =>
     stream<T>(`/api/papers/${id}/stream/${kind}${force ? "?force=true" : ""}`, body, h),
-  streamChat: (id: string, cid: string, message: string, opts: { images?: string[]; quote?: string; page?: number }, h: StreamHandlers) =>
+  streamChat: (id: string, cid: string, message: string, opts: { images?: string[]; quote?: string; page?: number; use?: { connection: string; model: string } }, h: StreamHandlers) =>
     stream<Chat>(`/api/papers/${id}/chats/${cid}/stream`, { message, ...opts }, h),
   previewCommand: (conf: any) => req<{ command: string | null }>("POST", "/api/providers/preview", conf),
   testProvider: (conf: any) => req<{ ok: boolean; reply?: string; error?: string; seconds: number; first_token_seconds?: number | null }>("POST", "/api/providers/test", conf),
