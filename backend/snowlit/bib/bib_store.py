@@ -435,6 +435,35 @@ def apply_resolved(lib: Library, cfg: dict, meta: dict, res: Resolved, notes: li
                       details=details)
 
 
+USER_CHOICE = ("user", "published_check")  # bib.json match.found_by of a record the user chose
+
+
+def pinned(b: dict) -> bool:
+    """The entry's record was chosen by the user (Use, Keep as is, a model pick they asked for, or the published
+    version they switched to): like a pinned key, a later lookup keeps it and only offers what it found."""
+    return bool(b.get("record")) and b.get("status") != "manual" and \
+        (b.get("match") or {}).get("found_by") in USER_CHOICE
+
+
+def pin_choice(lib: Library, meta: dict, model: dict | None = None) -> dict:
+    """The user keeps the record in use ("Keep as is"): said so in bib.json `match` (found_by "user", when), with
+    how code had found it kept as `code_found_by`. `model` ({by, p}): the decision model chose it at the user's
+    request ("Let <model> decide"), kept as evidence only (chosen_by "model", verifier)."""
+    b = meta.get("bib") or {}
+    if not b.get("record") or b.get("status") == "manual":
+        return meta
+    m = dict(b.get("match") or {})
+    if m.get("found_by") not in USER_CHOICE:
+        m["code_found_by"] = m.get("found_by") or ""
+        m["found_by"] = "user"
+    m["at"] = time.time()
+    if model:
+        m.update(chosen_by="model", verifier={"by": model.get("by", ""), "p": model.get("p")})
+    b["match"] = m
+    meta["bib"] = b
+    return _store(lib, meta)
+
+
 def record_published(lib: Library, meta: dict, check: PublishedCheck) -> dict:
     """Keep the answer to the published-version question (roadmap 5) next to the entry. The entry itself does
     not change: switching to the published version is the user's action (apply_resolved with its record)."""

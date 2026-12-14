@@ -135,6 +135,16 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <name> (<team>)" \
 **Your own AI**
 - Sign in with ChatGPT (uses your Plus or Pro plan), Claude Code CLI, Anthropic API, OpenRouter, or any
   OpenAI-compatible endpoint such as Ollama, vLLM or LM Studio. Choose one per feature.
+- Optional Decision API (off by default): OpenRouter Decisions (Jev, Gemini Decision 1 and others) or OpenAI
+  Decisions (`gpt-6-luna`) can rate an unclear dblp match or a possible published version, and route chat
+  questions to a lighter or stronger connection. It answers with a probability only: a record is accepted only if
+  its authors and identifiers check out, and nothing it says is written into your BibTeX.
+  With it on, the BibTeX panel and the library list show "Check needed" where you can decide: for a match code
+  settled on by title, "Check with <model>" or "Keep as is"; when several dblp records could be the paper, the
+  list of them with "Use" and "Let <model> decide". Two settings (off by default) let it check every match, or
+  choose among several, automatically. A match by the paper's own DOI or arXiv id is never asked about.
+  A record you chose (Use, Keep as is, or a pick you asked the model for) stays when you look the paper up again,
+  like the citation key; a different find is only offered in the list. "Look up again from scratch" drops it.
 - `snowlit mcp` lets coding agents such as Claude Code or Codex search, read and summarise your library.
 
 ## Your data

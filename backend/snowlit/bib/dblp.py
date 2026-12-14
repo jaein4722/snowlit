@@ -35,6 +35,13 @@ class SourceUnavailable(RuntimeError):
     """A bibliographic source could not be queried (network, challenge page, bad response)."""
 
 
+def unreachable(source: str, e: httpx.HTTPError) -> SourceUnavailable:
+    """A request to `source` that failed on the way: a timeout says so; other errors keep their class name."""
+    if isinstance(e, httpx.TimeoutException):
+        return SourceUnavailable(tr("source.timeout", source=source))
+    return SourceUnavailable(tr("source.connectFailed", source=source, error=type(e).__name__))
+
+
 KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_\-./]{2,200}$")
 
 
@@ -90,7 +97,7 @@ class Dblp:
             r = await self.c.get(ENDPOINT, params={"query": PREFIX + sparql},
                                  headers={"Accept": "application/sparql-results+json"}, timeout=TIMEOUT)
         except httpx.HTTPError as e:
-            raise SourceUnavailable(tr("source.connectFailed", source="DBLP", error=type(e).__name__))
+            raise unreachable("DBLP", e)
         ctype = r.headers.get("content-type", "")
         if r.status_code != 200 or "json" not in ctype:
             raise SourceUnavailable(tr("source.badStatusType", source="DBLP", status=r.status_code, type=ctype.split(";")[0] or tr("source.noType")))
@@ -266,4 +273,3 @@ def _series(rows: list[dict], title_var: str) -> dict | None:
     # a paper in LNCS belongs to its conference and to the book series: the venue is the conference
     picks = sorted(by.values(), key=lambda s: (s["id"].startswith("series/"), s["id"]))
     return picks[0] if picks and picks[0]["title"] else None
-

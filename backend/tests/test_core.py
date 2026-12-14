@@ -149,12 +149,12 @@ def test_resolver_ambiguous_uses_verifier():
         return 0.2
 
     r = Resolver(dclient(FakeDblp({"conf/x/Y23": vid})), verify=no)
-    res = run(r.resolve(title="Segment Anything for Video"))
+    res = run(r.resolve(title="Segment Anything for Video", authors=["Alexander Kirillov"]))
     assert called and res is None and r.candidate["key"] == "conf/x/Y23"
 
     async def yes(ours, hit):
         return 0.97
-    res2 = run(Resolver(dclient(FakeDblp({"conf/x/Y23": vid})), verify=yes).resolve(title="Segment Anything for Video"))
+    res2 = run(Resolver(dclient(FakeDblp({"conf/x/Y23": vid})), verify=yes).resolve(title="Segment Anything for Video", authors=["Alexander Kirillov"]))
     assert res2 and res2.status == "dblp"
 
 
@@ -164,25 +164,9 @@ def test_resolver_says_when_the_verifier_could_not_be_asked():
     async def down(ours, hit):
         raise RuntimeError("Jev 503: unavailable")
     r = Resolver(dclient(FakeDblp({"conf/x/Y23": vid})), verify=down)
-    assert run(r.resolve(title="Segment Anything for Video")) is None
+    assert run(r.resolve(title="Segment Anything for Video", authors=["Alexander Kirillov"])) is None
     assert r.candidate["key"] == "conf/x/Y23" and "jev_p" not in r.candidate   # left to the user, no made-up score
     assert [n for n in r.notes if "Jev" in n] and "Jev 503" in r.notes[0]     # "couldn't ask", not "not found"
-
-
-def test_jev_uses_the_openrouter_connection_key():
-    from snowlit.ai import jev
-    keys = []
-
-    def handler(req):
-        keys.append(req.headers["authorization"])
-        return httpx.Response(200, json={"answers": {"same_work": {"type": "noul", "noul": 0.5}}})
-    cfg = {"jev": {"api_key": "env:SNOWLIT_TEST_UNSET"},
-           "providers": {"x": {"type": "openai", "base_url": "https://api.openai.com/v1", "api_key": "wrong"},
-                         "or": {"type": "openai", "base_url": "https://openrouter.ai/api/v1", "api_key": "or-key"}}}
-    run(jev.same_paper(cfg, {"title": "A"}, {"title": "A"}, client=httpx.AsyncClient(transport=httpx.MockTransport(handler))))
-    assert keys == ["Bearer or-key"]
-    with pytest.raises(jev.JevError):
-        run(jev.decide({"jev": {}, "providers": {}}, {}, {}))
 
 
 def test_unknown_doi_is_none():
@@ -366,26 +350,6 @@ def test_token_mode(tmp_path, monkeypatch):
     assert tc.get("/api/health", headers={"x-snowlit-token": "s3cret"}).status_code == 200
     assert tc.get("/api/health?token=s3cret").status_code == 200
     server._state.clear()
-
-
-def test_jev_payloads():
-    from snowlit.ai import jev
-    seen = []
-
-    def handler(req):
-        body = json.loads(req.content)
-        seen.append(body)
-        q = list(body["questions"])[0]
-        if q == "same_work":
-            return httpx.Response(200, json={"answers": {"same_work": {"type": "noul", "noul": 0.96}}})
-        return httpx.Response(200, json={"answers": {"difficulty": {"type": "choice", "choice": "light", "probabilities": {"light": 0.8, "strong": 0.2}}}})
-    cfg = {"jev": {"api_key": "k", "model": "~typesafe/jev-latest"}}
-    c = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    p = run(jev.same_paper(cfg, {"title": "A"}, {"title": "A."}, client=c))
-    assert p == 0.96 and seen[0]["questions"]["same_work"]["type"] == "noul"
-    assert set(seen[0]["questions"]["same_work"]["criteria"]) == {"true", "false"}
-    c2 = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    assert run(jev.route(cfg, "what is x", "T", client=c2)) == "light"
 
 
 # ---------------- P0: citation keys are pinned ----------------

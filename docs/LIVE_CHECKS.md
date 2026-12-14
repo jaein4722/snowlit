@@ -13,6 +13,16 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 | Library keyboard and look (UI review) | Tab from a row checkbox to the title link and the row's Move to trash; Enter on the title opened the paper; Enter on Move to trash left focus on the select-all box; Esc in the selection bar cleared it with focus on select-all; Cmd+click on a title checked it without opening; row Move to trash on a checked row 5.45:1 (light) and 7.10:1 (dark); the English search placeholder fits; the status line shows no stray separator; ko and en, light and dark | fixed |
 | Restore with a taken citation key | Three trashed papers whose keys other papers had taken (seeded in a scratch library): single Restore in Korean showed `gammab → gammabb`; bulk Restore of the other two in English listed both pairs in one notice, which stays until Close | fixed |
 
+## 2026-12-11 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library; Decision API settings)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| AI settings: Decision API | Verification set to OpenAI and routing to OpenRouter, a made-up OpenAI key saved: `config.json` holds `store:`, the key is in the temporary `secrets.json`, the screen says "the key saved here" for OpenAI and "no key yet" for OpenRouter; OpenRouter's public model list (`output_modalities=decisions`) loaded 48 models into the picker | verified; no decision call was made (no keys) |
+| Match check and candidate list (library row and BibTeX panel) | Five papers seeded in review states (several candidates: GAN with its CACM 2020 and NIPS 2014 records; one title match to check; one doubted; one settled by its DOI; one without a review), verification set to OpenRouter with no key. Library: "Check needed" opened the list under the row without leaving the list, two rows open at once; "Let the model decide" said it couldn't ask (no key) and nothing was sent; "Keep as is" removed the badge in the list; "by its DOI" shown on the DOI-settled row. BibTeX panel of the doubted paper: the match section opened at the top with the probability, revert, keep and the list. Korean and English | verified in the UI; no decision call was made (no key), and "Check" / "Use" against live services not run |
+| Reader badge | With routing on, the chat composer names the routing model (OpenRouter Decisions · `~typesafe/jev-latest`); only the Korean UI was viewed, and the Korean wording was shortened afterwards ("배정: …") | verified |
+| Decision API evaluation set | `scripts/eval_decisions.py` against OpenRouter (owner's key, run by the coordinator at cfe3c6f), 16 pairs, threshold 0.9: `~typesafe/jev-latest` and `google/gemini-decision-1` both 0 false accepts on both questions; same_work 7/7 accepted by both; published_version 5/6 (Jev) and 4/6 (Gemini Decision 1). Near miss: Jev rated the Dropout JMLR journal extension 0.89 as the published version of its arXiv report. Responses kept as `tests/fixtures/decisions/live_openrouter_*.json` | verified for OpenRouter; OpenAI `/v1/decisions` not run (no key) |
+| Decision API choice set | `scripts/eval_decisions.py --choices` against OpenRouter (owner's key, run by the coordinator at e58a6b2), 8 cases of "which of these records is our paper, or none", threshold 0.9: `~typesafe/jev-latest` and `google/gemini-decision-1` both gave a probability with every pick, 5/5 right picks, 0 false picks, 3 left to the user. Near misses below the threshold: both picked the Dropout JMLR journal paper for its arXiv report (Jev 0.70, Gemini Decision 1 0.83). Responses kept as `tests/fixtures/decisions/live_openrouter_choices_*.json` | verified for OpenRouter; OpenAI not run (no key) |
+
 ## 2026-12-14 (macOS, local HTTP server, synthetic paper in a temporary library)
 
 | Area | How it was checked | Result |
@@ -34,12 +44,14 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 | Published-version check in the app | Imported 2410.23858 (dblp CoRR only): candidate, Physical Review Research 2025 via the Crossref relation, record agrees; per-source list shown. "Use this version" switched to the Crossref record with the key kept and the preprint in the history | verified |
 | Which dblp record (resolver) | 1406.2661, 1701.07875, 1312.6114, 1511.06434 by arXiv id, verifier off and on (a fake that records calls), paced; kept as `versions_live.json`. Same-author recall finds NIPS "Generative Adversarial Nets" and ICML "Wasserstein Generative Adversarial Networks"; ICLR 2014/2016 records under CoRR keys render as ICLR. Title-only lookups of eight off-by-a-bit titles: two reached the grey zone | verified; fixed: arXiv-id-only lookups dropped the author list, and a grey-zone record by other authors was shown to the verifier. One dblp record query timed out once at 30 s (DCGAN), which leaves the arXiv record with a note |
 | Read-only library | `library.json` set to format 4 and the server restarted: health reports it, the banner shows the reason, writes answer 409 | verified (the banner first covered the sidebar's settings button: moved to the bottom centre) |
+
 ## 2026-12-11 (macOS, Chrome, an isolated server with a scratch library of four arXiv imports)
 
 | Area | How it was checked | Result |
 | --- | --- | --- |
 | Library bulk actions | Check, Shift+click range, Cmd+A and Esc (ignored while typing in the search box), header box, add to folder through the picker (keyboard), drag of a selection onto a folder (drag events sent from script), remove from folder, export link by ids (two entries; the note about a paper without BibTeX), copy of the selection, trash with one undo restoring all, a partial failure (one checked paper trashed elsewhere first: the rest moved, the failure named), focus back on the header box after an action from the keyboard, in the trash restore and delete forever through the in-page confirm; `export.bib` with 6000 ids (90 KB URL) through the real server | verified |
 | Destructive buttons | Row "Delete" buttons and the confirm dialog's Delete showed no label (text the same colour as the fill, since 0.2.1) | fixed: only the dialog's button is filled |
+
 ## 2026-12-11 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library)
 
 | Area | How it was checked | Result |
@@ -48,6 +60,7 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 | AI settings: per-feature model and effort | Summary set to claude · opus · high, saved: `feature_models` in the config file; after a reload the choices came back; switching the connection back cleared them | verified |
 | Token usage log | Echo connection with a per-feature model and effort: a 3-line summary and highlights, then `GET /api/usage` and AI settings → Token usage | verified: two lines in the temporary config folder's `usage.jsonl`, tokens unknown (—), the summary stored with its model and effort; real providers' token reports were not run (no keys or sign-in in the isolated server) |
 | Model lists | The Claude CLI's seed list in Settings | verified; the Anthropic, OpenAI-compatible and ChatGPT model lists and a real `claude --effort` call were not run (no keys, no sign-in in the isolated server) |
+
 ## 2026-12-11 (macOS, Chrome, an isolated server and scratch library)
 
 | Area | How it was checked | Result |

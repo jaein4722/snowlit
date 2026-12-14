@@ -154,8 +154,44 @@ Title/authors/year/venue are derived from `bib.raw` whenever a record is applied
   lock key). `run_job` returns the finished result; `stream_job` yields events then `done`. Finish callbacks
   write caches (`ai/*.json`) or append chat turns. Paper context = page-tagged text (`[p.N]`), capped at
   ~180k chars.
-- `jev.py`: decision calls through `POST https://openrouter.ai/api/alpha/decisions`
-  (`noul` same-paper check, `choice` light/strong routing).
+- `decisions.py`: Decision APIs. The questions (`same_work`, `published_version`, `difficulty`) are defined
+  once; an adapter per API translates them: OpenRouter `POST /api/alpha/decisions` (questions keyed by name,
+  `noul`/`choice`, any model it lists under `output_modalities=decisions`) and OpenAI `POST /v1/decisions`
+  (a `questions` array, `predicate`/`choice`, `gpt-6-luna`). Answers become a probability or a choice; a
+  refusal, a missing or malformed answer is "not answered" and raises `NotAnswered`, so the resolver leaves the
+  match to the user without a score. Settings: `decisions.verify` / `decisions.route` (`api` "" follows the
+  older `jev` section, "off", "openrouter", "openai"); keys from `decisions.<api>.api_key`, then (OpenRouter)
+  `jev.api_key`, then an AI connection on the same host, then the API's environment variable. Never another
+  API's key, and never another API after a failure. The resolver gets two hooks from `service.make_resolver`: `verify` ("same work", grey-zone dblp hits) and
+  `verify_published` ("is the published version of": grey-zone hits in the published-version check, and a DOI
+  candidate whose record passed the title/first-author check). A hit whose authors disagree is never asked; the
+  answer is kept as `jev_p` / `verified_by` and as published-version evidence (source `decision`, kind `verified`). Nothing is
+  asked when our paper has no author list (the author check can't be made) or when the authors' own DOI on arXiv
+  names another work. Live (2026-12-11, OpenRouter, 16 labelled pairs, threshold 0.9): Jev and Gemini Decision 1
+  made no false accept; on "published version" Jev accepted 5 of 6 true pairs and Gemini Decision 1 4 of 6, and
+  Jev's 0.89 for a journal extension shows why code checks gate every accept (docs/LIVE_CHECKS.md). The OpenAI
+  adapter follows OpenAI's documentation but has not been run live yet. `scripts/eval_decisions.py` runs the labelled pairs in
+  `tests/fixtures/decisions/` live and prints false-accept and abstain rates; `--choices` runs the choice set
+  (`choices.json`: which of several records is our paper, or none). Live (2026-12-11, OpenRouter, 8 cases, 0.9):
+  Jev and Gemini Decision 1 gave a probability with every pick, 5/5 right, 0 false picks; both picked the
+  Dropout journal paper for its arXiv report below the threshold (0.70, 0.83).
+- `review.py` (backend root): the decision API over a finished lookup, used only when a Decision API is set for
+  verification and only from interactive lookups (`resolve_bib`: the BibTeX panel, importing a paper; never the
+  bulk .bib import, the published-version check or reference lookups). From `Resolver.considered` /
+  `Resolved.match` it makes one state per paper, `bib.review` in meta.json (lookup state, not bibliographic data):
+  `check` (code settled on one record found by title), `choose` (several records, or the only one not taken),
+  `doubted`, `confirmed`, `kept`, `picked`, `settled_by_id` (the paper's own DOI or arXiv id, every source
+  answering: never asked), `unavailable` (a source failed and the entry is a fallback or none: couldn't ask, with
+  `lookup_error`, never shown as settled). It keeps
+  the paper's own metadata at lookup time (`ours`), what the model compares with. `decisions.choose()` asks
+  `which_record`, a choice over opaque values `c1`…`cN` and `none` that code maps back to dblp keys; only records
+  whose authors agree are offered, and a pick is taken only at or above the threshold (no probability: never) and
+  after `_agrees` on its record, fetched within the lookup's dblp budget. The user's actions (check, keep, let the
+  model decide, use, revert) are endpoints that change entries only through `bib_store` from records fetched again.
+  A record the user chose is pinned (`bib_store.pinned`: bib.json `match.found_by` is `user` or `published_check`;
+  Keep as is sets it through `bib_store.pin_choice`, keeping code's way as `code_found_by`). `resolve_bib` then
+  skips the decision layer and keeps the record (refreshed when the lookup lands on it again); a different find is
+  added to the list (`review.offer_newer`, `bib.review.newer`). `POST /bib/resolve?fresh=true` drops the pin.
 
 ## HTTP API
 
@@ -180,6 +216,10 @@ POST    /api/papers/{pid}/translation/export  write translation.md      DELETE /
 GET/POST /api/papers/{pid}/chats              DELETE /api/papers/{pid}/chats/{cid}
 POST    /api/papers/{pid}/chats/{cid}         non-streaming chat turn
 POST    /api/papers/{pid}/chats/{cid}/stream  NDJSON chat turn
+GET     /api/decisions                        Decision APIs, key source per API (never the key), effective choices
+GET     /api/decisions/models?api=            decision models the API lists now (OpenRouter), else the known ones
+POST    /api/papers/{pid}/bib/review/check | keep | decide | revert   the match check / the candidate list (review.py)
+POST    /api/papers/{pid}/bib/review/use      take a listed record {key}
 POST    /api/providers/preview                exact command line for a (possibly unsaved) CLI provider
 GET     /api/papers/{pid}/references          the paper's bibliography (from its PDF, cached)
 POST    /api/papers/{pid}/references/{i}/lookup | add   resolve one entry / add it to the library

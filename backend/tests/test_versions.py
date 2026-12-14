@@ -182,10 +182,12 @@ def test_a_published_entry_is_never_replaced_by_the_preprint(tmp_path):
     corr = FakeDblp({"journals/corr/GoodfellowPMXWOCB14": {"title": "Generative Adversarial Networks", "type": "Article",
                                                            "year": "2014", "venue": "CoRR", "authors": GAN_AUTHORS}})
 
-    async def again():
+    async def again(fresh=False):
         async with client(corr, routes={"export.arxiv.org": GAN_FEED}) as c:
-            return await service.resolve_bib(L, CFG, p["id"], client=c)
-    m = run(again())
+            return await service.resolve_bib(L, CFG, p["id"], client=c, fresh=fresh)
+    run(again())  # the user's choice is kept as it is (pinned)
+    assert bib_store.read_core(L, p["id"])["raw"] == before["raw"]
+    m = run(again(fresh=True))  # from scratch: still never a preprint over a published entry
     after = bib_store.read_core(L, p["id"])
     assert after["record"]["dblp_key"] == "conf/nips/GoodfellowPMXWOCB14" and not after["is_preprint"]
     assert after["raw"] == before["raw"] and after["key"] == before["key"]

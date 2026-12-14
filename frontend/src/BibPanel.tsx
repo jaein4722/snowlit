@@ -3,6 +3,7 @@ import { api, DblpHit, Match, Paper, Published, PublishedSource } from "./api";
 import { copyText } from "./clipboard";
 import { t, tn, type Key } from "./i18n";
 import { ask } from "./dialogs";
+import MatchReview, { needsUser } from "./MatchReview";
 
 const LABEL: Record<string, [Key, string]> = {
   dblp: ["bib.status.dblp", "ok"],
@@ -60,7 +61,7 @@ function HitCard({ hit, action, onAccept, busy }: { hit: DblpHit; action: string
       <div className="hit-t">{hit.title}</div>
       <div className="hit-m">{hit.venue} {hit.year}
         {hit.score !== undefined && <> · {t("bib.hit.similarity", { pct: (hit.score * 100).toFixed(0) })}</>}
-        {hit.jev_p !== undefined && <> · {t("bib.hit.jev", { pct: (hit.jev_p * 100).toFixed(0) })}</>}
+        {hit.jev_p !== undefined && <> · {t("bib.hit.decision", { pct: (hit.jev_p * 100).toFixed(0) })}</>}
       </div>
       <div className="row">
         <a href={`https://dblp.org/rec/${hit.key}`} target="_blank" rel="noreferrer">{t("bib.hit.viewDblp")}</a>
@@ -71,10 +72,16 @@ function HitCard({ hit, action, onAccept, busy }: { hit: DblpHit; action: string
 }
 
 const SOURCE_NAME: Record<string, string> = { dblp: "dblp", arxiv: "arXiv", crossref: "Crossref", doi: "Crossref" };
+const srcName = (s: PublishedSource) => s.source === "decision" ? s.verifier || "" : SOURCE_NAME[s.source] || s.source;
 const day = (at: number) => at ? new Date(at * 1000).toLocaleDateString() : "-";
 
 function sourceText(s: PublishedSource): string {
   if (s.answer === "none" && s.kind === "id_mismatch") return t("bib.pub.what.idMismatch", { key: s.dblp_key || "" });
+  if (s.source === "decision") {  // the decision model's answer about a candidate code found (accept/veto only)
+    if (s.answer === "failed") return t("bib.pub.what.failed", { error: s.lookup_error || "" });
+    return t(s.answer === "found" ? "bib.pub.what.verifiedYes" : "bib.pub.what.verifiedNo",
+      { doi: s.doi || "", pct: ((s.p || 0) * 100).toFixed(0) });
+  }
   if (s.answer === "none") return t("bib.pub.what.none");
   if (s.answer === "failed") return t("bib.pub.what.failed", { error: s.lookup_error || "" });
   switch (s.kind) {
@@ -100,8 +107,8 @@ const CHECKED: Record<string, Key> = { agrees: "bib.pub.checked.agrees", disagre
 function PublishedStatus({ pub, busy, onAccept }: { pub: Published; busy: boolean; onAccept: () => void }) {
   const [open, setOpen] = useState(false);
   const tg = pub.target;
-  const asked = Array.from(new Set(pub.sources.map((s) => SOURCE_NAME[s.source] || s.source))).join(", ");
-  const errors = pub.sources.filter((s) => s.answer === "failed").map((s) => `${SOURCE_NAME[s.source] || s.source}: ${s.lookup_error || ""}`).join("; ");
+  const asked = Array.from(new Set(pub.sources.map(srcName))).join(", ");
+  const errors = pub.sources.filter((s) => s.answer === "failed").map((s) => `${srcName(s)}: ${s.lookup_error || ""}`).join("; ");
   return <>
     {pub.status === "not_found" && <div className="notice soft">{t("bib.pub.notFound", { sources: asked, date: day(pub.checked_at) })}</div>}
     {pub.status === "failed" && <div className="notice warn">{t("bib.upgradeError", { error: errors })}</div>}
@@ -125,7 +132,7 @@ function PublishedStatus({ pub, busy, onAccept }: { pub: Published; busy: boolea
       <button className="link" onClick={() => setOpen(!open)}>{t(open ? "bib.pub.sourcesHide" : "bib.pub.sources", { count: pub.sources.length })}</button>
       {open && <div className="history">
         {pub.sources.map((s, i) => <div key={i} className="hint">
-          {t("bib.pub.line", { source: SOURCE_NAME[s.source] || s.source, what: sourceText(s), date: day(s.at) })}
+          {t("bib.pub.line", { source: srcName(s), what: sourceText(s), date: day(s.at) })}
           {s.checked && CHECKED[s.checked] && <> <small className="muted">{t(CHECKED[s.checked])}</small></>}
         </div>)}
       </div>}
@@ -149,21 +156,31 @@ const TITLE_FROM: Record<string, Key> = {
   import: "bib.match.titleFrom.import", stored: "bib.match.titleFrom.stored" };
 
 /** How the kept record was found: the source, title similarity, author check, the verifier's answer, and the other
- * records the lookup looked at with why each wasn't taken. Folded away; older entries have nothing to show. */
-function MatchSummary({ m }: { m: Match }) {
+ * records the lookup looked at with why each wasn't taken. With a Decision API set, it also holds the check of the
+ * match and the list of candidates (MatchReview), and opens by itself when they ask something of the user.
+ * Folded away otherwise; older entries have nothing to show. */
+function MatchSummary({ paper, onChange }: { paper: Paper; onChange: (p: Paper) => void }) {
+  const m: Match | null | undefined = paper.bib.match;
+  const active = needsUser(paper.bib.review?.state);
+  const newer = paper.bib.review?.newer;  // a later lookup found another record; the user's choice stayed
+  const [open, setOpen] = useState(active || !!newer);
+  useEffect(() => { if (active || newer) setOpen(true); }, [active, newer, paper.id]);
   const pct = (x: number) => Math.round(x * 100);
-  const others = m.considered || [];
-  return <details className="match">
-    <summary className="hint">{t("bib.match.title")}</summary>
-    <ul className="hint">
-      {MATCH_FOUND[m.found_by] && <li>{t(MATCH_FOUND[m.found_by])}</li>}
+  const others = m?.considered || [];
+  return <details className="match" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+    <summary className="hint">{t("bib.match.title")}{active && <> <span className="badge warn">{t(paper.bib.review?.state === "unavailable" ? "review.badgeFailed" : "review.badge")}</span></>}</summary>
+    <MatchReview paper={paper} onChange={onChange} />
+    {m && <ul className="hint">
+      {m.chosen_by === "model" && m.verifier
+        ? <li>{t("bib.match.found.modelForYou", { model: m.verifier.by, pct: pct(m.verifier.p) })}</li>
+        : MATCH_FOUND[m.found_by] && <li>{t(MATCH_FOUND[m.found_by])}</li>}
       {m.title_from && TITLE_FROM[m.title_from] && <li>{t(TITLE_FROM[m.title_from])}</li>}
       {m.score != null && <li>{t("bib.match.score", { pct: pct(m.score) })}</li>}
       {m.authors && MATCH_AUTHORS[m.authors] && <li>{t(MATCH_AUTHORS[m.authors])}</li>}
-      {m.verifier && <li>{t("bib.match.verifier", { verifier: m.verifier.by, pct: pct(m.verifier.p) })}</li>}
+      {m.verifier && m.chosen_by !== "model" && <li>{t("bib.match.verifier", { verifier: m.verifier.by, pct: pct(m.verifier.p) })}</li>}
       {m.settled === true && <li>{t("bib.match.settled")}</li>}
       {m.settled === false && <li>{t("bib.match.unsettled")}</li>}
-    </ul>
+    </ul>}
     {!!others.length && <><div className="hint">{t("bib.match.others")}</div>
       <ul className="hint">{others.map((c) => <li key={c.key} title={c.title}>
         <a href={`https://dblp.org/rec/${c.key}`} target="_blank" rel="noreferrer"><code>{c.key}</code></a>{" "}
@@ -189,6 +206,10 @@ export default function BibPanel({ paper, onChange }: { paper: Paper; onChange: 
     try { onChange(await fn()); } catch (e: any) { setErr(e.message); } finally { setBusy(""); }
   };
   const b = paper.bib;
+  // a check or a choice waiting for the user comes first, right under the entry's status
+  const reviewFirst = needsUser(b.review?.state) && b.status !== "manual";
+  // a record the user chose stays on "Look up again" (backend bib_store.pinned); "from scratch" drops the choice
+  const pinned = !!b.record && b.status !== "manual" && ["user", "published_check"].includes(b.match?.found_by || "");
   return (
     <div className="bibpanel">
       <div className="row between">
@@ -205,13 +226,15 @@ export default function BibPanel({ paper, onChange }: { paper: Paper; onChange: 
         {b.status === "unresolved" && t("bib.hint.unresolved")}
       </p>
 
-      {b.lookup_error && <div className="notice warn">{t("bib.lookupError", { error: b.lookup_error })}</div>}
+      {/* the review's "Last lookup failed" says it once, with the retry */}
+      {b.lookup_error && !(reviewFirst && b.review?.state === "unavailable") && <div className="notice warn">{t("bib.lookupError", { error: b.lookup_error })}</div>}
+      {reviewFirst && <MatchSummary paper={paper} onChange={onChange} />}
       {!!b.render_warnings?.length && <div className="notice soft">{t("bib.renderWarnings", { chars: b.render_warnings.join(" ") })}</div>}
       {!!b.source_diff?.length && <div className="notice soft">{t("bib.sourceDiff")}
         {b.source_diff.map((d) => <div key={d.field}><code>{d.field}</code> {t("bib.sourceDiffLine", { dblp: d.dblp, crossref: d.crossref })}</div>)}</div>}
       {b.is_preprint && b.published && <PublishedStatus pub={b.published} busy={!!busy}
         onAccept={() => run(t("bib.replacing"), () => api.acceptPublished(paper.id))} />}
-      {b.candidate && <><h4>{t("bib.candidateTitle")}</h4>
+      {b.candidate && !b.review?.candidates?.length && <><h4>{t("bib.candidateTitle")}</h4>
         {(b.candidate as any).reason === "author_mismatch" && <p className="hint">{t("bib.authorMismatch")}</p>}
         {(b.candidate as any).reason === "id_mismatch" && <p className="hint">{t("bib.idMismatch")}</p>}
         <HitCard hit={b.candidate} action={t("bib.samePaper")} busy={!!busy} onAccept={() => run(t("bib.applying"), () => api.acceptDblp(paper.id, b.candidate!.key))} /></>}
@@ -239,12 +262,13 @@ export default function BibPanel({ paper, onChange }: { paper: Paper; onChange: 
           const k = await ask(t("bib.renamePrompt", { cite: `\\cite{${b.key}}` }), b.key);
           if (k && k !== b.key) run(t("bib.renaming"), () => api.renameKey(paper.id, k));
         }}>{t("bib.renameKey")}</button>}
-        <button className="ghost" onClick={() => run(t("bib.resolving"), () => api.resolveBib(paper.id))} disabled={!!busy}>{t("bib.resolve")}</button>
+        <button className="ghost" title={pinned ? t("bib.resolvePinned") : undefined} onClick={() => run(t("bib.resolving"), () => api.resolveBib(paper.id))} disabled={!!busy}>{t("bib.resolve")}</button>
+        {pinned && <button className="ghost" title={t("bib.resolveFreshHint")} onClick={() => run(t("bib.resolving"), () => api.resolveBib(paper.id, true))} disabled={!!busy}>{t("bib.resolveFresh")}</button>}
         {b.is_preprint && <button className="ghost" onClick={() => run(t("bib.checkingUpgrade"), () => api.checkUpgrade(paper.id))} disabled={!!busy}>{t("bib.checkUpgrade")}</button>}
         {!editing && <button className="ghost" onClick={() => setEditing(true)}>{t("bib.editRaw")}</button>}
       </div>
       {(busy || err) && <div className={"notice" + (err ? " warn" : "")}>{busy && <span className="spin" />} {busy || err}</div>}
-      {b.match && b.status !== "manual" && <MatchSummary m={b.match} />}
+      {!reviewFirst && (b.match || b.review) && b.status !== "manual" && <MatchSummary paper={paper} onChange={onChange} />}
 
       {!!(b.history?.length || b.key_history?.length) && <>
         <button className="link" onClick={() => setShowHist(!showHist)}>{showHist ? t("bib.historyHide") : t("bib.historyShow", { count: (b.history?.length || 0) + (b.key_history?.length || 0) })}</button>

@@ -2,7 +2,8 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "katex/dist/katex.min.css";
 import "./styles.css";
-import { api, conn } from "./api";
+import { api, conn, libraryHealth, readOnlyReason } from "./api";
+import { OPEN_SETTINGS } from "./decisions";
 import { applyLanguageSetting, t } from "./i18n";
 import { applyTheme } from "./theme";
 
@@ -67,7 +68,13 @@ function ImportFromLink({ q }: { q: URLSearchParams }) {
 
 function App() {
   const hash = useHash();
-  const [showSettings, setShowSettings] = useState(false);
+  // false: closed; a string: open, scrolled to that part ("" for the top)
+  const [showSettings, setShowSettings] = useState<string | false>(false);
+  useEffect(() => {
+    const open = (e: Event) => setShowSettings(String((e as CustomEvent).detail || ""));
+    addEventListener(OPEN_SETTINGS, open);
+    return () => removeEventListener(OPEN_SETTINGS, open);
+  }, []);
   const [needToken, setNeedToken] = useState(false);
   // The language setting lives on the server (per machine); the last one seen is remembered for the first paint,
   // so this reloads only when it changed elsewhere.
@@ -75,20 +82,20 @@ function App() {
   // 401 = wrong/missing token, 403 = remote access without a server token: both need the token gate.
   // A library written by a newer Snowlit (another device) is opened read-only: say so, and why, on every page.
   const [readOnly, setReadOnly] = useState("");
-  useEffect(() => { api.health().then((h) => setReadOnly(h.read_only ? h.read_only_reason || " " : ""))
+  useEffect(() => { libraryHealth().then((h) => setReadOnly(readOnlyReason(h)))
     .catch((e) => { if (e.status === 401 || e.status === 403) setNeedToken(true); }); }, []);
   const [path, query] = hash.replace(/^#/, "").split("?");
   const q = new URLSearchParams(query || "");
   if (needToken) return <TokenGate />;
   let page: React.ReactNode;
   const m = path.match(/^\/paper\/([\w-]+)/);
-  if (m) page = <Reader key={m[1]} id={m[1]} onSettings={() => setShowSettings(true)} />;
+  if (m) page = <Reader key={m[1]} id={m[1]} onSettings={() => setShowSettings("")} />;
   else if (path.startsWith("/import")) page = <ImportFromLink q={q} />;
-  else page = <Library onSettings={() => setShowSettings(true)} />;
+  else page = <Library onSettings={() => setShowSettings("")} />;
   return (
     <>
       {page}
-      {showSettings && <Settings onClose={() => setShowSettings(false)} />}
+      {showSettings !== false && <Settings initial={showSettings} onClose={() => setShowSettings(false)} />}
       {readOnly && <div className="readonly-banner" role="status">{t("app.readOnly", { reason: readOnly })}</div>}
       <UpdateBanner />
       <DialogHost />

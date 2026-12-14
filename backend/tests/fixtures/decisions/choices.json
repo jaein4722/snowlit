@@ -1,0 +1,13 @@
+{
+ "about": "Choice cases for the Decision API's which_record question: our paper and several dblp records code found for it, each with authors compatible with ours. 'ours' and every candidate are taken from pairs.json by id (metadata checked there); 'answer' is the index of the record that is our paper, or null when none is. Candidates in the order code would list them.",
+ "cases": [
+  {"id": "sam-vs-sam2", "category": "follow_up", "ours": "sam-iccv", "candidates": ["sam-vs-sam2", "sam-iccv"], "answer": 1},
+  {"id": "gan-vs-same-title", "category": "same_title", "ours": "gan-renamed", "candidates": ["gan-vs-same-title", "gan-renamed"], "answer": 1},
+  {"id": "attention-vs-not", "category": "similar_title", "ours": "transformer-nips", "candidates": ["attention-vs-not", "transformer-nips"], "answer": 1},
+  {"id": "ddpm-vs-improved", "category": "follow_up", "ours": "ddpm-neurips", "candidates": ["ddpm-neurips", "ddpm-vs-improved"], "answer": 0},
+  {"id": "faster-none", "category": "none_of_these", "ours": "faster-vs-fast", "candidates": ["faster-vs-fast", "resnet-vs-identity"], "answer": null},
+  {"id": "deeplab-none", "category": "journal_extension", "ours": "deeplab-journal", "candidates": ["deeplab-journal"], "answer": null},
+  {"id": "dropout-none", "category": "journal_extension", "ours": "dropout-jmlr", "candidates": ["dropout-jmlr"], "answer": null},
+  {"id": "wgan-renamed", "category": "renamed_published", "ours": "wgan-renamed", "candidates": ["wgan-renamed"], "answer": 0}
+ ]
+}

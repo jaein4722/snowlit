@@ -1,0 +1,215 @@
+{
+ "about": "Made-up answers in the documented response shape, not a live recording.",
+ "api": "openai",
+ "model": "gpt-6-luna",
+ "set": "choices",
+ "responses": {
+  "sam-vs-sam2": {
+   "which_record": {
+    "answers": [
+     {
+      "type": "choice",
+      "name": "which_record",
+      "choice": "c2",
+      "confidence": 0.9,
+      "probabilities": [
+       {
+        "value": "c2",
+        "probability": 0.95
+       },
+       {
+        "value": "c1",
+        "probability": 0.025
+       },
+       {
+        "value": "none",
+        "probability": 0.025
+       }
+      ]
+     }
+    ],
+    "usage": {
+     "input_tokens": 510,
+     "output_tokens": 3
+    }
+   }
+  },
+  "gan-vs-same-title": {
+   "which_record": {
+    "answers": [
+     {
+      "type": "choice",
+      "name": "which_record",
+      "choice": "c2",
+      "confidence": 0.9,
+      "probabilities": [
+       {
+        "value": "c2",
+        "probability": 0.93
+       },
+       {
+        "value": "c1",
+        "probability": 0.035
+       },
+       {
+        "value": "none",
+        "probability": 0.035
+       }
+      ]
+     }
+    ],
+    "usage": {
+     "input_tokens": 510,
+     "output_tokens": 3
+    }
+   }
+  },
+  "attention-vs-not": {
+   "which_record": {
+    "answers": [
+     {
+      "type": "choice",
+      "name": "which_record",
+      "choice": "c2",
+      "confidence": 0.9,
+      "probabilities": [
+       {
+        "value": "c2",
+        "probability": 0.97
+       },
+       {
+        "value": "c1",
+        "probability": 0.015
+       },
+       {
+        "value": "none",
+        "probability": 0.015
+       }
+      ]
+     }
+    ],
+    "usage": {
+     "input_tokens": 510,
+     "output_tokens": 3
+    }
+   }
+  },
+  "ddpm-vs-improved": {
+   "which_record": {
+    "answers": [
+     {
+      "type": "choice",
+      "name": "which_record",
+      "choice": "c1",
+      "confidence": 0.9,
+      "probabilities": [
+       {
+        "value": "c1",
+        "probability": 0.62
+       },
+       {
+        "value": "c2",
+        "probability": 0.19
+       },
+       {
+        "value": "none",
+        "probability": 0.19
+       }
+      ]
+     }
+    ],
+    "usage": {
+     "input_tokens": 510,
+     "output_tokens": 3
+    }
+   }
+  },
+  "faster-none": {
+   "which_record": {
+    "answers": [
+     {
+      "type": "choice",
+      "name": "which_record",
+      "choice": "none",
+      "confidence": 0.9,
+      "probabilities": [
+       {
+        "value": "none",
+        "probability": 0.81
+       },
+       {
+        "value": "c1",
+        "probability": 0.095
+       },
+       {
+        "value": "c2",
+        "probability": 0.095
+       }
+      ]
+     }
+    ],
+    "usage": {
+     "input_tokens": 510,
+     "output_tokens": 3
+    }
+   }
+  },
+  "deeplab-none": {
+   "which_record": {
+    "answers": [
+     {
+      "type": "choice",
+      "name": "which_record",
+      "choice": "c1",
+      "confidence": 0.9,
+      "probabilities": [
+       {
+        "value": "c1",
+        "probability": 0.55
+       },
+       {
+        "value": "none",
+        "probability": 0.45
+       }
+      ]
+     }
+    ],
+    "usage": {
+     "input_tokens": 510,
+     "output_tokens": 3
+    }
+   }
+  },
+  "dropout-none": {
+   "which_record": {
+    "answers": [
+     {
+      "type": "refusal",
+      "name": "which_record"
+     }
+    ],
+    "usage": {
+     "input_tokens": 480,
+     "output_tokens": 0
+    }
+   }
+  },
+  "wgan-renamed": {
+   "which_record": {
+    "answers": [
+     {
+      "type": "choice",
+      "name": "which_record",
+      "choice": "c1",
+      "confidence": 0.9
+     }
+    ],
+    "usage": {
+     "input_tokens": 510,
+     "output_tokens": 3
+    }
+   }
+  }
+ },
+ "errors": {}
+}

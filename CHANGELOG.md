@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Decision APIs as a pluggable verifier: the check of near-matching dblp records and the chat router can use
+  OpenRouter's Decisions API (Jev, Gemini Decision 1 and the other decision models it lists) or OpenAI's
+  Decisions API (`gpt-6-luna`), still off by default. A refused or missing answer is no longer counted as a
+  "no" score: the record is left for you with the reason. Existing Jev settings keep working.
+- AI settings have a "Decision API" part: off, OpenRouter or OpenAI, with a model list and where the key comes
+  from, chosen separately for checking dblp matches and for routing chat questions. It replaces the Jev settings
+  under Advanced; the chat panel says which model routes.
+- A close dblp title that the decision model accepts must still have matching authors (and identifiers); the
+  model is not asked when the authors already disagree. With a Decision API on, a possible published version
+  whose record matches the paper's title and first author can be confirmed by the model ("is the published
+  version of"); its answer is kept with the other evidence and never written into the entry.
 - "Check for a published version" now asks arXiv (the authors' DOI, journal reference, "accepted at …") and
   Crossref (publishers' preprint links) as well as dblp. The BibTeX panel says whether a published version is
   confirmed, possible, not found in the sources asked, or could not be checked, whether it is the version of
@@ -22,6 +33,21 @@
 - The BibTeX panel has a folded "How this was matched" section: how the record was found (DOI, arXiv id, title
   search, author list, or your own choice), its title similarity and author check, the decision model's answer
   when one was asked, and the other dblp records looked at with why each was not taken.
+- With a Decision API set for checking matches, the BibTeX panel's "How this was matched" and the library list
+  (a "Check needed" badge that opens under the row) ask you about a lookup: a match code settled on by title can be
+  checked with the decision model ("Check with <model>", or "Keep as is"); below the threshold the entry stays,
+  marked, with the other records and a way back. When several dblp records could be the paper (the GAN preprint:
+  its CACM 2020 article and the NIPS 2014 "Generative Adversarial Nets"), they are listed with title, venue, year,
+  similarity, author check and how each was found, to "Use", or to "Let <model> decide" with a choice question
+  that includes "none of these". Two settings, off by default, check every match and choose among several
+  automatically. A pick is taken only if its authors and identifiers check out and its probability clears the
+  threshold; a match by the paper's own DOI or arXiv id is never asked about, and the bulk .bib import asks no
+  model. Every call is in the usage log as "verify". When a source couldn't be reached (dblp timing out) and the
+  entry is only a fallback, the panel and the row say so with the reason and "Look up again", rather than
+  showing it as settled by the paper's own id. A record the model picked at your request says so.
+- A record you chose (Use, Keep as is, a pick you asked the decision model for, or the published version you
+  switched to) is kept like the citation key: looking the paper up again offers a different find in the list
+  instead of writing it, and "Look up again from scratch" drops the choice.
 - A DOI that came from a record Snowlit matched (or you picked) is no longer taken for the paper's own DOI, so
   "Look up again" starts from the paper itself instead of going back to that record. Libraries from 0.2 are
   read the same way without being rewritten.

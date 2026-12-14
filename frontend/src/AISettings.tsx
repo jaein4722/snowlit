@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, AICatalog, ChatGPTAuth, CliInfo, conn, ModelList, ProviderStatus, type Usage, type UsageSum } from "./api";
 import { t, tn, type Key } from "./i18n";
 import { ask, confirmBox, notify } from "./dialogs";
+import DecisionSettings from "./DecisionSettings";
+import { decisionUse } from "./decisions";
 
 type P = Record<string, any>;
 
@@ -278,7 +280,7 @@ function Programs({ providers, cat }: { providers: P; cat: AICatalog | null }) {
 
 // ------------------------------------------------------------ token usage (this machine only)
 const USAGE_FEATURE: Record<string, Key> = { ...Object.fromEntries(FEATURES), equation: "ai.usage.equation",
-  test: "ai.usage.test", decision: "ai.usage.decision" };
+  test: "ai.usage.test", verify: "ai.usage.verify", route: "ai.usage.route" };
 type Period = "this_month" | "last_month" | "all_time";
 const PERIODS: [Period, Key][] = [["this_month", "ai.usage.thisMonth"], ["last_month", "ai.usage.lastMonth"], ["all_time", "ai.usage.allTime"]];
 
@@ -376,7 +378,7 @@ export default function AISettings({ s, setS }: { s: any; setS: (f: (old: any) =
   const setField = (name: string, k: string, v: any) => update((n) => { n.providers[name][k] = v; });
   const used = (n: any, name: string) => [
     ...FEATURES.filter(([k]) => n.features[k] === name).map(([, l]) => t(l)),
-    ...(n.jev?.enabled && n.jev?.route_chat ? (["light", "strong"] as const).filter((k) => n.jev[k] === name).map((k) => t(k === "light" ? "ai.jevLight" : "ai.jevStrong")) : []),
+    ...(decisionUse(n, "route").api !== "off" ? (["light", "strong"] as const).filter((k) => n.jev?.[k] === name).map((k) => t(k === "light" ? "ai.routeLight" : "ai.routeStrong")) : []),
   ];
 
   const remove = async (name: string) => {
@@ -450,7 +452,7 @@ export default function AISettings({ s, setS }: { s: any; setS: (f: (old: any) =
   };
 
   return <>
-    <h3>{t("ai.title")}</h3>
+    <h3 id="set-ai" tabIndex={-1}>{t("ai.title")}</h3>
     <ChatGPTAccount onChange={onAuth} />
     <div className="ai-list">
       {names.map((n) => <ProviderRow key={n} name={n} p={s.providers[n]} status={status[n]} open={open === n}
@@ -472,6 +474,8 @@ export default function AISettings({ s, setS }: { s: any; setS: (f: (old: any) =
     <h3>{t("ai.featuresTitle")}</h3>
     <p className="hint">{t("ai.feature.hint")}</p>
     <div className="ai-feats">{FEATURES.map(featureRow)}</div>
+
+    <DecisionSettings s={s} update={update} opt={opt} />
 
     <UsageTotals />
   </>;

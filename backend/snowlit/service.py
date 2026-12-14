@@ -14,13 +14,14 @@ from dataclasses import replace
 
 import httpx
 
-from .ai import jev
+from .ai import decisions
+from . import review
 from .bib import bib_store, pacing
 from .bib.bib_store import (apply_paste, apply_resolved, bib_style, rename_key, render_entry_full,  # noqa: F401
                             rerender, rerender_all, set_identifiers, unique_key, validate_entry, UserPaste,
                             UserEdit, apply_edit, keep_version)
 from .bib.bibtex import make_key, norm_title, parse_entry, set_key, strip_latex
-from .bib.dblp import SourceUnavailable
+from .bib.dblp import Dblp, SourceUnavailable
 from .bib.render import render, render_full
 from .bib.resolver import UA, Resolved, Resolver, find_arxiv_id, find_doi, title_match, title_match_conflict  # noqa: F401
 from .pdftext import first_page_text, sniff
@@ -35,13 +36,33 @@ def _client() -> httpx.AsyncClient:
 
 
 def make_resolver(cfg: dict, client: httpx.AsyncClient) -> Resolver:
-    verify = None
-    j = cfg.get("jev", {})
-    if j.get("enabled") and j.get("verify_bib"):
-        async def verify(ours, hit):
-            return await jev.same_paper(cfg, ours, hit)
-    name = f"OpenRouter Decisions, {j.get('model') or '~typesafe/jev-latest'}"  # said with every hit it accepts
-    return Resolver(client, verify=verify, verify_threshold=float(j.get("accept_threshold", 0.9)), verify_name=name)
+    """With a Decision API chosen for verification, the resolver may ask it about a grey-zone dblp hit ("same
+    work") and about a published-version candidate code already found ("is the published version of"). Accept/veto
+    only: the resolver's code checks still decide, and only the API, model and probability are kept (jev_p,
+    verified_by, and the published-version evidence)."""
+    try:
+        u = decisions.use(cfg, "verify")
+    except decisions.DecisionError:
+        u = None  # unknown API in the settings: no verifier, every grey-zone match goes to the user
+    if u is None:
+        return Resolver(client)
+
+    async def with_authors(hit):
+        cand = dict(hit)
+        if not cand.get("authors") and cand.get("key"):  # dblp search hits carry no authors: fetch them
+            try:
+                cand["authors"] = (await Dblp(client).authors_of([cand["key"]])).get(cand["key"]) or []
+            except (SourceUnavailable, ValueError):
+                pass
+        return cand
+
+    async def verify(ours, hit):
+        return await decisions.same_paper(u, ours, await with_authors(hit), client)
+
+    async def verify_published(ours, candidate):
+        return await decisions.published_version(u, ours, await with_authors(candidate), client)
+    return Resolver(client, verify=verify, verify_threshold=u.threshold, verify_name=u.label,
+                    verify_published=verify_published)
 
 
 _DIFF_FIELDS = ("year", "pages", "volume", "number")
@@ -84,9 +105,18 @@ def render_entry(cfg: dict, meta: dict, preset: str | None = None) -> str:
     return render_entry_full(cfg, meta, preset)[0]
 
 
-async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClient | None = None) -> dict:
+async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClient | None = None, *,
+                      fresh: bool = False) -> dict:
+    """Look the paper up again. A record the user chose (bib_store.pinned) is kept, like the citation key: what the
+    lookup found is only offered in the review list. `fresh` ("Look up again from scratch") drops that choice and
+    the earlier review, and takes what code finds now."""
     pending = lib.pending(pid)
     meta = lib.get(pid)
+    lib.check_writable()  # the result is kept with the paper: ask no source (nor a paid decision model) if it can't be
+    asked = review.answered_for(meta)
+    pin = not fresh and bib_store.pinned(meta.get("bib") or {})
+    prior = None if fresh else (meta.get("bib") or {}).get("review")
+    review_state = None
     own = client is None
     client = client or _client()
     try:
@@ -95,45 +125,72 @@ async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClie
         res: Resolved | None = await r.resolve(title=title, doi=paper_doi(lib, meta),
                                                arxiv_id=meta.get("arxiv_id", ""), authors=meta.get("authors"),
                                                year=meta.get("year", ""), arxiv=arx, title_from=title_from)
-        diff = await _crossref_diff(res, client) if res else None
+        # with a Decision API set for verification: "same paper?" / "which one?" over what code found (review.py)
+        if not pin:
+            res, review_state = await review.decide(cfg, r, res, client, prior)
+        diff = await _crossref_diff(res, client) if res and not pin else None
     finally:
         if own:
             await client.aclose()
     with pending:  # the paper as it is now (a key renamed meanwhile stays); gone or its PDF replaced: dropped
-        asked, meta = meta, lib.get(pid)
-        if bib_store.paper_identity(meta) != bib_store.paper_identity(asked):
-            return meta  # its identifiers changed while the sources answered: the answer is for another paper
-        old = meta.get("bib") or {}
-        if res and old.get("raw") and old.get("status") != "manual" and r.notes and \
-                _trust(res.status, res.is_preprint) < _trust(old.get("status", ""), old.get("is_preprint", False)):
-            # a better source was unreachable: don't replace a published entry with a preprint
-            old.update({"checked_at": time.time(), "lookup_error": i18n.stored(tr("bib.keptExisting", notes=r.notes))})
-            meta["bib"] = old
-            return lib.save_meta(meta)
-        if res and res.is_preprint and old.get("raw") and old.get("status") in ("dblp", "doi") and \
-                not old.get("is_preprint"):
-            # an entry that is already a published record is never replaced by a preprint on a re-resolve (the
-            # published record may have been the user's choice, or found by a source that answered differently now)
-            old.update({"checked_at": time.time(), "lookup_error": i18n.stored(tr("bib.keptPublished")),
-                        "candidate": r.candidate})
-            meta["bib"] = old
-            return lib.save_meta(meta)
-        if res:
-            try:
-                apply_resolved(lib, cfg, meta, res, r.notes)
-                meta["bib"]["source_diff"] = diff
-            except ValueError as e:  # incomplete record (e.g. no authors): keep what we had, say why
-                old.update({"checked_at": time.time(), "lookup_error": i18n.stored(tr("bib.incomplete", error=e))})
-                meta["bib"] = old
-                return lib.save_meta(meta)
-            if r.candidate and res.is_preprint:
-                meta["bib"]["candidate"] = r.candidate
-        else:
-            meta.setdefault("bib", {})
-            meta["bib"].update({"checked_at": time.time(), "candidate": r.candidate,
-                                "lookup_error": i18n.stored(r.notes or tr("bib.notFound"))})
-            meta["bib"].setdefault("status", "unresolved")
+        meta = lib.get(pid)
+        if review.answered_for(meta) != asked:
+            return meta  # its identifiers, entry or review (the user's choice) changed while the sources answered
+        if pin:
+            return lib.save_meta(_keep_choice(lib, cfg, meta, r, res, prior))
+        meta = _resolved_into(lib, cfg, meta, r, res, diff)
+        review.store(meta, review.reconcile(review_state, prior, meta, res))
+        if review_state and review_state.get("state") == "choose" and not res and not r.notes:
+            meta["bib"]["lookup_error"] = None  # nothing was taken because there is a list to pick from, not "not found"
         return lib.save_meta(meta)
+
+
+def _keep_choice(lib: Library, cfg: dict, meta: dict, r: Resolver, res: Resolved | None, prior: dict | None) -> dict:
+    """A lookup over a record the user chose: the record stays. The same record is refreshed from its source (the
+    choice kept with it); another one is offered in the review list (review.offer_newer), never written."""
+    b = meta["bib"]
+    if res is not None and review.same_record(b, res) and \
+            _trust(res.status, res.is_preprint) >= _trust(b.get("status", ""), b.get("is_preprint", False)):
+        # the same record again, from a source trusted at least as much: refreshed (never a downgrade)
+        meta = apply_resolved(lib, cfg, meta, replace(res, match=b.get("match")), r.notes)
+    else:
+        b.update({"checked_at": time.time(), "lookup_error": i18n.stored(r.notes) if r.notes else None})
+    review.store(meta, review.offer_newer(prior, meta, r, res))
+    return meta
+
+
+def _resolved_into(lib: Library, cfg: dict, meta: dict, r: Resolver, res: Resolved | None, diff) -> dict:
+    old = meta.get("bib") or {}
+    if res and old.get("raw") and old.get("status") != "manual" and r.notes and \
+            _trust(res.status, res.is_preprint) < _trust(old.get("status", ""), old.get("is_preprint", False)):
+        # a better source was unreachable: don't replace a published entry with a preprint
+        old.update({"checked_at": time.time(), "lookup_error": i18n.stored(tr("bib.keptExisting", notes=r.notes))})
+        meta["bib"] = old
+        return meta
+    if res and res.is_preprint and old.get("raw") and old.get("status") in ("dblp", "doi") and \
+            not old.get("is_preprint"):
+        # an entry that is already a published record is never replaced by a preprint on a re-resolve (the
+        # published record may have been the user's choice, or found by a source that answered differently now)
+        old.update({"checked_at": time.time(), "lookup_error": i18n.stored(tr("bib.keptPublished")),
+                    "candidate": r.candidate})
+        meta["bib"] = old
+        return meta
+    if res:
+        try:
+            apply_resolved(lib, cfg, meta, res, r.notes)
+            meta["bib"]["source_diff"] = diff
+        except ValueError as e:  # incomplete record (e.g. no authors): keep what we had, say why
+            old.update({"checked_at": time.time(), "lookup_error": i18n.stored(tr("bib.incomplete", error=e))})
+            meta["bib"] = old
+            return meta
+        if r.candidate and res.is_preprint:
+            meta["bib"]["candidate"] = r.candidate
+    else:
+        meta.setdefault("bib", {})
+        meta["bib"].update({"checked_at": time.time(), "candidate": r.candidate,
+                            "lookup_error": i18n.stored(r.notes or tr("bib.notFound"))})
+        meta["bib"].setdefault("status", "unresolved")
+    return meta
 
 
 async def check_upgrade(lib: Library, cfg: dict, pid: str, client=None, *, arxiv: dict | None = None,
@@ -243,8 +300,10 @@ def _same_target(meta: dict, target: dict) -> None:
 
 
 async def apply_dblp_key(lib: Library, cfg: dict, pid: str, dblp_key: str, client=None, *,
-                         found_by: str = "user", target: dict | None = None) -> dict:
-    """Accept a DBLP record (an upgrade or a reviewed candidate): the user's choice, said so in bib.json `match`."""
+                         found_by: str = "user", target: dict | None = None, check=None, after=None) -> dict:
+    """Accept a DBLP record (an upgrade or a reviewed candidate): the user's choice, said so in bib.json `match`.
+    `check(meta)` and `after(meta)` run on the paper as it is when the record arrives, under its lock: the first may
+    refuse (raise) to drop the record, the second adds to what is saved."""
     pending = lib.pending(pid)
     asked = lib.get(pid)
     own = client is None
@@ -261,6 +320,8 @@ async def apply_dblp_key(lib: Library, cfg: dict, pid: str, dblp_key: str, clien
             raise ValueError(tr("library.paperChanged"))  # picked for the paper's earlier identifiers
         if target is not None:
             _same_target(meta, target)
+        if check is not None:
+            check(meta)
         old = meta.get("bib") or {}
         old_alts = [a for a in old.get("alternates") or [] if a.get("key") != dblp_key]
         prev = old.get("record") or {}
@@ -269,6 +330,8 @@ async def apply_dblp_key(lib: Library, cfg: dict, pid: str, dblp_key: str, clien
                                 "venue": prev.get("venue_short", ""), "type": prev.get("type", "")})
         apply_resolved(lib, cfg, meta, res)
         meta["bib"]["alternates"] = old_alts
+        if after is not None:
+            after(meta)
         return lib.save_meta(meta)
 
 

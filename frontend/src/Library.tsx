@@ -1,13 +1,31 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { api, BatchAction, Folder, KeyRenamed, PaperSummary } from "./api";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { api, BatchAction, Folder, KeyRenamed, Paper, PaperSummary } from "./api";
 import { ask, confirmBox, notify, pick, PickOption } from "./dialogs";
 import { go } from "./main";
 import { BibBadge } from "./BibPanel";
 import BibImport from "./BibImport";
+import MatchReview, { ReviewBadge } from "./MatchReview";
 import { copyText } from "./clipboard";
 import { t } from "./i18n";
 import { isDark, setTheme } from "./theme";
 import { ChevronDown, ChevronRight, FileText, FolderPlus, Inbox, Library as LibraryIcon, Moon, Pencil, Plus, Settings as SettingsIcon, Sun, Trash2, Upload, X } from "lucide-react";
+
+/** A paper's match check or list of candidates, expanded under its library row (the same state and actions as in
+ * the BibTeX panel). Loads the paper when opened; clicks stay inside, so the row's selection and focus don't move.
+ * It sits in the row's title column, so it lines up with the title whatever comes before it (the checkboxes). */
+function RowReview({ id, onChanged, onClose }: { id: string; onChanged: () => void; onClose: () => void }) {
+  const [p, setP] = useState<Paper | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => { api.paper(id).then(setP).catch((e) => setErr(e.message)); }, [id]);
+  // Esc closes it first (before the list's own Esc) and, like Close, gives the keyboard back to its badge
+  return <div className="prow-review" id={"review-" + id} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
+    onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }}
+    draggable={false} onDragStart={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+    {err && <div className="notice warn">{err}</div>}
+    {p ? <MatchReview paper={p} onChange={(np) => { setP(np); onChanged(); }} /> : !err && <span className="spin" />}
+    <button className="link" onClick={onClose}>{t("common.close")}</button>
+  </div>;
+}
 
 type Sel = { kind: "all" } | { kind: "unfiled" } | { kind: "trash" } | { kind: "folder"; id: string };
 
@@ -87,6 +105,12 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
   const anchor = useRef<string | null>(null);  // where a Shift+click range starts
   const pickAll = useRef<HTMLInputElement | null>(null);
   const refocus = useRef(false);  // an action from the bar: when the bar closes, keep focus in the list header
+  const [reviewOpen, setReviewOpen] = useState<Set<string>>(new Set());
+  const toggleReview = (id: string) => setReviewOpen((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const closeReview = (id: string) => {  // focus goes back to the badge that opened it, never to the page
+    setReviewOpen((o) => { const n = new Set(o); n.delete(id); return n; });
+    document.getElementById("review-badge-" + id)?.focus();
+  };
   const fileRef = useRef<HTMLInputElement>(null);
   const [bibImport, setBibImport] = useState(false);
   const [dark, setDark] = useState(isDark);
@@ -373,8 +397,8 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
           </div>
         )}
         <div className={"plist" + (picked.size ? " picking" : "")}>
-          {papers.map((p) => (
-            <div key={p.id} className={"prow" + (inTrash ? " trashed" : "") + (picked.has(p.id) ? " picked" : "")} draggable={!inTrash}
+          {papers.map((p) => (<Fragment key={p.id}>
+            <div className={"prow" + (inTrash ? " trashed" : "") + (picked.has(p.id) ? " picked" : "")} draggable={!inTrash}
               onDragStart={(e) => e.dataTransfer.setData("snowlit/paper", picked.has(p.id) ? pickedIds().join(",") : p.id)}
               onDoubleClick={(e) => !inTrash && !(e.target as HTMLElement).closest(".pcheck") && go(`/paper/${p.id}`)}>
               <label className="pcheck" onMouseDown={(e) => e.shiftKey && e.preventDefault() /* no text selection */}
@@ -400,12 +424,15 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
                 <div className="ptags">
                   <BibBadge status={p.bib_status} preprint={p.is_preprint} />
                   {p.has_upgrade && <span className="badge up">{t("lib.hasUpgrade")}</span>}
-                  {p.has_candidate && <span className="badge warn">{t("lib.reviewCandidate")}</span>}
+                  {p.has_candidate && !p.review?.candidates && <span className="badge warn">{t("lib.reviewCandidate")}</span>}
                   {p.imported && <span className="badge warn">{t("lib.importedUnverified")}</span>}
+                  {!inTrash && <ReviewBadge id={p.id} state={p.review?.state} foundBy={p.review?.found_by} error={p.review?.lookup_error} open={reviewOpen.has(p.id)}
+                    onToggle={() => toggleReview(p.id)} onClose={() => closeReview(p.id)} />}
                   {p.bib_key && <code className="key">{p.bib_key}</code>}
                   {!p.has_pdf && <span className="badge muted">{t("lib.noPdf")}</span>}
                   {sel.kind === "all" && p.folders.map((f) => folderName(f) && <span key={f} className="badge folder-b">{folderName(f)}</span>)}
                 </div>
+                {reviewOpen.has(p.id) && !inTrash && <RowReview id={p.id} onChanged={loadPapers} onClose={() => closeReview(p.id)} />}
               </div>
               <div className="pactions">
                 {inTrash ? <>
@@ -417,7 +444,7 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
                 </>}
               </div>
             </div>
-          ))}
+          </Fragment>))}
           {firstRun && <div className="welcome">
             <h3>{t("lib.welcomeTitle")}</h3>
             <ol>

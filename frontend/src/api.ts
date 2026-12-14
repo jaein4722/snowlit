@@ -20,8 +20,23 @@ export type PaperSummary = {
   bib_status: "dblp" | "doi" | "arxiv" | "manual" | "unresolved"; bib_key: string;
   is_preprint: boolean; has_upgrade: boolean; has_candidate: boolean; imported?: boolean;
   venue_short?: string; trashed_at?: number;
+  review?: ReviewSummary | null;
 };
-export type DblpHit = { key: string; title: string; venue: string; year: string; score?: number; jev_p?: number };
+/** The decision API over a lookup (backend review.py): one state per paper, shared by the BibTeX panel and the
+ *  library row. Only the API/model ("by") and a probability come from the model. */
+export type ReviewState = "check" | "doubted" | "confirmed" | "kept" | "choose" | "picked" | "settled_by_id" | "unavailable";
+export type ReviewSummary = { state: ReviewState; found_by: string; score?: number | null; candidates: number;
+  lookup_error?: string | null };
+export type ReviewCandidate = { key: string; title: string; venue: string; year: string; type?: string;
+  score?: number | null; authors?: "agrees" | "differs" | "unchecked"; found_by?: string; why?: string; p?: number };
+export type ReviewDecision = { by: string; answer: "yes" | "no" | "pick" | "none" | "failed"; at: number; p?: number;
+  key?: string; lookup_error?: string; blocked?: string;
+  detail?: string };  // a failed call's full message: only in the response to that action, never kept
+export type Review = { state: ReviewState; at: number; ours?: Record<string, string>; found_by?: string;
+  score?: number | null; authors?: string; about?: { key?: string; doi?: string; title?: string; venue?: string; year?: string };
+  candidates?: ReviewCandidate[]; decision?: ReviewDecision; newer?: string; lookup_error?: string | null;
+  failed?: string[] };  // the sources a lookup couldn't ask, by name ("DBLP")
+export type DblpHit = { key: string; title: string; venue: string; year: string; score?: number; jev_p?: number; verified_by?: string };
 /** What one source said about the published version, and when (bib.json `published.sources`). */
 export type PublishedSource = { source: string; answer: "found" | "none" | "failed"; at: number; kind?: string; doi?: string;
   dblp_key?: string; text?: string; stage?: string; checked?: "agrees" | "disagrees" | "unchecked"; lookup_error?: string;
@@ -29,17 +44,20 @@ export type PublishedSource = { source: string; answer: "found" | "none" | "fail
 /** Is there a published version of this preprint? (roadmap 5) */
 export type Published = { status: "confirmed" | "candidate" | "not_found" | "failed"; stage: "" | "vor" | "accepted";
   checked_at: number; sources: PublishedSource[];
-  target: { dblp_key?: string; doi?: string; title?: string; venue?: string; year?: string; checked?: string } | null };
+  target: { dblp_key?: string; doi?: string; title?: string; venue?: string; year?: string; checked?: string;
+    jev_p?: number; verified_by?: string } | null };
 /** How the kept record was found (bib.json `match`): code facts only. Absent on older entries and pasted ones. */
 export type MatchConsidered = { key: string; title: string; venue: string; year: string; type: string; preprint: boolean;
   found_by: string; score: number; authors: "agrees" | "differs" | "unchecked"; why: string; p?: number; verified_by?: string };
 export type Match = { found_by: string; at: number; score?: number | null; authors?: "agrees" | "differs" | "unchecked";
-  settled?: boolean | null; title_from?: string; verifier?: { by: string; p: number }; considered?: MatchConsidered[] };
+  settled?: boolean | null; title_from?: string; verifier?: { by: string; p: number }; considered?: MatchConsidered[];
+  chosen_by?: "model" };  // "model": the decision model chose it at the user's request (found_by "user")
 export type Paper = Omit<PaperSummary, "bib_status" | "bib_key" | "is_preprint" | "has_upgrade" | "has_candidate"> & {
   abstract: string; url: string;
   bib: { raw: string; status: PaperSummary["bib_status"]; source_url: string; is_preprint: boolean;
          key?: string; candidate?: DblpHit | null; published?: Published | null; checked_at: number;
          generated?: boolean; record?: Record<string, any> | null; alternates?: DblpHit[]; match?: Match | null;
+         review?: Review | null;
          lookup_error?: string | null; render_warnings?: string[];
          history?: { raw: string; status: string; source_url: string; replaced_at: number }[];
          key_history?: { from: string; to: string; at: number }[];
@@ -91,6 +109,16 @@ async function reach(input: string, init: RequestInit): Promise<Response> {
   catch { throw Object.assign(new Error(t("api.unreachable")), { status: 0 }); }
 }
 
+/** Sent after the server took a settings change (decisions.ts asks for the verifier again). */
+export const SETTINGS_SAVED = "snowlit:settings-saved";
+
+/** The library's state as GET /api/health reports it, asked once per page load: "" when it can be written, else
+ *  why it can only be read. Rejects like the request (App turns 401/403 into the token gate). */
+let healthAsk: Promise<{ ok: boolean; library: string; version: string; read_only?: boolean; read_only_reason?: string }> | null = null;
+export const libraryHealth = () => (healthAsk = healthAsk || api.health());
+export const readOnlyReason = (h: { read_only?: boolean; read_only_reason?: string } | null) =>
+  h?.read_only ? h.read_only_reason || " " : "";
+
 async function req<T>(method: string, path: string, body?: unknown, raw = false): Promise<T> {
   const headers: Record<string, string> = { "x-snowlit-lang": language() };  // server messages in the UI's language
   if (conn.token) headers["x-snowlit-token"] = conn.token;
@@ -119,6 +147,11 @@ export type ModelInfo = { id: string; label: string; efforts: string[]; default_
 export type ModelList = { models: ModelInfo[]; source: "seed" | "discovered" | "api" | "none"; error: string | null };
 export type CliInfo = { kind: string; binary: string; installed: boolean; path: string; found_by: "path" | "folder" | "typed" | "";
   signed_in: boolean | null; install_url: string };
+/** GET /api/decisions: the Decision APIs, where each takes its key from (never the key), the effective choices. */
+export type DecisionInfo = {
+  apis: { id: string; name: string; default_model: string; models: string[]; key_source: string }[];
+  verify: { api: string; model?: string; threshold?: number; check_every?: boolean; choose_auto?: boolean }; route: { api: string; model?: string; light?: string; strong?: string };
+};
 export type AICatalog = {
   kinds: Record<string, { effort: boolean; efforts: string[]; cli: { binary: string; install_url: string } | null }>;
   templates: { name: string; conf: Record<string, any> }[];
@@ -220,6 +253,8 @@ export const api = {
   providerModels: (conf: any) => req<ModelList>("POST", "/api/providers/models", conf),
   aiCatalog: () => req<AICatalog>("GET", "/api/ai/catalog"),
   usage: () => req<Usage>("GET", "/api/usage"),
+  decisions: () => req<DecisionInfo>("GET", "/api/decisions"),
+  decisionModels: (apiId: string) => req<{ models: string[] }>("GET", `/api/decisions/models?api=${encodeURIComponent(apiId)}`),
   aiClis: (providers: Record<string, any>) => req<CliInfo[]>("POST", "/api/ai/clis", { providers }),
   chatgpt: () => req<ChatGPTAuth>("GET", "/api/auth/chatgpt"),
   chatgptLogin: (opts: { new_account?: boolean; consent?: boolean } = {}) => req<ChatGPTAuth & { auth_url: string }>("POST", "/api/auth/chatgpt/login", opts),
@@ -258,7 +293,7 @@ export const api = {
   pdfUrl: (id: string) => withToken(`/api/papers/${id}/pdf`),
   /** the paper with its translated pages set in (built by the server from the cached translations) */
   translatedPdfUrl: (id: string, v: number) => withToken(`/api/papers/${id}/translated.pdf?v=${v}`),
-  resolveBib: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/resolve`),
+  resolveBib: (id: string, fresh = false) => req<Paper>("POST", `/api/papers/${id}/bib/resolve${fresh ? "?fresh=true" : ""}`),
   putBib: (id: string, raw: string, use_raw_key: boolean) => req<Paper>("PUT", `/api/papers/${id}/bib`, { raw, use_raw_key }),
   putBibField: (id: string, field: string, value: string | null) => req<Paper>("PUT", `/api/papers/${id}/bib/field`, { field, value }),
   equations: (id: string) => req<{ pages: Record<string, EqRegion[]> }>("GET", `/api/papers/${id}/equations`),
@@ -274,6 +309,11 @@ export const api = {
   bibImportApply: (body: { id: string; choices: Record<number, { action: ImportAction; keep_key: boolean }>; keep_keys: boolean;
     folder: string | null; fetch_pdfs: boolean }, h: StreamHandlers) => stream<ImportResult>("/api/bib/import/apply", body, h),
   citedKeys: (text: string) => req<CitedKeys>("POST", "/api/bib/cited-keys", { text }),
+  reviewCheck: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/review/check`),
+  reviewKeep: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/review/keep`),
+  reviewDecide: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/review/decide`),
+  reviewUse: (id: string, key: string) => req<Paper>("POST", `/api/papers/${id}/bib/review/use`, { key }),
+  reviewRevert: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/review/revert`),
   checkAllUpgrades: () => req<{ checked: number }>("POST", "/api/bib/check-upgrades"),
   exportUrl: (folder: string | null, ids?: string[]) => withToken(exportPath(folder, ids)),
   exportText: (folder: string | null, ids?: string[]) => req<string>("GET", exportPath(folder, ids), undefined, true),
@@ -294,5 +334,5 @@ export const api = {
   sendChat: (id: string, cid: string, message: string, opts: { images?: string[]; quote?: string; page?: number } = {}) =>
     req<Chat>("POST", `/api/papers/${id}/chats/${cid}`, { message, ...opts }),
   settings: () => req<any>("GET", "/api/settings"),
-  saveSettings: (s: any) => req<any>("PUT", "/api/settings", s),
+  saveSettings: (s: any) => req<any>("PUT", "/api/settings", s).then((r) => { dispatchEvent(new Event(SETTINGS_SAVED)); return r; }),
 };

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import AISettings, { typeLabel } from "./AISettings";
+import AISettings from "./AISettings";
 import { api, conn } from "./api";
 import { PRESETS } from "./BibPanel";
 
@@ -24,7 +24,9 @@ const THEMES: [Theme, Key][] = [["system", "settings.theme.system"], ["light", "
 const EXTENSION_ZIP = "https://github.com/jaein4722/snowlit/releases/latest/download/snowlit-extension.zip";
 const LANGS: [string, Key][] = [["auto", "settings.language.auto"], ["ko", "settings.language.ko"], ["en", "settings.language.en"]];
 
-export default function Settings({ onClose }: { onClose: () => void }) {
+/** `initial`: the part to show first, by its element id without "set-" ("decision"; the AI settings when the
+ *  part isn't on this screen). */
+export default function Settings({ onClose, initial }: { onClose: () => void; initial?: string }) {
   const [s, setS] = useState<any>(null);
   const [server, setServer] = useState(conn.server);
   const [token, setToken] = useState(conn.token);
@@ -47,6 +49,12 @@ export default function Settings({ onClose }: { onClose: () => void }) {
   };
 
   useEffect(() => { api.settings().then(setS).catch((e) => setErr(t("settings.connectError", { message: e.message }))); }, []);
+  useEffect(() => {  // opened for one part: show it and put the keyboard there
+    if (!s || !initial) return;
+    const el = document.getElementById("set-" + initial) || document.getElementById("set-ai");
+    el?.scrollIntoView({ block: "start" });
+    el?.focus({ preventScroll: true });
+  }, [!!s, initial]);
   useEffect(() => {  // Esc closes the dialog, as any dialog
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     addEventListener("keydown", k);
@@ -74,7 +82,6 @@ export default function Settings({ onClose }: { onClose: () => void }) {
       setMsg(t("settings.saved"));
     } catch (e: any) { setErr(e.message); }
   };
-  const providerNames = s ? Object.keys(s.providers) : [];
   const presetDesc = s && PRESETS.find((p) => p[0] === (s.bib_preset || "standard"))?.[2];
 
   return (
@@ -172,19 +179,6 @@ export default function Settings({ onClose }: { onClose: () => void }) {
               <label>{t("settings.citekey")} <small>{"{auth} {year} {title} {Title}"}</small>
                 <input value={s.citekey_pattern} onChange={(e) => set(["citekey_pattern"], e.target.value)} /></label>
               <label className="check"><input type="checkbox" checked={s.protect_title} onChange={(e) => set(["protect_title"], e.target.checked)} /> {t("settings.protectTitle")}</label>
-            </div>
-
-            <h3>{t("settings.jev")}</h3>
-            <label className="check"><input type="checkbox" checked={s.jev.enabled} onChange={(e) => set(["jev", "enabled"], e.target.checked)} /> {t("settings.jevEnabled")}</label>
-            <div className="grid2">
-              <label>{t("settings.jevKey")}<input type="password" value={s.jev.api_key} onChange={(e) => set(["jev", "api_key"], e.target.value)} /></label>
-              <label>{t("common.model")}<input value={s.jev.model} onChange={(e) => set(["jev", "model"], e.target.value)} /></label>
-              <label className="check"><input type="checkbox" checked={s.jev.verify_bib} onChange={(e) => set(["jev", "verify_bib"], e.target.checked)} /> {t("settings.jevVerify")}</label>
-              <label>{t("settings.jevThreshold")}<input type="number" step="0.01" min="0.5" max="1" value={s.jev.accept_threshold} onChange={(e) => set(["jev", "accept_threshold"], +e.target.value)} /></label>
-              <label className="check"><input type="checkbox" checked={s.jev.route_chat} onChange={(e) => set(["jev", "route_chat"], e.target.checked)} /> {t("settings.jevRoute")}</label>
-              <span />
-              <label>{t("settings.jevLight")}<select value={s.jev.light} onChange={(e) => set(["jev", "light"], e.target.value)}>{providerNames.map((n) => <option key={n} value={n}>{n} · {typeLabel(s.providers[n])}</option>)}</select></label>
-              <label>{t("settings.jevStrong")}<select value={s.jev.strong} onChange={(e) => set(["jev", "strong"], e.target.value)}>{providerNames.map((n) => <option key={n} value={n}>{n} · {typeLabel(s.providers[n])}</option>)}</select></label>
             </div>
 
             <h3>{t("settings.serverToken")}</h3>

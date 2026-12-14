@@ -18,7 +18,7 @@ from ..paragraphs import page_paragraphs
 from ..equations import region_key
 from ..storage import Library
 from .. import usage
-from . import jev
+from . import decisions
 from .guard import BIB_RULE, is_bib_change_request, refused
 from .providers import Msg, ProviderError, make_provider
 from ..i18n import t as tr
@@ -193,7 +193,8 @@ def _provider_for(cfg: dict, feature: str, override: str | None = None) -> str:
 
 def provider_conf(cfg: dict, job: Job) -> dict:
     """The connection's settings with the feature's own model and effort laid over them (ROADMAP 30).
-    Only for the feature's own connection: a chat routed by Jev to another connection runs as that one is set."""
+    Only for the feature's own connection: a chat routed by the decision model to another connection runs as that
+    one is set."""
     conf = cfg["providers"].get(job.provider)
     if not conf:
         raise ProviderError(tr("ai.unknownProvider", name=job.provider))
@@ -874,12 +875,14 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
     lib.check_writable()  # before the router (a paid call too) and the model: the answer is kept in the chat
     meta = lib.get(pid)
     provider = _provider_for(cfg, "chat")
-    routed, route_error = None, None
-    j = cfg.get("jev", {})
-    if j.get("enabled") and j.get("route_chat") and not images and not is_bib_change_request(message):
+    lib.check_writable()  # before any usage, the router's included: the answer could not be kept
+    routed, route_error, router = None, None, None
+    if not images and not is_bib_change_request(message):
         try:
-            routed = await jev.route(cfg, message, meta.get("title", ""))
-            provider = j.get(routed) or provider
+            router = decisions.use(cfg, "route")
+            if router is not None:
+                routed = await decisions.route(router, message, meta.get("title", ""))
+                provider = getattr(router, routed) or provider
         except Exception as e:  # couldn't ask: answer with the chat connection and say so
             routed, route_error = None, e
     user_text = message
@@ -908,9 +911,10 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
         job.provider, job.canned, job.status = "snowlit", tr("guard.bibReadOnly"), []
         return job
     if route_error is not None:
-        job.status.append(tr("jev.routeFailed", provider=provider, error=route_error))
+        job.status.append(tr("decisions.routeFailed", provider=provider, error=route_error))
     if routed:
-        job.status.append(tr("jev.routed", weight=tr("jev.light" if routed == "light" else "jev.strong"), provider=provider))
+        job.status.append(tr("decisions.routed", api=router.label,
+                             weight=tr("decisions.light" if routed == "light" else "decisions.strong"), provider=provider))
     return job
 
 

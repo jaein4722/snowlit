@@ -17,9 +17,9 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, service, usage
+from . import config, review, service, usage
 from .ai import features as ai
-from .ai import chatgpt
+from .ai import chatgpt, decisions
 from .ai import catalog
 from .ai.providers import Msg, ProviderError, make_provider, preview
 from .bib.bibtex import parse_entry
@@ -237,6 +237,7 @@ def _summary(p: dict) -> dict:
         "is_preprint": b.get("is_preprint", False), "has_upgrade": _has_upgrade(b),
         "has_candidate": bool(b.get("candidate")),
         "imported": bool(b.get("imported")),  # kept as written from the user's .bib, not yet found in a source
+        "review": _review_summary(b.get("review")),
         # short venue for lists ("ICML", "NeurIPS"), from the dblp record; the full name stays in "venue"
         "venue_short": ((b.get("record") or {}).get("venue_short") or ("arXiv" if b.get("is_preprint") else ""))}
 
@@ -245,6 +246,15 @@ def _has_upgrade(b: dict) -> bool:
     """A preprint whose published version was found (confirmed or a candidate with something to switch to)."""
     pub = b.get("published") or {}
     return bool(b.get("is_preprint") and pub.get("status") in ("confirmed", "candidate") and pub.get("target"))
+
+
+def _review_summary(rv: dict | None) -> dict | None:
+    """What the library row shows of the decision-API review (review.py): its state, and the counts it needs."""
+    if not rv:
+        return None
+    return {"state": rv.get("state"), "found_by": rv.get("found_by", ""), "score": rv.get("score"),
+            "candidates": len(rv.get("candidates") or [])} | (
+        {"lookup_error": rv["lookup_error"]} if rv.get("lookup_error") else {})  # why a source couldn't be asked
 
 
 @app.get("/api/papers")
@@ -440,9 +450,9 @@ async def import_upload(file: UploadFile = File(...), folder: str | None = Form(
 
 # ---------------- bibtex ----------------
 @app.post("/api/papers/{pid}/bib/resolve")
-async def bib_resolve(pid: str):
-    try:
-        return await service.resolve_bib(lib(), cfg(), pid)
+async def bib_resolve(pid: str, fresh: bool = False):
+    try:  # fresh: "Look up again from scratch", dropping a record the user chose
+        return await service.resolve_bib(lib(), cfg(), pid, fresh=fresh)
     except Exception as e:
         _err(e)
 
@@ -517,6 +527,47 @@ class DblpIn(BaseModel):
 async def bib_accept(pid: str, body: DblpIn):
     try:
         return await service.apply_dblp_key(lib(), cfg(), pid, body.key)
+    except Exception as e:
+        _err(e)
+
+
+# ---------------- the decision API over a lookup (review.py): one state, used by the BibTeX panel and the library
+@app.post("/api/papers/{pid}/bib/review/check")
+async def review_check(pid: str):
+    try:
+        return await review.check(lib(), cfg(), pid)
+    except Exception as e:
+        _err(e)
+
+
+@app.post("/api/papers/{pid}/bib/review/keep")
+def review_keep(pid: str):
+    try:
+        return review.keep(lib(), pid)
+    except Exception as e:
+        _err(e)
+
+
+@app.post("/api/papers/{pid}/bib/review/decide")
+async def review_decide(pid: str):
+    try:
+        return await review.let_model_decide(lib(), cfg(), pid)
+    except Exception as e:
+        _err(e)
+
+
+@app.post("/api/papers/{pid}/bib/review/use")
+async def review_use(pid: str, body: DblpIn):
+    try:
+        return await review.use(lib(), cfg(), pid, body.key)
+    except Exception as e:
+        _err(e)
+
+
+@app.post("/api/papers/{pid}/bib/review/revert")
+async def review_revert(pid: str):
+    try:
+        return await review.revert(lib(), cfg(), pid)
     except Exception as e:
         _err(e)
 
@@ -872,6 +923,23 @@ async def provider_models(request: Request):
         return await catalog.list_models(conf)
     except Exception as e:
         return {"models": [], "source": "none", "error": str(e)[:300]}
+
+
+# ---------------- Decision APIs (settings screen) ----------------
+@app.get("/api/decisions")
+def decisions_info():
+    """The Decision APIs, where each takes its key from (never the key) and the effective choice per use.
+    The choices themselves are saved through /api/settings ("decisions")."""
+    return decisions.describe(cfg())
+
+
+@app.get("/api/decisions/models")
+async def decisions_models(api: str):
+    """The decision models an API offers now (asks OpenRouter's public model list; on request only)."""
+    try:
+        return {"models": await decisions.list_models(cfg(), api)}
+    except decisions.DecisionError as e:
+        raise HTTPException(502, str(e))
 
 
 # ---------------- ChatGPT sign-in (server-wide, tokens in the secret store) ----------------

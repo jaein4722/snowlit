@@ -10,6 +10,7 @@ import CitationCard, { entryAt } from "./Citation";
 import { t, type Key } from "./i18n";
 import { confirmBox } from "./dialogs";
 import { typeLabel } from "./AISettings";
+import { decisionLabel, decisionUse } from "./decisions";
 import { isDark, setTheme } from "./theme";
 import type { EqRegion, RefEntry } from "./api";
 import { BookMarked, Copy, Crop, Highlighter, Languages, Library as LibraryIcon, ListTree, Lightbulb, MessageSquare, Minus, Moon, Plus,
@@ -558,7 +559,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                     {curChat?.messages.map((m, i) => (
                       <div key={i} className={"msg " + m.role}>
                         {m.role === "assistant" ? <Markdown text={m.content} onPage={toPage} /> : <div className="utext">{m.has_image && <span className="badge muted">{t("reader.image")}</span>} {m.content}</div>}
-                        {m.role === "assistant" && <Who text={who("chat", m) + (m.routed ? ` · Jev: ${m.routed}` : "")} />}
+                        {m.role === "assistant" && <Who text={who("chat", m) + (m.routed ? " · " + t("reader.routed", { weight: t(m.routed === "light" ? "reader.routedLight" : "reader.routedStrong") }) : "")} />}
                       </div>
                     ))}
                     {busy.chat && <div className="msg assistant"><LiveText live={live.chat} onPage={toPage} hint={t("reader.answering")} /></div>}
@@ -686,7 +687,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendChat(); } }} />
                 <button onClick={sendChat} disabled={!!busy.chat} aria-label={t("reader.send")} title={t("reader.send")}><Send size={15} /></button>
               </div>
-              <Who text={who("chat") + (cfg?.jev?.enabled && cfg?.jev?.route_chat ? " · Jev" : "")} />
+              <Who text={who("chat") + (decisionUse(cfg, "route").api !== "off" ? " · " + t("reader.routedBy", { model: decisionLabel(cfg, "route") }) : "")} />
             </div>}
           </aside>}
         </div>
