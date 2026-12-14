@@ -34,8 +34,7 @@ _lock = threading.RLock()
 # bib/bib_store.py owns these files and fields (it imports this module, so the names are repeated here)
 BIB_FILE, ID_FILE = "bib.json", "identity.json"
 BIB_CORE = ("raw", "status", "source_url", "is_preprint", "key", "record", "generated", "history", "key_history",
-            "render_warnings",
-            "overrides", "versions")
+            "render_warnings", "overrides", "versions", "published", "match")
 BIB_IDENTIFIERS = ("arxiv_id", "doi")
 RESERVED_BLOBS = {"bib", "identity", "meta", "trashed"}
 TRASH_DAYS = 30  # deleted papers stay restorable this long (the folder syncs: a delete reaches every device)
@@ -50,9 +49,11 @@ def _rmtree(path: Path) -> None:
             pass
     shutil.rmtree(path, onerror=unlock) if path.exists() else None
 # On-disk layout version, kept in <library>/library.json. 1 = everything in meta.json; 2 = bibliographic data in
-# bib.json / identity.json. A Snowlit that finds a newer format than it knows opens the library read-only, so an
-# old copy on another device can never write the old way into a library that has moved on.
-FORMAT = 2
+# bib.json / identity.json; 3 = bib.json version 3 (the published-version check kept in bib.json).
+# A Snowlit that finds a newer format than it knows, or a bib.json / identity.json newer than BIB_VERSION, opens
+# the library read-only and says why, so an old copy on another device can never drop fields it doesn't know.
+FORMAT = 3
+BIB_VERSION = 3  # the newest bib.json / identity.json version this Snowlit reads and writes (bib/bib_store.py)
 
 
 def _now() -> float:
@@ -161,6 +162,7 @@ class Library:
         self.format = 1
         self.read_only_reason = None
         self._cache: dict[str, tuple[tuple, dict]] = {}
+        self.unmigrated: list[str] = []  # papers the format 3 migration found without bib.json / identity.json
         self.scan_versions()
         if not self.read_only:
             (self.root / "papers").mkdir(parents=True, exist_ok=True)
@@ -228,6 +230,8 @@ class Library:
             reason = bib_store.version_problem(self, directory, creating=creating)
             if reason:
                 self.read_only_reason = reason
+            elif not creating and (incomplete := bib_store.incomplete_paper(self, directory)):
+                raise LibraryReadOnly(incomplete)  # this paper only: the rest of the library stays writable
         if self.read_only:
             raise LibraryReadOnly(self.read_only_reason)
 
@@ -352,14 +356,33 @@ class Library:
         # bib.json / identity.json are the only truth; whatever meta.json says about them is ignored
         core = read_json(d / BIB_FILE) or {}
         core = core if isinstance(core, dict) else {}
+        self._saw(d, core)
         state = {k: v for k, v in (meta.get("bib") or {}).items() if k not in BIB_CORE}
         meta["bib"] = {"raw": "", "status": "unresolved", "is_preprint": False} | state | \
             {k: v for k, v in core.items() if k in BIB_CORE}
+        if "published" not in core and any(state.get(k) for k in ("upgrade", "upgrade_error", "upgrade_checked_at")):
+            # a paper the format 3 migration could not bring over (its bib files were missing) keeps 0.2's
+            # published-version state in meta.json: read it in the current shape (the next write stores it)
+            from .bib.bib_store import _legacy_published
+            meta["bib"]["published"] = _legacy_published(state, bool(meta["bib"].get("is_preprint")))
         ident = read_json(d / ID_FILE) or {}
         ident = ident if isinstance(ident, dict) else {}
+        self._saw(d, ident)
         for k in BIB_IDENTIFIERS:
             meta[k] = ident.get(k, "")
+        # where each identifier came from (bib_store.ID_SOURCES); None: written before 0.3.0, which didn't say
+        meta["id_from"] = ident.get("from")
+        # the paper's own title, for lookups; the displayed `title` comes from the entry (bib_store._apply)
+        meta["id_title"] = ident.get("title", "")
         return meta
+
+    def _saw(self, d: Path, data: dict) -> None:
+        """A bib.json / identity.json read now (e.g. synced in mid-session) that a newer Snowlit wrote makes the
+        library read-only with its reason, as the scan at opening would have; the paper is still read."""
+        version = data.get("version", 1) if data else 1
+        if not self.read_only and (type(version) is not int or version > BIB_VERSION):
+            where = f"{d.relative_to(self.root).as_posix()} ({version})"
+            self.read_only_reason = tr("library.newerFormat", format=where)
 
     def papers(self) -> list[dict]:
         out = []
@@ -400,6 +423,8 @@ class Library:
         out["bib"] = {k: v for k, v in (meta.get("bib") or {}).items() if k not in BIB_CORE}
         for k in BIB_IDENTIFIERS:
             out.pop(k, None)
+        out.pop("id_from", None)
+        out.pop("id_title", None)
         atomic_write_json(d / "meta.json", out, mkdir=False)
         self.forget(meta["id"])
         return meta
@@ -409,7 +434,7 @@ class Library:
         pid = "p_" + uuid.uuid4().hex[:12]
         base = {
             "id": pid, "title": "", "authors": [], "year": "", "venue": "", "abstract": "",
-            "arxiv_id": "", "doi": "", "url": "", "folders": [], "tags": [],
+            "arxiv_id": "", "doi": "", "id_from": {}, "id_title": "", "url": "", "folders": [], "tags": [],
             "added_at": _now(), "has_pdf": pdf is not None,
             "bib": {"raw": "", "status": "unresolved", "source_url": "", "is_preprint": False,
                     "checked_at": 0, "candidate": None},
@@ -587,7 +612,8 @@ class Library:
         for p in self.papers():
             if arxiv_id and p.get("arxiv_id") == arxiv_id:
                 return p
-            if doi and p.get("doi", "").lower() == doi.lower():
+            rec_doi = ((p.get("bib") or {}).get("record") or {}).get("doi") or ""
+            if doi and doi.lower() in (p.get("doi", "").lower(), rec_doi.lower()):  # the paper's, or its record's
                 return p
             if norm and len(norm) > 20 and norm_title(p.get("title", "")) == norm:
                 return p

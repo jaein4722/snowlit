@@ -226,7 +226,8 @@ installed apps can't be updated. Tag and push only when the owner asks.
   tool (docs/STORAGE_SYNC.md); all library file access goes through `storage.py`.
 - **One writer for bibliographic data** (docs/BIB_GUARDRAILS.md). `papers/<pid>/bib.json` and
   `identity.json` are written only by `bib/bib_store.py`, from typed inputs (`Resolved` from the resolver,
-  `UserPaste` from the request handler, a key rename, identifiers found by code). `save_meta()` drops those
+  `UserPaste` from the request handler, a `PublishedCheck` from the resolver, a key rename, identifiers found by
+  code). `save_meta()` drops those
   fields and `meta.json` alone is never trusted for them; `tests/test_bib_store.py` scans for other writers.
 - **Per-machine settings and secrets stay out of the library folder** (they would sync and mix between
   machines) and are masked in `GET /api/settings`. Their home is the per-machine config location and, for

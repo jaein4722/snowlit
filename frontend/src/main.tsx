@@ -73,7 +73,10 @@ function App() {
   // so this reloads only when it changed elsewhere.
   useEffect(() => { api.settings().then((s) => { if (applyLanguageSetting(s.ui_language)) location.reload(); }).catch(() => {}); }, []);
   // 401 = wrong/missing token, 403 = remote access without a server token: both need the token gate.
-  useEffect(() => { api.health().catch((e) => { if (e.status === 401 || e.status === 403) setNeedToken(true); }); }, []);
+  // A library written by a newer Snowlit (another device) is opened read-only: say so, and why, on every page.
+  const [readOnly, setReadOnly] = useState("");
+  useEffect(() => { api.health().then((h) => setReadOnly(h.read_only ? h.read_only_reason || " " : ""))
+    .catch((e) => { if (e.status === 401 || e.status === 403) setNeedToken(true); }); }, []);
   const [path, query] = hash.replace(/^#/, "").split("?");
   const q = new URLSearchParams(query || "");
   if (needToken) return <TokenGate />;
@@ -86,6 +89,7 @@ function App() {
     <>
       {page}
       {showSettings && <Settings onClose={() => setShowSettings(false)} />}
+      {readOnly && <div className="readonly-banner" role="status">{t("app.readOnly", { reason: readOnly })}</div>}
       <UpdateBanner />
       <DialogHost />
     </>

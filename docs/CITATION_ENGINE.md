@@ -77,6 +77,74 @@ This document is the product owner's design draft, and its body is left as writt
   for a dblp entry, Crossref's year/pages/volume/number are compared and differences shown (`source_diff`, not
   written into the entry; venue names are not compared, the two always word them differently).
 
+**Published version beyond dblp (bib.json version 3, 0.3.0; §5)**
+- "Check for a published version" asks three sources and keeps the answer in `bib.json` `published`: `status`,
+  `stage`, `target` (what to switch to), `checked_at` and `sources` (each source's answer — found / none /
+  failed — with its time, the identifier or text it gave, and for a DOI whether its record agrees).
+  - dblp: the existing title + author match (title >= 0.93; the optional verifier still decides the grey zone).
+  - arXiv API: the authors' `doi` (not arXiv's own 10.48550 DOI), `journal_ref`, and a `comment` that says
+    "accepted", "to appear", "in press", "forthcoming" or "camera-ready". Written by the authors, not checked by
+    arXiv: evidence only, never written into a record.
+  - Crossref: works whose `relation.has-preprint` (or `has-manuscript`) names this paper's arXiv DOI
+    (`filter=relation.object:10.48550/arXiv.<id>`, both spellings), and `is-preprint-of` / `is-manuscript-of`
+    of a preprint that has its own Crossref DOI. Relations are registered by some publishers only: a found
+    relation supports, a missing one means nothing.
+  - Every DOI a source names is checked against its own Crossref record: a published type (journal / proceedings
+    article, chapter, book, report), title >= 0.93 and the same first author (or one of our first two).
+- Status (Snowlit rule): **confirmed** = a dblp match, or the arXiv DOI whose record passed that check;
+  **candidate** = anything else found (journal_ref or "accepted" alone, a DOI whose record disagrees or could not
+  be fetched, a Crossref relation on its own); **not found** = every source asked answered and none knew one;
+  **lookup failed** = nothing found and at least one source could not be asked (`SourceUnavailable`, with why).
+- Stage: **vor** (version of record) when the target is a dblp record or a DOI that passed the check;
+  **accepted** (accepted manuscript) when a source only says it was accepted; empty when the sources don't say.
+  A collaboration name on arXiv against a person on Crossref (ATLAS) fails the first-author check: candidate.
+- A check in which a source could not be asked never replaces a stronger earlier answer (it is kept, with the
+  new results on top and `rechecked_at`). A dblp target carries no DOI found elsewhere: nothing shows that
+  DOI is that record's (a conference paper and its journal extension).
+- A grey-zone dblp match accepted by the optional verifier (decision API) counts as accepted, as it does in a
+  lookup, so the status is confirmed; its evidence says so (`kind: dblp_verified`, the API and model, the
+  probability) and the panel shows it was the decision model, not a code match.
+- Pacing (principle 9, `bib/pacing.py`): one pacer per service for the whole process. arXiv: at most one API
+  request every 3 s; "check all" asks arXiv once for every preprint (`id_list` with up to 50 ids per request).
+  Crossref: sequential requests with a 0.25 s gap. dblp (SPARQL): one query a second (dblp says the service is
+  rate limited and asks programs not to overload it, but publishes no number), at most 20 queries per lookup
+  (an arXiv import sends 3: the title search, the author lists of its strong hits and the record in one query; 4 to 5 with a verifier; nothing is asked twice in one lookup; past 20 it stops with a note), and 10 s per query, after which the lookup moves on
+  with "couldn't ask" (one record query took over 30 s live). The User-Agent names Snowlit, its version and its project
+  page, never a person.
+- Known gap: a preprint with its own Crossref DOI (bioRxiv, SSRN, Research Square: Crossref type
+  `posted-content`) is resolved as a `doi` entry and not flagged as a preprint, so "check for a published version"
+  is not offered for it, though the check reads `is-preprint-of` when it is run (tested at resolver level).
+  Flagging those entries as preprints changes stored data; left for a later decision.
+- Nothing switches by itself. "Use this version" fetches the stored target again (dblp record, or the DOI's
+  Crossref record), keeps the key, moves the preprint to `history` and `versions`, and sets `published` to
+  confirmed with the entry's own record first and the earlier evidence kept.
+
+**Which record, and how it was matched (0.3.0; docs/BIB_GUARDRAILS.md 4.1.1)**
+- Live probe of 2026-12-11 (`tests/fixtures/versions_live.json`): 1406.2661 (arXiv "Generative Adversarial
+  Networks") resolves to CACM 2020 "Generative adversarial networks" (same title and authors): the exact title
+  search succeeds, so NIPS 2014 "Generative Adversarial Nets" (similarity 0.926) is never fetched. 1701.07875
+  "Wasserstein GAN" stays CoRR: ICML's "Wasserstein Generative Adversarial Networks" scores 0.52. 1312.6114 and
+  1511.06434 are not a fault: dblp files ICLR 2014 / 2016 under `journals/corr/` keys typed Inproceedings, and
+  they render as `@inproceedings` with the ICLR booktitle. Looking a paper up by its arXiv id alone used to drop
+  arXiv's author list, so same-title papers by other people could be offered (fixed).
+- Owner's decision: with the decision API off, this stays as it is. With a verifier configured, records by the
+  same authors are collected too and every record considered is listed for the decision layer
+  (`Resolver.considered`, `Resolver.settled`); thresholds stay code.
+- `bib.json` `match` keeps how the entry's record was found, its similarity and author check, the verifier's
+  answer if asked, and the other records considered with why each wasn't taken. The BibTeX panel shows it
+  folded ("How this was matched").
+- Which papers reach the grey zone (the verifier is asked): only when no dblp title is >= 0.93 with our
+  authors and one is 0.75–0.93. An arXiv import almost never does: dblp's CoRR copy carries arXiv's title, so a
+  strong match exists and grey-zone records are only listed (the four papers above ask it zero times). A title
+  that is a little off does: a PDF upload whose extracted title differs, or a reference-list entry with a
+  shortened title. Live, title only: "Faster R-CNN: Towards Real-Time Object Detection" (subtitle cut) scores
+  0.755 against dblp's record and the verifier was asked; "Mask R-CNN for Instance Segmentation" put a 2024 ICDSP
+  paper by other authors in the grey zone, and the verifier was asked about it. One word changed is not enough
+  ("Deep Residual Learning in Image Recognition" scores 0.935, "Wasserstein Generative Adversarial Network"
+  0.987).
+- Fixed with that probe: a grey-zone record whose dblp author list differs from ours is a failed code check and
+  is never shown to the verifier; the verifier is now shown dblp's author list of the record it is asked about.
+
 **Remaining work (corresponds to §11 of this document)**
 - Filling fields within the same published version (DOI → Crossref), marking retracted papers, `.bst` compile tests (CVPR `ieee_fullname`, ACL, ICML), regression corpus and threshold calibration (Jev scores vary by about ±0.07 between calls), review of TheRightBibTeX (after checking its license).
 

@@ -105,7 +105,7 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
    never written into bib data.
 3. (0.2.0, done) Code checks: BibTeX syntax, identifier agreement (record DOI vs paper DOI).
 4. (0.2.0, done) DOI sniffed from the PDF is accepted only if its record's title matches the paper (avoid reference DOIs).
-5. (0.3.0) Published-version detection beyond DBLP: arXiv author-supplied DOI / `journal_ref`, Crossref
+5. (0.3.0, done; bib.json version 3) Published-version detection beyond DBLP: arXiv author-supplied DOI / `journal_ref`, Crossref
    `has-preprint` / `is-preprint-of` relations (incomplete — supporting evidence only). Statuses:
    confirmed / candidate (relation unclear) / not found in queried sources / lookup failed; store sources
    and dates. Distinguish accepted manuscript from version of record.

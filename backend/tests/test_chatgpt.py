@@ -231,7 +231,7 @@ def test_sign_in_moves_from_the_old_token_file(fake):
     old.parent.mkdir(parents=True, exist_ok=True)
     old.write_text(json.dumps({"client_id": ISSUED, "host_id": "urn:uuid:x"}), encoding="utf-8")
     assert G.auth().status()["registered"]
-    assert json.loads(_SignIn().read_text())["client_id"] == ISSUED and not old.exists()
+    assert json.loads(_SignIn().read_text(encoding="utf-8"))["client_id"] == ISSUED and not old.exists()
 
 
 def test_clock_skew_and_earliest_refresh(fake):

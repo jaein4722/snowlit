@@ -2,6 +2,7 @@
   "library.paperChanged": "The paper changed while this request was running. Try again.",
   "library.migrationFailed": "The library is read-only because migration failed ({error}).",
   "library.missingFile": "The library is read-only because {file} is missing.",
+  "library.paperIncomplete": "This paper is read-only until {file} arrives.",
   "library.invalidFile": "Cannot safely read {file}. The library is read-only.",
   "server.foreignOrigin": "This website cannot make changes to Snowlit.",
   "server.contentType": "Send JSON as application/json or upload a PDF as multipart/form-data.",
@@ -21,6 +22,7 @@
   "bib.keyTaken": "The key '{key}' is already used by another paper.",
   "bib.none": "This paper has no BibTeX.",
   "bib.keptExisting": "{notes} (the existing entry was kept)",
+  "bib.keptPublished": "The lookup found only the preprint, so the published entry was kept.",
   "bib.incomplete": "The fetched record was incomplete, so it was not saved: {error}",
   "bib.notFound": "No source had this paper.",
   "import.badQuery": "Enter an arXiv ID or URL, a DOI, or a PDF URL.",
@@ -33,8 +35,10 @@
   "source.noType": "no type",
   "dblp.badKey": "Not a dblp key: {key}",
   "dblp.noRecord": "No dblp record: {key}",
+  "dblp.tooMany": "Stopped asking dblp after {n} requests for this lookup",
   "bib.doiMismatch": "The record found by title has a different DOI ({theirs}) than this paper ({ours}), so it was not used",
   "bib.arxivMismatch": "The record found by title has a different arXiv id ({theirs}) than this paper ({ours}), so it was not used",
+  "bib.authorsMismatch": "The record found by title lists other authors ({theirs}), so it was not used",
   "bib.editField": "This field can't be edited: {field}",
   "bib.editNeedsRecord": "Only entries fetched from a source can have fields corrected. Replace a pasted entry by pasting again.",
   "jev.noKey": "No OpenRouter API key (Jev).",
@@ -129,5 +133,7 @@
   "server.portBusy": "Port {port} is used by another program. Run snowlit --port <another number>.",
   "server.alreadyRunning": "Snowlit is already running: {url}",
   "ai.noParagraphs": "No paragraphs to translate were found on page {page}.",
-  "lang.name": "English"
+  "lang.name": "English",
+  "bib.publishedStale": "The published version was found for this paper's earlier identifiers. Check again first.",
+  "bib.noPublishedTarget": "There is no published version to switch to. Check for one first."
 }

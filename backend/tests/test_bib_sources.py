@@ -130,7 +130,10 @@ def test_upgrade_check_unavailable_is_not_no(tmp_path):
         async with client(FakeDblp(down=True)) as c:
             return await service.check_upgrade(L, CFG, p["id"], client=c)
     m = run(go())
-    assert m["bib"].get("upgrade") is None and "HTTP 202" in shown(m["bib"]["upgrade_error"])
+    pub = m["bib"]["published"]  # no arXiv id or DOI here: only dblp was asked, and it couldn't be
+    assert pub["status"] == "failed" and pub["target"] is None
+    assert [(s["source"], s["answer"]) for s in pub["sources"]] == [("dblp", "failed")]
+    assert "HTTP 202" in shown(pub["sources"][0]["lookup_error"])
     with pytest.raises(SourceUnavailable):
         async def direct():
             async with client(FakeDblp(down=True)) as c:

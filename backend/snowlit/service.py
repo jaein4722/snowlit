@@ -10,10 +10,12 @@ import re
 import time
 import unicodedata
 
+from dataclasses import replace
+
 import httpx
 
 from .ai import jev
-from .bib import bib_store
+from .bib import bib_store, pacing
 from .bib.bib_store import (apply_paste, apply_resolved, bib_style, rename_key, render_entry_full,  # noqa: F401
                             rerender, rerender_all, set_identifiers, unique_key, validate_entry, UserPaste,
                             UserEdit, apply_edit, keep_version)
@@ -38,7 +40,8 @@ def make_resolver(cfg: dict, client: httpx.AsyncClient) -> Resolver:
     if j.get("enabled") and j.get("verify_bib"):
         async def verify(ours, hit):
             return await jev.same_paper(cfg, ours, hit)
-    return Resolver(client, verify=verify, verify_threshold=float(j.get("accept_threshold", 0.9)))
+    name = f"OpenRouter Decisions, {j.get('model') or '~typesafe/jev-latest'}"  # said with every hit it accepts
+    return Resolver(client, verify=verify, verify_threshold=float(j.get("accept_threshold", 0.9)), verify_name=name)
 
 
 _DIFF_FIELDS = ("year", "pages", "volume", "number")
@@ -88,20 +91,31 @@ async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClie
     client = client or _client()
     try:
         r = make_resolver(cfg, client)
-        res: Resolved | None = await r.resolve(title=meta.get("title", ""), doi=meta.get("doi", ""),
+        title, title_from, arx = await paper_title(meta, r)
+        res: Resolved | None = await r.resolve(title=title, doi=paper_doi(lib, meta),
                                                arxiv_id=meta.get("arxiv_id", ""), authors=meta.get("authors"),
-                                               year=meta.get("year", ""))
+                                               year=meta.get("year", ""), arxiv=arx, title_from=title_from)
         diff = await _crossref_diff(res, client) if res else None
     finally:
         if own:
             await client.aclose()
-    with pending:
-        meta = lib.get(pid)
+    with pending:  # the paper as it is now (a key renamed meanwhile stays); gone or its PDF replaced: dropped
+        asked, meta = meta, lib.get(pid)
+        if bib_store.paper_identity(meta) != bib_store.paper_identity(asked):
+            return meta  # its identifiers changed while the sources answered: the answer is for another paper
         old = meta.get("bib") or {}
         if res and old.get("raw") and old.get("status") != "manual" and r.notes and \
                 _trust(res.status, res.is_preprint) < _trust(old.get("status", ""), old.get("is_preprint", False)):
             # a better source was unreachable: don't replace a published entry with a preprint
             old.update({"checked_at": time.time(), "lookup_error": i18n.stored(tr("bib.keptExisting", notes=r.notes))})
+            meta["bib"] = old
+            return lib.save_meta(meta)
+        if res and res.is_preprint and old.get("raw") and old.get("status") in ("dblp", "doi") and \
+                not old.get("is_preprint"):
+            # an entry that is already a published record is never replaced by a preprint on a re-resolve (the
+            # published record may have been the user's choice, or found by a source that answered differently now)
+            old.update({"checked_at": time.time(), "lookup_error": i18n.stored(tr("bib.keptPublished")),
+                        "candidate": r.candidate})
             meta["bib"] = old
             return lib.save_meta(meta)
         if res:
@@ -122,33 +136,117 @@ async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClie
         return lib.save_meta(meta)
 
 
-async def check_upgrade(lib: Library, cfg: dict, pid: str, client=None) -> dict:
+async def check_upgrade(lib: Library, cfg: dict, pid: str, client=None, *, arxiv: dict | None = None,
+                        arxiv_error=None, asked: dict | None = None) -> dict:
+    """Roadmap 5: ask dblp, arXiv and Crossref whether this preprint has a published version, and keep the
+    answer with which source said what and when (bib.json `published`). The entry itself is not changed.
+    `arxiv` / `arxiv_error`: arXiv's answer fetched beforehand (check all) for the identifiers in `asked`."""
     pending = lib.pending(pid)
     meta = lib.get(pid)
+    if asked is not None and bib_store.paper_identity(meta) != asked:
+        arxiv = arxiv_error = None  # fetched for the paper's earlier identifiers: arXiv is asked again
     if not meta.get("bib", {}).get("is_preprint"):
         return meta
+    lib.check_writable()  # the answer is kept in bib.json: don't ask anyone if it can't be
     own = client is None
     client = client or _client()
     try:
-        hit = await make_resolver(cfg, client).find_published(meta.get("title", ""))
-        update = {"upgrade": hit, "upgrade_error": None}
-    except SourceUnavailable as e:  # "couldn't ask" is not "no published version"
-        update = {"upgrade_error": i18n.stored(e)}
+        r = make_resolver(cfg, client)
+        title, _, arx = await paper_title(meta, r, arxiv, arxiv_error)
+        check = await r.published_version(
+            title=title, arxiv_id=meta.get("arxiv_id", ""), doi=paper_doi(lib, meta),
+            authors=meta.get("authors"), arxiv=arx if arx is not None else arxiv, arxiv_error=arxiv_error)
+    finally:
+        if own:
+            await client.aclose()
+    with pending:  # only the answer goes in, onto the paper as it is now (a key renamed meanwhile stays)
+        now = lib.get(pid)
+        if bib_store.paper_identity(now) != bib_store.paper_identity(meta):
+            return now  # its identifiers changed while the sources answered: the answer is for another paper
+        now = bib_store.record_published(lib, now, check)
+        for k in bib_store.LEGACY_UPGRADE:  # 0.2's dblp-only state (a paper restored from the trash may have it)
+            now["bib"].pop(k, None)
+        return lib.save_meta(now)
+
+
+async def check_all_upgrades(lib: Library, cfg: dict, client=None) -> int:
+    """Check every preprint, one after another (never in parallel). arXiv is asked once for all of them (ids in
+    batches); dblp and Crossref per paper, paced (bib/pacing.py)."""
+    papers = [p for p in lib.papers() if (p.get("bib") or {}).get("is_preprint")]
+    if not papers:
+        return 0
+    lib.check_writable()
+    own = client is None
+    client = client or _client()
+    try:
+        metas, err = {}, None
+        asked = {p["id"]: bib_store.paper_identity(p) for p in papers}  # what the batch below is fetched for
+        ids = [p["arxiv_id"] for p in papers if p.get("arxiv_id")]
+        if ids:
+            try:
+                metas = await make_resolver(cfg, client).arxiv_meta_many(ids)
+            except SourceUnavailable as e:
+                err = e.args[0] if e.args else str(e)
+        n = 0
+        for p in papers:
+            try:
+                await check_upgrade(lib, cfg, p["id"], client, arxiv_error=err if p.get("arxiv_id") else None,
+                                    arxiv=metas.get(p["arxiv_id"], {}) if p.get("arxiv_id") and err is None else None,
+                                    asked=asked[p["id"]])
+                n += 1
+            except LibraryReadOnly:
+                raise
+            except Exception:  # one paper's failure (or its removal meanwhile) doesn't stop the others
+                pass
+        return n
+    finally:
+        if own:
+            await client.aclose()
+
+
+async def apply_published(lib: Library, cfg: dict, pid: str, client=None) -> dict:
+    """Switch to the published version the last check found (its dblp record, or the DOI's Crossref record).
+    Takes nothing from the caller: the target is the one stored in bib.json, and its record is fetched again."""
+    meta = lib.get(pid)
+    pub = (meta.get("bib") or {}).get("published") or {}
+    if pub.get("of") is not None and pub["of"] != bib_store.paper_identity(meta):
+        raise ValueError(tr("bib.publishedStale"))  # checked for other identifiers: check again first
+    target = pub.get("target") or {}
+    if target.get("dblp_key"):
+        return await apply_dblp_key(lib, cfg, pid, target["dblp_key"], client, found_by="published_check",
+                                    target=target)
+    if not target.get("doi"):
+        raise ValueError(tr("bib.noPublishedTarget"))
+    pending = lib.pending(pid)
+    own = client is None
+    client = client or _client()
+    try:
+        rec = await Resolver(client).crossref_record(target["doi"])
     finally:
         if own:
             await client.aclose()
     with pending:
         meta = lib.get(pid)
-        if meta["bib"].get("is_preprint"):
-            meta["bib"].update(update, upgrade_checked_at=time.time())
-            lib.save_meta(meta)
-        return meta
+        _same_target(meta, target)
+        apply_resolved(lib, cfg, meta, Resolved(rec, "doi", f"https://doi.org/{target['doi']}",
+                                                match={"found_by": "published_check", "at": time.time()}))
+        return lib.save_meta(meta)
 
 
-async def apply_dblp_key(lib: Library, cfg: dict, pid: str, dblp_key: str, client=None) -> dict:
-    """Accept a DBLP record (an upgrade or a reviewed candidate)."""
+def _same_target(meta: dict, target: dict) -> None:
+    """The published version being switched to is still the one stored for this paper (a recheck or an identifier
+    change while its record was fetched makes the click stale)."""
+    pub = (meta.get("bib") or {}).get("published") or {}
+    if (pub.get("target") or {}) != target or \
+            (pub.get("of") is not None and pub["of"] != bib_store.paper_identity(meta)):
+        raise ValueError(tr("bib.publishedStale"))
+
+
+async def apply_dblp_key(lib: Library, cfg: dict, pid: str, dblp_key: str, client=None, *,
+                         found_by: str = "user", target: dict | None = None) -> dict:
+    """Accept a DBLP record (an upgrade or a reviewed candidate): the user's choice, said so in bib.json `match`."""
     pending = lib.pending(pid)
-    lib.get(pid)
+    asked = lib.get(pid)
     own = client is None
     client = client or _client()
     try:
@@ -156,8 +254,13 @@ async def apply_dblp_key(lib: Library, cfg: dict, pid: str, dblp_key: str, clien
     finally:
         if own:
             await client.aclose()
+    res = replace(res, match={"found_by": found_by, "at": time.time()})
     with pending:
         meta = lib.get(pid)
+        if bib_store.paper_identity(meta) != bib_store.paper_identity(asked):
+            raise ValueError(tr("library.paperChanged"))  # picked for the paper's earlier identifiers
+        if target is not None:
+            _same_target(meta, target)
         old = meta.get("bib") or {}
         old_alts = [a for a in old.get("alternates") or [] if a.get("key") != dblp_key]
         prev = old.get("record") or {}
@@ -184,16 +287,19 @@ async def import_query(lib: Library, cfg: dict, query: str, folder: str | None =
             if dup:
                 return _file_into(lib, dup, folder) | {"duplicate": True}
             m = await r.arxiv_meta(arx)
+            await pacing.ARXIV.wait()  # the PDF is an arXiv request too: paced like the metadata one
             pdf = (await client.get(f"https://arxiv.org/pdf/{arx}")).content
             meta = lib.create_paper({"title": m["title"], "authors": m["authors"], "year": m["year"],
                                      "abstract": m["abstract"], "arxiv_id": arx, "doi": m.get("doi", ""),
+                                     "id_title": m["title"], "id_from": {"arxiv_id": "import", "doi": "arxiv",
+                                                                        "title": "arxiv"},
                                      "url": f"https://arxiv.org/abs/{arx}",
                                      "folders": [folder] if folder else []}, pdf if pdf[:4] == b"%PDF" else None)
         elif doi:
             dup = lib.find_duplicate(doi=doi)
             if dup:
                 return _file_into(lib, dup, folder) | {"duplicate": True}
-            meta = lib.create_paper({"doi": doi, "url": f"https://doi.org/{doi}",
+            meta = lib.create_paper({"doi": doi, "url": f"https://doi.org/{doi}", "id_from": {"doi": "import"},
                                      "folders": [folder] if folder else []}, None)
         elif q.startswith("http"):
             final_url, pdf = await fetch_pdf(client, q)  # public addresses only, size-capped, must be a PDF
@@ -242,7 +348,9 @@ async def import_pdf(lib: Library, cfg: dict, pdf: bytes, folder: str | None = N
         meta.update({k: v for k, v in s.items() if v and k not in ("arxiv_id", "doi")})
         lib.save_meta(meta)
         if s.get("arxiv_id") or s.get("doi"):  # identifiers found by code in the PDF
-            set_identifiers(lib, meta, arxiv_id=s.get("arxiv_id") or None, doi=s.get("doi") or None)
+            set_identifiers(lib, meta, source="pdf", arxiv_id=s.get("arxiv_id") or None, doi=s.get("doi") or None)
+        if s.get("title"):  # the title read from the PDF is the paper's own (lookups search with it)
+            meta = set_identifiers(lib, lib.get(meta["id"]), source="pdf", title=s["title"])
     try:
         meta = await resolve_bib(lib, cfg, meta["id"], client)
     except (KeyError, LibraryReadOnly):
@@ -272,6 +380,39 @@ async def _own_doi(doi: str, title: str, page1: str, client=None) -> str:
     return ""
 
 
+async def paper_title(meta: dict, r: Resolver, arxiv: dict | None = None,
+                      arxiv_error=None) -> tuple[str, str, dict | None]:
+    """The title a lookup searches with, where it came from, and arXiv's metadata if it was fetched for it.
+    The paper's own title (identity.json, with its source) when there is one; the displayed title follows the entry
+    we took, so searching with it would favour our own earlier choice. A paper from before 0.3.0 has none: its arXiv
+    title when it has an arXiv id and arXiv answers (`arxiv`: already fetched, e.g. for "check all"), otherwise the
+    stored title, as before ("stored")."""
+    if meta.get("id_title"):
+        return meta["id_title"], (meta.get("id_from") or {}).get("title") or "stored", None
+    if meta.get("arxiv_id") and arxiv_error is None:
+        try:
+            m = arxiv if arxiv else await r.arxiv_meta(meta["arxiv_id"])
+            if m.get("title"):
+                return m["title"], "arxiv", m
+        except (SourceUnavailable, ValueError):
+            pass
+    return meta.get("title", ""), "stored", None
+
+
+def paper_doi(lib: Library, meta: dict) -> str:
+    """The paper's own DOI for a lookup (bib_store.own_doi), never one copied from a record we matched. For an
+    identity.json from before 0.3.0, a DOI some record of the paper has is still the paper's own when its PDF
+    shows it on page 1 (read locally, only in that case)."""
+    doi = bib_store.own_doi(meta)
+    if doi or not meta.get("doi") or (meta.get("id_from") or {}).get("doi") or not meta.get("has_pdf"):
+        return doi
+    try:
+        found = sniff(lib.pdf_path(meta["id"])).get("doi") or ""
+    except Exception:  # an unreadable PDF shows nothing
+        return ""
+    return meta["doi"] if found.lower() == meta["doi"].lower() else ""
+
+
 def _same_work(a: dict, b: dict) -> bool:
     """Same published record: the resolved DOI or dblp record agree (code, identifiers only)."""
     ba, bb = a.get("bib") or {}, b.get("bib") or {}
@@ -296,7 +437,8 @@ def _merge_same_work(lib: Library, meta: dict, folder: str | None) -> dict | Non
         if not _same_work(meta, dup):
             return None
         if meta.get("arxiv_id") and not dup.get("arxiv_id"):
-            dup = set_identifiers(lib, dup, arxiv_id=meta["arxiv_id"])
+            dup = set_identifiers(lib, dup, source=(meta.get("id_from") or {}).get("arxiv_id") or "import",
+                                  arxiv_id=meta["arxiv_id"])
         if meta.get("has_pdf") and not dup.get("has_pdf"):
             lib.attach_pdf(dup["id"], lib.pdf_path(meta["id"]).read_bytes())
         lib.delete_paper(meta["id"], permanent=True)  # the copy this import just made, not the user's paper

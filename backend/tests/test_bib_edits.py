@@ -42,7 +42,7 @@ def test_a_correction_is_rendered_kept_apart_and_survives_a_relookup(paper):
     assert meta["bib"]["overrides"] == {}
     # on disk: bib.json version 2 with the record untouched
     on_disk = json.loads((lib.pdir(meta["id"]) / "bib.json").read_text(encoding="utf-8"))
-    assert on_disk["version"] == 2 and on_disk["record"]["booktitle"] == "Proceedings of ICCV"
+    assert on_disk["version"] == 3 and on_disk["record"]["booktitle"] == "Proceedings of ICCV"
 
 
 def test_taking_a_correction_back_and_what_cannot_be_corrected(paper):

@@ -163,7 +163,7 @@ def test_interrupted_migration_resumes_to_the_same_result(tmp_path, monkeypatch)
     monkeypatch.setattr(Library, "save_meta", real)
     assert L.format == 1 and not (tmp_path / "a" / "library.json").exists()  # not marked done
     bib_store.migrate(L)
-    assert L.format == 2 and _snapshot(L) == _snapshot(clean)
+    assert L.format == 3 and _snapshot(L) == _snapshot(clean)
     assert bib_store.migrate(L) == 0
 
 
@@ -196,3 +196,25 @@ def test_read_only_bits_are_optional(tmp_path):
     L.bib_readonly_files = False
     pid = L.create_paper({"title": "x"}, None)["id"]
     assert os.stat(L.pdir(pid) / "bib.json").st_mode & stat.S_IWUSR
+
+
+def test_a_new_record_is_written_once_with_the_user_s_corrections_and_pins(tmp_path, monkeypatch):
+    """bib.json is written in one go: a failure or a sync client reading between two writes would see the entry
+    without the user's corrections, how it was matched, or the kept preprint version."""
+    from snowlit.bib.resolver import Resolved
+    L = Library(tmp_path)
+    p = L.create_paper({"title": "x"}, None)
+    rec = {"type": "inproceedings", "title": "A Paper", "authors": ["Ann Lee"], "year": "2020",
+           "booktitle": "Conf", "source": "dblp", "dblp_key": "conf/x/Lee20"}
+    bib_store.apply_resolved(L, CFG, p, Resolved(rec, "dblp", "u"))
+    bib_store.apply_edit(L, CFG, L.get(p["id"]), bib_store.UserEdit("title", "A Paper, Corrected"))
+    written = []
+    real = bib_store._write
+    monkeypatch.setattr(bib_store, "_write", lambda path, data, lib: (written.append((path.name, data)),
+                                                                       real(path, data, lib)))
+    meta = bib_store.apply_resolved(L, CFG, L.get(p["id"]), Resolved(rec | {"pages": "1-2"}, "dblp", "u",
+                                                                     match={"found_by": "user", "at": 1.0}))
+    bibs = [d for name, d in written if name == "bib.json"]
+    assert len(bibs) == 1
+    assert bibs[0]["overrides"]["title"]["value"] == "A Paper, Corrected" and bibs[0]["match"]["found_by"] == "user"
+    assert meta["title"] == "A Paper, Corrected"  # display fields follow the correction
