@@ -142,6 +142,7 @@ backend/snowlit/
   usage.py           token usage log: one JSONL line per model call in the config folder (never the library),
                      old months folded into monthly totals when writing; totals for Settings and MCP
   bib/bib_store.py   the only writer of bib.json / identity.json (typed inputs, read-only files, migration)
+  bib/bib_import.py  a user's .bib read losslessly (@string, crossref) and matched to the library; .tex cite keys
   ai/guard.py        Layer 0: refuse requests to change bibliographic data before any model call
   config.py          per-machine settings outside the library, in the OS's place (config_dir(); copied once from
                      ~/.config/snowlit); secret fields saved as "store:<name>"
@@ -161,7 +162,7 @@ backend/snowlit/
   web/               BUILT frontend (committed so `pip install` works without Node)
 backend/tests/       pytest; network mocked with httpx.MockTransport; fake claude executable; mocked OpenAI auth
 frontend/src/        React + react-pdf (PDF.js). Library.tsx, Reader.tsx, PdfView.tsx (pages, links, fx buttons),
-                     BibPanel.tsx, Citation.tsx (citation card), Equation.tsx (LaTeX dialog), Settings.tsx,
+                     BibPanel.tsx, BibImport.tsx (.bib import), Citation.tsx (citation card), Equation.tsx (LaTeX dialog), Settings.tsx,
                      AISettings.tsx, Markdown.tsx, clipboard.ts, api.ts
 extension/           Chrome MV3 extension (optional): import current page/link into Snowlit
 desktop/             desktop app (Tauri 2, OS webview): src-tauri/ (Rust shell: starts/stops the server, links,
@@ -228,8 +229,8 @@ installed apps can't be updated. Tag and push only when the owner asks.
   tool (docs/STORAGE_SYNC.md); all library file access goes through `storage.py`.
 - **One writer for bibliographic data** (docs/BIB_GUARDRAILS.md). `papers/<pid>/bib.json` and
   `identity.json` are written only by `bib/bib_store.py`, from typed inputs (`Resolved` from the resolver,
-  `UserPaste` from the request handler, a `PublishedCheck` from the resolver, a key rename, identifiers found by
-  code). `save_meta()` drops those
+  `UserPaste` from the request handler, a `PublishedCheck` from the resolver, an `ImportedEntry` read from the
+  user's `.bib`, a key rename, identifiers found by code). `save_meta()` drops those
   fields and `meta.json` alone is never trusted for them; `tests/test_bib_store.py` scans for other writers.
 - **Per-machine settings and secrets stay out of the library folder** (they would sync and mix between
   machines) and are masked in `GET /api/settings`. Their home is the per-machine config location and, for

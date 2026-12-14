@@ -3,10 +3,11 @@ import { api, BatchAction, Folder, KeyRenamed, PaperSummary } from "./api";
 import { ask, confirmBox, notify, pick, PickOption } from "./dialogs";
 import { go } from "./main";
 import { BibBadge } from "./BibPanel";
+import BibImport from "./BibImport";
 import { copyText } from "./clipboard";
 import { t } from "./i18n";
 import { isDark, setTheme } from "./theme";
-import { ChevronDown, ChevronRight, FolderPlus, Inbox, Library as LibraryIcon, Moon, Pencil, Plus, Settings as SettingsIcon, Sun, Trash2, Upload, X } from "lucide-react";
+import { ChevronDown, ChevronRight, FileText, FolderPlus, Inbox, Library as LibraryIcon, Moon, Pencil, Plus, Settings as SettingsIcon, Sun, Trash2, Upload, X } from "lucide-react";
 
 type Sel = { kind: "all" } | { kind: "unfiled" } | { kind: "trash" } | { kind: "folder"; id: string };
 
@@ -87,6 +88,7 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
   const pickAll = useRef<HTMLInputElement | null>(null);
   const refocus = useRef(false);  // an action from the bar: when the bar closes, keep focus in the list header
   const fileRef = useRef<HTMLInputElement>(null);
+  const [bibImport, setBibImport] = useState(false);
   const [dark, setDark] = useState(isDark);
   const curFolder = sel.kind === "folder" ? sel.id : null;
 
@@ -314,6 +316,7 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
             onChange={(e) => setImp(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doImport()} />
           <button onClick={doImport} disabled={!!busy}>{t("lib.import")}</button>
           <button className="ghost" onClick={() => fileRef.current?.click()} disabled={!!busy}><Upload size={15} aria-hidden />{t("lib.upload")}</button>
+          <button className="ghost" title={t("lib.importBibTitle")} onClick={() => setBibImport(true)} disabled={!!busy}><FileText size={15} aria-hidden />{t("lib.importBib")}</button>
           <input ref={fileRef} type="file" accept="application/pdf" multiple hidden onChange={(e) => e.target.files && doUpload(e.target.files)} />
         </div>
         <div className={"list-head" + (inTrash ? " trash" : "")}>
@@ -398,6 +401,7 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
                   <BibBadge status={p.bib_status} preprint={p.is_preprint} />
                   {p.has_upgrade && <span className="badge up">{t("lib.hasUpgrade")}</span>}
                   {p.has_candidate && <span className="badge warn">{t("lib.reviewCandidate")}</span>}
+                  {p.imported && <span className="badge warn">{t("lib.importedUnverified")}</span>}
                   {p.bib_key && <code className="key">{p.bib_key}</code>}
                   {!p.has_pdf && <span className="badge muted">{t("lib.noPdf")}</span>}
                   {sel.kind === "all" && p.folders.map((f) => folderName(f) && <span key={f} className="badge folder-b">{folderName(f)}</span>)}
@@ -432,6 +436,7 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
           </div>}
         </div>
       </main>
+      {bibImport && <BibImport folders={folders} folder={curFolder} onClose={() => { setBibImport(false); reload(); }} onChanged={reload} />}
     </div>
   );
 }

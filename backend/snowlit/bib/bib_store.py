@@ -10,7 +10,8 @@ folder, not to the file. Library.get() merges them into meta["bib"] / meta["arxi
 Library.save_meta() never writes them, so editing those fields anywhere else changes nothing.
 
 Writes only come from typed inputs: a `Resolved` made by bib/resolver.py, a `UserPaste` or a `UserEdit` made
-by the server's request handler, an explicit key rename, or identifiers found by code (import, PDF sniffing).
+by the server's request handler, an `ImportedEntry` read from the user's .bib file by bib/bib_import.py, an
+explicit key rename, or identifiers found by code (import, PDF sniffing).
 
 bib.json version 2 adds two optional parts, both kept across re-lookups:
   overrides  fields the user corrected, each with the value it replaced; the record itself stays as fetched
@@ -84,6 +85,16 @@ class UserPaste:
     """An entry the user pasted in the BibTeX editor (built only by the server's request handler)."""
     raw: str
     use_pasted_key: bool = False
+
+
+@dataclass(frozen=True)
+class ImportedEntry:
+    """An entry of a .bib file the user imported (built only by service.py from bib/bib_import.py's reading of
+    the file). `raw` is the entry as written; `stored` its self-contained copy (macros expanded, crossref fields
+    written in), kept when no source has the paper; `key` the citation key to pin ("" for one from the pattern)."""
+    raw: str
+    stored: str
+    key: str
 
 
 # ---------------- files ----------------
@@ -510,6 +521,36 @@ def apply_paste(lib: Library, cfg: dict, meta: dict, paste: UserPaste) -> dict:
 
 
 _KEY_RE = re.compile(r"^[A-Za-z0-9_:\-./+]+$")
+
+
+def apply_import(lib: Library, cfg: dict, meta: dict, imp: ImportedEntry, res: Resolved | None) -> dict:
+    """A new paper from the user's .bib file, under the user's citation key (their .tex cites it). With a record
+    from a source the entry is rendered from it and the user's own entry goes to the history; without one the
+    entry is stored as written (status manual, never re-rendered). A key another paper uses is refused, never
+    changed: keys change only through rename_key()."""
+    if not isinstance(imp, ImportedEntry):
+        raise TypeError("apply_import takes an ImportedEntry read from the user's .bib file")
+    if res is not None and not isinstance(res, Resolved):
+        raise TypeError("apply_import takes a Resolved from bib/resolver.py")
+    key = imp.key.strip()
+    if key and not _KEY_RE.match(key):
+        raise ValueError(tr("bib.keyChars"))
+    # the key is checked and written under the same locks: no other paper can take it in between
+    with _current_entry(lib, meta), lib.key_lock:
+        if key and unique_key(lib, key, meta["id"]) != key:
+            raise ValueError(tr("bib.keyTaken", key=key))
+        if res is None:  # no key: one from the pattern, as for any new paper
+            return _apply(lib, cfg, meta, set_key(imp.stored.strip(), key) if key else imp.stored.strip(), "manual",
+                          key_from_raw=bool(key))
+        if key:  # pinned (stored) before the record is applied: _apply keeps a current key
+            meta.setdefault("bib", {})["key"] = key
+            _store(lib, meta)
+        meta = apply_resolved(lib, cfg, meta, res)
+        b = meta["bib"]
+        b["history"] = (list(b.get("history") or []) + [
+            {"raw": imp.raw.strip(), "status": "imported", "source_url": "", "is_preprint": False, "record": None,
+             "replaced_at": time.time()}])[-10:]
+        return _store(lib, meta)
 
 
 def rename_key(lib: Library, pid: str, new_key: str) -> dict:

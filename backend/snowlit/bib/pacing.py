@@ -32,6 +32,7 @@ class Pacer:
 
 ARXIV = Pacer(3.0)      # https://info.arxiv.org/help/api/tou.html: one request every three seconds
 CROSSREF = Pacer(0.25)  # sequential, with a small gap
+BIB_IMPORT = Pacer(1.0)  # one .bib entry's lookups (dblp, then maybe Crossref / arXiv) at least a second apart
 # dblp's SPARQL service is "rate limited" and programs are asked not to overload it (blog.dblp.org, 2024-09-09,
 # which points heavier users to running their own QLever instance); no number is published, so one request a second.
 DBLP = Pacer(1.0)

@@ -168,6 +168,9 @@ for every agent and editor:
   - `rename_key(pid, new_key)`
   - `record_published(pid, PublishedCheck)` — the published-version check (roadmap 5); it never changes
     the entry, switching is the user's action (`apply_resolved` with the record fetched again)
+  - `apply_import(pid, ImportedEntry, Resolved | None)` — a new paper from the user's `.bib` file (roadmap 14):
+    rendered from the record when a source had it (the user's entry kept in the history), else stored as written;
+    the user's key is pinned and refused, never suffixed, when another paper uses it
 - A test scans the source tree and fails if any other module opens these files for writing.
 - `apply_resolved` also keeps how the record was found (`bib.json` `match`, from `Resolved.match`, below);
   a record the user chose (a candidate, an alternate, "Use this version") says `found_by: user` /
@@ -201,6 +204,8 @@ for every agent and editor:
 - `ResolvedBib` is constructed only by `bib/resolver.py` (raw entry + source URL + fetch time).
 - `UserPaste` is constructed only by the UI confirmation handler (see 4.3).
 - `PublishedCheck` (with its `Evidence` per source) is constructed only by `Resolver.published_version()`.
+- `ImportedEntry` is constructed only by `service.py` from `bib/bib_import.py`'s reading of the user's file,
+  for a preview the user reviewed and applied; the client sends choices only, never records or BibTeX.
 - AI response objects (`Job` results, chat messages, summaries) have no conversion to either type.
   Feeding AI text into bib data is a type error, not a policy violation.
 

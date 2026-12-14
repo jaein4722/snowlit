@@ -32,7 +32,8 @@ def _paced_without_waiting():
         pacer.sleep = sleep
     fake(pacing.ARXIV, "arxiv")
     fake(pacing.CROSSREF, "crossref")
+    fake(pacing.BIB_IMPORT, "bib_import")
     fake(pacing.DBLP, "dblp")
     yield clock
-    for p in (pacing.ARXIV, pacing.CROSSREF, pacing.DBLP):
+    for p in (pacing.ARXIV, pacing.CROSSREF, pacing.BIB_IMPORT, pacing.DBLP):
         p.reset()

@@ -9,6 +9,7 @@ const LABEL: Record<string, [Key, string]> = {
   doi: ["bib.status.doi", "ok"],
   arxiv: ["bib.status.arxiv", "pre"],
   manual: ["bib.status.manual", "manual"],
+  imported: ["bib.status.imported", "manual"],  // the user's own .bib entry, kept in the history after an import
   unresolved: ["bib.status.unresolved", "warn"],
 };
 

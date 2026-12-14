@@ -19,6 +19,12 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 | --- | --- | --- |
 | Library safety | Read a PDF, attached its replacement, checked that the text cache was cleared, then trashed and restored the paper. Saved a BibTeX preset with a launch-only library and token and inspected the settings file. | verified |
 
+## 2026-12-11 (macOS, Chrome, an isolated server and scratch library; .bib import)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| .bib import | A made-up `refs.bib` of public papers (an `@string` macro, an arXiv-only entry, a title-only entry, an unknown entry, a duplicate key, an unbalanced entry) against a library holding ResNet as `he2016deep`. Preview streamed progress against live dblp/Crossref/arXiv; ResNet shown as in the library under another key, SAM and Attention found on dblp (SAM's arXiv entry resolved to the ICCV record under the user's key), the unknown entry "not found", the duplicate and the broken entry flagged. Applied: keys kept, the unknown entry stored as written and badged, the key report offered the rename, which renamed only on the click | verified |
+
 ## 2026-12-11 (macOS, Chrome, a scratch library; published-version check and format 3)
 
 | Area | How it was checked | Result |

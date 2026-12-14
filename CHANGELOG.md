@@ -12,6 +12,13 @@
 - A library, or a paper, written by a newer Snowlit opens read-only with a banner saying why, instead of losing
   what this version doesn't know when it writes. AI features whose answer would be kept say so before asking the
   model, so no usage is spent on it.
+- Import a `.bib` you already cite from (library toolbar, "Import .bib"): a preview lists what each entry
+  would become — a new paper with a record from dblp/Crossref/arXiv, a new paper kept as you wrote it, already in
+  the library under the same or another key, or a conflict — and you choose per entry. Your citation keys are
+  kept; a paper already in the library keeps its key unless you choose to rename it. Entries are looked up one
+  at a time, paced; arXiv PDFs are fetched only if you ask.
+- The same dialog checks a `.tex` file: it lists the citation keys missing from the library, and those whose
+  paper is there under another key.
 - The BibTeX panel has a folded "How this was matched" section: how the record was found (DOI, arXiv id, title
   search, author list, or your own choice), its title similarity and author check, the decision model's answer
   when one was asked, and the other dblp records looked at with why each was not taken.
