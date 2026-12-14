@@ -354,7 +354,54 @@ def _page_window(lib, pid, page: int | None, radius: int = 1) -> str:
     return "\n".join(f"[p.{i}]\n{pg[i-1]}" for i in range(lo, hi + 1))
 
 
-def job_explain(lib, cfg, pid, text: str, page: int | None = None, image: bytes | None = None) -> Job:
+# ---- selection explanations are kept with the paper (listed in the panel, reopened without a new AI call)
+def _region_rect(rect) -> list[float] | None:
+    """A captured region as page fractions [x, y, w, h]; anything else is dropped."""
+    try:
+        r = [round(float(v), 5) for v in rect]
+    except (TypeError, ValueError):
+        return None
+    return r if len(r) == 4 and all(0 <= v <= 1 for v in r) else None
+
+
+def _keep_explanation(lib, cfg, pid, text: str, page: int | None, region: bool, rect, replace: str | None):
+    # Taken before the model is asked; on finishing it holds the paper's lock while the store is read and written,
+    # and drops the answer if the paper was trashed or given a new PDF meanwhile.
+    pending = lib.pending(pid)
+    @pending
+    def fin(out, prov):
+        kept = lib.read_blob(pid, "ai/explanations", {"items": []}) or {"items": []}
+        item = {"id": "e_" + uuid.uuid4().hex[:8], "page": page, "text": out, "provider": prov,
+                **answered_by(), "at": time.time()}
+        if region:   # the image's placeholder text is not a quote; the rectangle is enough to find it again
+            item |= {"kind": "region", "source": "", "rect": _region_rect(rect)}
+        else:
+            item |= {"kind": "text", "source": text}
+        if replace:
+            # "explain again" replaces the earlier answer in its place; if that one was deleted (another tab) or
+            # already replaced (a parallel "explain again"), the answer is dropped rather than kept as a copy
+            at = next((i for i, e in enumerate(kept["items"]) if e.get("id") == replace), None)
+            if at is None:
+                raise ValueError(tr("ai.explanationGone"))
+            kept["items"][at] = item
+        else:
+            kept["items"].append(item)
+        lib.write_blob(pid, "ai/explanations", kept)
+        return item
+    return fin
+
+
+def delete_explanation(lib, pid, eid: str) -> None:
+    with lib.locked(pid):
+        kept = lib.read_blob(pid, "ai/explanations", {"items": []}) or {"items": []}
+        kept["items"] = [e for e in kept["items"] if e.get("id") != eid]
+        lib.write_blob(pid, "ai/explanations", kept)
+
+
+def job_explain(lib, cfg, pid, text: str, page: int | None = None, image: bytes | None = None,
+                rect=None, replace: str | None = None) -> Job:
+    """Explain a passage (or a captured region: the image plus its rectangle as page fractions). The finished
+    answer is kept in ai/explanations; a region is kept by its rectangle, never as an image."""
     ctx = paper_context(lib, pid, limit=60_000, query=text, page=page)
     local = _page_window(lib, pid, page)
     prompt = (f"The reader selected this {'region (see image)' if image else 'passage'} on page {page or '?'}:\n"
@@ -362,11 +409,13 @@ def job_explain(lib, cfg, pid, text: str, page: int | None = None, image: bytes 
               f"says, why it matters in this paper, and — if it is an equation, figure or table — what each "
               f"symbol/axis/column means. Be concise (under ~200 words unless an equation needs more).\n\n"
               f"NEARBY TEXT:\n{local}\n\nPAPER (for context):\n{ctx}")
-    return _job(cfg, "explain", _sys(cfg), [Msg("user", prompt)], images=[image] if image else None)
+    return _job(cfg, "explain", _sys(cfg), [Msg("user", prompt)], images=[image] if image else None,
+                finish=_keep_explanation(lib, cfg, pid, text, page, bool(image), rect, replace), keep=lib)
 
 
-async def explain(lib, cfg, pid, text: str, page: int | None = None, image: bytes | None = None):
-    return await run_job(cfg, job_explain(lib, cfg, pid, text, page, image))
+async def explain(lib, cfg, pid, text: str, page: int | None = None, image: bytes | None = None,
+                  rect=None, replace: str | None = None):
+    return await run_job(cfg, job_explain(lib, cfg, pid, text, page, image, rect, replace))
 
 
 # ---------------------------------------------------------------- equation -> LaTeX

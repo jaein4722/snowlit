@@ -122,7 +122,7 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <name> (<team>)" \
 
 **Reading help**
 - 3-line and detailed summaries, and questions over the whole paper with `[p.N]` page citations.
-- Explain or translate a selection (translations stay as notes), see each paragraph's translation on hover, or
+- Explain or translate a selection (both are kept with the paper), see each paragraph's translation on hover, or
   translate the whole paper into a Markdown file next to the PDF. Capture a figure or table and ask about it.
 - AI highlights of contributions, methods, results and limitations, kept only if found in the text.
 - Citation cards: click `[12]` in the text to see the verified reference, copy its BibTeX or add it to

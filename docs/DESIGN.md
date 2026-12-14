@@ -357,6 +357,10 @@ counterparts): no bundled web fonts (principle 1), and Korean and English set to
     the source gets a lamplight underline and the note is kept with the paper. The card (also used by
     "explain") is dragged by its title bar and resized from its corner, stays inside the PDF area, and later
     ones open where it was left.
+  - *Explanations are kept too*: each finished "explain" answer is saved with the paper and listed under
+    Highlights (page, quote or "captured region", answer, which connection answered). Explained text gets the
+    lightest mark, a dotted underline (hideable); clicking it, or explaining the same passage again, shows the
+    saved answer instead of asking the AI, and the card's "explain again" replaces it.
   - *Translation view* (toolbar "번역" menu): original, translation in place (a translated PDF built by the
     server from cached paragraph translations, text set into the page so selection, search and links keep
     working) or hovered paragraph only. Fonts follow the translation's script.

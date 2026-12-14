@@ -161,8 +161,24 @@ async def ask_paper(f: Snowlit, paper_id: str, question: str, chat_id: str = "")
             **{k: last.get(k) for k in ("provider", "model", "effort") if last.get(k)}}
 
 
+def _explanations(ai: dict, limit: int = 10) -> str:
+    """Passages the reader asked the AI to explain in Snowlit, newest first (kept with the paper)."""
+    items = ((ai.get("explanations") or {}).get("items") or [])[::-1][:limit]
+    if not items:
+        return ""
+    def one(e: dict) -> str:
+        where = f"p. {e['page']}" if e.get("page") else "page ?"
+        quote = (e.get("source") or "").strip().replace("\n", " ")
+        what = f"\"{quote[:300]}{'…' if len(quote) > 300 else ''}\"" if quote else "a captured region (figure/table/equation)"
+        answer = (e.get("text") or "").strip()
+        return (f"### {where}: {what}\n\n{answer[:1500]}{' …' if len(answer) > 1500 else ''}"
+                f"\n\n(explained by {e.get('provider') or '?'})")
+    return "## Reader's explanations\n\n" + "\n\n".join(one(e) for e in items) + "\n\n"
+
+
 async def paper_card(f: Snowlit, paper_id: str, generate: bool = False) -> str:
-    """The paper as one Markdown card: metadata, BibTeX, 3-line summary, summary, highlights."""
+    """The paper as one Markdown card: metadata, BibTeX, 3-line summary, summary, highlights, and the
+    explanations the reader kept (if any)."""
     p = await get_paper(f, paper_id)
     bib = await get_bibtex(f, paper_id) if p["bib"]["status"] != "unresolved" else ""
     ai = (await f.call("GET", f"/api/papers/{paper_id}/ai"))
@@ -186,6 +202,7 @@ async def paper_card(f: Snowlit, paper_id: str, generate: bool = False) -> str:
         summary3=s3 or "(not generated)", summary=s or "(not generated)",
         highlights="\n".join(f"- [{h.get('category', '')}] {h.get('text', '')}" + (f" (p. {h['page']})" if h.get("page") else "")
                              for h in items[:20]) or "(not generated)",
+        explanations=_explanations(ai),
         notes=("Missing: " + ", ".join(missing) + ". `paper_card(generate=true)` or `summarize` creates them "
                "with the user's AI connection.") if missing else ("Generated now: " + ", ".join(made) if made else ""),
     ).rstrip() + "\n"
@@ -220,15 +237,17 @@ _DESCRIPTIONS = {
     "lookup_reference": "Identify one bibliography entry (by index from list_references) in dblp/Crossref/arXiv.",
     "add_reference": "Add one bibliography entry (by index) to the user's library, if it can be verified; the "
                      "record comes from dblp/Crossref/arXiv, never from the caller.",
-    "get_ai_results": "Cached AI results for a paper (3-line summary, detailed summary, highlights). Never runs AI.",
+    "get_ai_results": "Cached AI results for a paper (3-line summary, detailed summary, highlights, translated "
+                      "selections, and explanations of passages or regions the reader asked for, with page). "
+                      "Never runs AI.",
     "summarize": "Make (or return the cached) summary with the user's own AI connection: kind='summary3' "
                  "(three lines) or 'summary' (detailed). Uses the user's AI quota; refresh=true regenerates.",
     "generate_highlights": "Make (or return the cached) AI highlights: key sentences tagged contribution/method/"
                            "result/limitation, each found verbatim in the paper. Uses the user's AI quota.",
     "ask_paper": "Ask a question about a paper; the user's AI answers from the whole paper with page citations. "
                  "Pass the returned chat_id to continue the same conversation instead of starting new ones.",
-    "paper_card": "One Markdown card for a paper: metadata, BibTeX, 3-line summary, detailed summary, highlights. "
-                  "Shows cached parts only unless generate=true, which makes the missing ones with the user's AI.",
+    "paper_card": "One Markdown card for a paper: metadata, BibTeX, 3-line summary, detailed summary, highlights, "
+                  "and the explanations the reader kept. Shows cached parts only unless generate=true, which makes the missing ones with the user's AI.",
     "get_usage": "Token usage of the user's AI connections on this machine (period: this_month | last_month | "
                  "all_time; empty = all three): calls, input and output tokens and seconds, by connection and model "
                  "and by feature. input/output are null when the provider reported no tokens; `unknown` counts "

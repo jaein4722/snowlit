@@ -42,6 +42,11 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 | AI settings: per-feature model and effort | Summary set to claude · opus · high, saved: `feature_models` in the config file; after a reload the choices came back; switching the connection back cleared them | verified |
 | Token usage log | Echo connection with a per-feature model and effort: a 3-line summary and highlights, then `GET /api/usage` and AI settings → Token usage | verified: two lines in the temporary config folder's `usage.jsonl`, tokens unknown (—), the summary stored with its model and effort; real providers' token reports were not run (no keys or sign-in in the isolated server) |
 | Model lists | The Claude CLI's seed list in Settings | verified; the Anthropic, OpenAI-compatible and ChatGPT model lists and a real `claude --effort` call were not run (no keys, no sign-in in the isolated server) |
+## 2026-12-11 (macOS, Chrome, an isolated server and scratch library)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Kept explanations | A custom CLI connection with a fake command that prints a fixed answer: explain a selection (kept with connection and model, dotted underline, listed in the Highlights panel), click the underline (saved answer and date, no AI call), "explain again" (replaced, not added), the same passage again (saved answer, no new record), a captured region (kept as page + rectangle, no image), delete from the panel (card closed), panel items jump to the passage (flashed) and to the region's page | verified; no real AI connection was used |
 
 ## 2026-12-01 (macOS, built-in browser of the desktop app, a scratch library)
 

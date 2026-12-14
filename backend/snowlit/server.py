@@ -556,7 +556,8 @@ async def put_ann(pid: str, request: Request):
 @app.get("/api/papers/{pid}/ai")
 def ai_cached(pid: str):
     L = lib()
-    return {n: L.read_blob(pid, f"ai/{n}") for n in ("summary3", "summary", "highlights", "translation_notes")}
+    return {n: L.read_blob(pid, f"ai/{n}") for n in ("summary3", "summary", "highlights", "translation_notes",
+                                             "explanations")}
 
 
 @app.get("/api/papers/{pid}/blocks/{page}")
@@ -615,6 +616,17 @@ def translation_note_delete(pid: str, nid: str):
         _err(e)
 
 
+@app.delete("/api/papers/{pid}/explanations/{eid}")
+def explanation_delete(pid: str, eid: str):
+    L = lib()
+    try:
+        L.get(pid)
+        ai.delete_explanation(L, pid, eid)
+        return {"ok": True}
+    except Exception as e:
+        _err(e)
+
+
 @app.post("/api/papers/{pid}/ai/{kind}")
 async def ai_run(pid: str, kind: str, request: Request, force: bool = False):
     body = {}
@@ -630,7 +642,8 @@ async def ai_run(pid: str, kind: str, request: Request, force: bool = False):
             return await ai.highlights(L, C, pid, force)
         if kind == "explain":
             img = base64.b64decode(body["image"]) if body.get("image") else None
-            return await ai.explain(L, C, pid, body.get("text", ""), body.get("page"), img)
+            return await ai.explain(L, C, pid, body.get("text", ""), body.get("page"), img, body.get("rect"),
+                                    body.get("replace"))
         if kind == "translate":
             return await ai.translate(L, C, pid, body.get("text", ""), body.get("page"))
         if kind == "equation":
@@ -684,7 +697,8 @@ async def ai_stream(pid: str, kind: str, request: Request, force: bool = False):
             job = (ai.job_summary3 if kind == "summary3" else ai.job_summary)(L, C, pid)
         elif kind == "explain":
             img = base64.b64decode(body["image"]) if body.get("image") else None
-            job = ai.job_explain(L, C, pid, body.get("text", ""), body.get("page"), img)
+            job = ai.job_explain(L, C, pid, body.get("text", ""), body.get("page"), img, body.get("rect"),
+                                 body.get("replace"))
         elif kind == "translate":
             job = ai.job_translate(L, C, pid, body.get("text", ""), body.get("page"))
         elif kind == "translate-note":

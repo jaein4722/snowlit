@@ -21,4 +21,4 @@
 
 {highlights}
 
-{notes}
+{explanations}{notes}

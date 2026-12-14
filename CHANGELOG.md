@@ -44,6 +44,10 @@
 - Delete and other destructive buttons in lists show their label again instead of a blank filled block.
 - In the library, a paper's title is a link, so papers open from the keyboard; row actions appear when the row has
   focus, and each row's checkbox is always shown.
+- Explanations are kept with the paper (`ai/explanations.json`): the Highlights panel lists them with page,
+  quote and answer (click to jump, delete), explained text gets a light dotted underline (can be hidden), and
+  explaining the same passage again shows the saved answer without asking the AI, with "explain again" to
+  replace it. A captured region is kept by its rectangle, not the image. The MCP paper card shows them too.
 - Restoring papers from the trash says when a paper came back with a new citation key because another paper
   took its old one, naming both keys.
 - Concurrent edits survive slow lookups and AI requests. Citation keys stay reserved in the trash, and replacing a PDF clears results derived from its previous contents.
