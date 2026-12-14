@@ -6,6 +6,13 @@ this file records the runs that did not. Update it when a check is run again or 
 Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then verified live), **not verified**
 (with the reason). Translation is not covered here (it is being reworked separately).
 
+## 2026-12-14 (macOS, Chromium, local server and scratch library)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| PDF viewer startup | Set Python's `.mjs` mapping to `text/plain` before the server started. Opened a 13-page PDF in the built reader. | fixed: reproduced the load failure, then verified the worker arrived as `text/javascript` and the first and last pages rendered. The affected Windows machine's mapping is unknown. |
+| PDF errors | Blocked the worker, returned HTTP 404 and 503, served invalid PDF bytes and interrupted the PDF request in separate browser sessions. | verified in Korean and English: distinct messages, no token in the message and no zero page count. |
+
 ## 2026-12-01 (macOS, built-in browser of the desktop app, a scratch library)
 
 | Area | How it was checked | Result |

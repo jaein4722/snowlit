@@ -119,6 +119,8 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <name> (<team>)" \
 - Folders, trash, and `.bib` export of a folder or the whole library.
 
 **Reading help**
+- If a PDF fails to open, the reader distinguishes viewer startup problems, missing or invalid files,
+  password errors and server failures. You can still use the paper's bibliography.
 - 3-line and detailed summaries, and questions over the whole paper with `[p.N]` page citations.
 - Explain or translate a selection (translations stay as notes), see each paragraph's translation on hover, or
   translate the whole paper into a Markdown file next to the PDF. Capture a figure or table and ask about it.

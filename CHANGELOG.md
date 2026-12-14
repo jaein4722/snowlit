@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- PDFs open even when the system associates `.mjs` files with plain text, which can prevent the PDF viewer
+  from starting on Windows. The reader now explains common loading failures and hides the page counter until
+  it knows the page count.
+
 ## 0.2.1 - 2026-12-11
 
 - The macOS app can create, rename and delete folders again, and every other action that asks first (delete
