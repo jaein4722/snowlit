@@ -143,15 +143,15 @@ def test_bib_files_carry_the_notice(tmp_path):
 def test_chat_says_when_the_router_could_not_be_asked(app, monkeypatch):
     tc, server = app
     from snowlit import config
-    from snowlit.ai import jev
+    from snowlit.ai import decisions
     c = config.load()
     c["jev"].update(enabled=True, route_chat=True)
     config.save(c)
     server._state.clear()
 
     async def down(*a, **k):
-        raise jev.JevError("Jev 503: unavailable")
-    monkeypatch.setattr(jev, "route", down)
+        raise decisions.DecisionError("Jev 503: unavailable")
+    monkeypatch.setattr(decisions, "route", down)
     pid = server.lib().create_paper({"title": "T"}, make_pdf())["id"]
     cid = tc.post(f"/api/papers/{pid}/chats").json()["id"]
     lines = tc.post(f"/api/papers/{pid}/chats/{cid}/stream", json={"message": "What is this paper about?"}).text

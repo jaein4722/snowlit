@@ -1,0 +1,245 @@
+{
+ "api": "openrouter",
+ "model": "google/gemini-decision-1",
+ "set": "choices",
+ "responses": {
+  "sam-vs-sam2": {
+   "which_record": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c2",
+      "probabilities": {
+       "c2": 0.998239742024857,
+       "none": 0.0016275206782978568,
+       "c1": 0.00013273729684519888
+      },
+      "confidence": 0.998239742024857
+     }
+    },
+    "usage": {
+     "input_tokens": 528,
+     "output_tokens": 0,
+     "cost": 5.28e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 5.28e-05,
+      "upstream_inference_prompt_cost": 5.28e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796978172-IzZ19H9oivUNy3y5YNPv",
+    "provider": "Google AI Studio"
+   }
+  },
+  "gan-vs-same-title": {
+   "which_record": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c2",
+      "probabilities": {
+       "c1": 0.00010445647240853043,
+       "c2": 0.9974954674918177,
+       "none": 0.002400076035773592
+      },
+      "confidence": 0.9974954674918177
+     }
+    },
+    "usage": {
+     "input_tokens": 423,
+     "output_tokens": 0,
+     "cost": 4.23e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 4.23e-05,
+      "upstream_inference_prompt_cost": 4.23e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796978173-PENEJKrmPYpJn4spEWMg",
+    "provider": "Google AI Studio"
+   }
+  },
+  "attention-vs-not": {
+   "which_record": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c2",
+      "probabilities": {
+       "c1": 5.280202395063426e-05,
+       "none": 0.0007652905587415866,
+       "c2": 0.9991819074173077
+      },
+      "confidence": 0.9991819074173077
+     }
+    },
+    "usage": {
+     "input_tokens": 439,
+     "output_tokens": 0,
+     "cost": 4.39e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 4.39e-05,
+      "upstream_inference_prompt_cost": 4.39e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796978174-jtc7nmrjqmK9PkRy98p4",
+    "provider": "Google AI Studio"
+   }
+  },
+  "ddpm-vs-improved": {
+   "which_record": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c1",
+      "probabilities": {
+       "c2": 0.0003094026861911122,
+       "c1": 0.9902510041610589,
+       "none": 0.009439593152749998
+      },
+      "confidence": 0.9902510041610589
+     }
+    },
+    "usage": {
+     "input_tokens": 369,
+     "output_tokens": 0,
+     "cost": 3.69e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.69e-05,
+      "upstream_inference_prompt_cost": 3.69e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796978174-cHpEHHoNrpXecL9CNFfb",
+    "provider": "Google AI Studio"
+   }
+  },
+  "faster-none": {
+   "which_record": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "none",
+      "probabilities": {
+       "c1": 0.00621843733042111,
+       "none": 0.9884099216651013,
+       "c2": 0.005371641004477459
+      },
+      "confidence": 0.9884099216651013
+     }
+    },
+    "usage": {
+     "input_tokens": 382,
+     "output_tokens": 0,
+     "cost": 3.82e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.82e-05,
+      "upstream_inference_prompt_cost": 3.82e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796978175-WKrvyZKX92M169loGG39",
+    "provider": "Google AI Studio"
+   }
+  },
+  "deeplab-none": {
+   "which_record": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "none",
+      "probabilities": {
+       "none": 0.582843997155424,
+       "c1": 0.41715600284457593
+      },
+      "confidence": 0.582843997155424
+     }
+    },
+    "usage": {
+     "input_tokens": 365,
+     "output_tokens": 0,
+     "cost": 3.65e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.65e-05,
+      "upstream_inference_prompt_cost": 3.65e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796978175-x4WOLT9EMrIr9r0PgSmp",
+    "provider": "Google AI Studio"
+   }
+  },
+  "dropout-none": {
+   "which_record": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c1",
+      "probabilities": {
+       "none": 0.17304159755631848,
+       "c1": 0.8269584024436815
+      },
+      "confidence": 0.8269584024436815
+     }
+    },
+    "usage": {
+     "input_tokens": 354,
+     "output_tokens": 0,
+     "cost": 3.54e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.54e-05,
+      "upstream_inference_prompt_cost": 3.54e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796978176-1QlAgED08eCXZeOHtnyD",
+    "provider": "Google AI Studio"
+   }
+  },
+  "wgan-renamed": {
+   "which_record": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c1",
+      "probabilities": {
+       "none": 0.008598904473763472,
+       "c1": 0.9914010955262367
+      },
+      "confidence": 0.9914010955262367
+     }
+    },
+    "usage": {
+     "input_tokens": 311,
+     "output_tokens": 0,
+     "cost": 3.11e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.11e-05,
+      "upstream_inference_prompt_cost": 3.11e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796978176-z3ZCODrqdkDArGnviVxj",
+    "provider": "Google AI Studio"
+   }
+  }
+ },
+ "errors": {}
+}

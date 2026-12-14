@@ -1,0 +1,775 @@
+{
+ "api": "openrouter",
+ "model": "google/gemini-decision-1",
+ "responses": {
+  "sam-iccv": {
+   "same_work": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.9829406302158169,
+      "confidence": 0.9829406302158169
+     }
+    },
+    "usage": {
+     "input_tokens": 375,
+     "output_tokens": 0,
+     "cost": 3.75e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.75e-05,
+      "upstream_inference_prompt_cost": 3.75e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970633-jsPklg3jETEdwdW1QzYx",
+    "provider": "Google AI Studio"
+   },
+   "published_version": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.9732039668244619,
+      "confidence": 0.9732039668244619
+     }
+    },
+    "usage": {
+     "input_tokens": 373,
+     "output_tokens": 0,
+     "cost": 3.73e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.73e-05,
+      "upstream_inference_prompt_cost": 3.73e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970635-VVnfNEaKJLoQivTf10JZ",
+    "provider": "Google AI Studio"
+   }
+  },
+  "vit-iclr": {
+   "same_work": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.981711784069814,
+      "confidence": 0.981711784069814
+     }
+    },
+    "usage": {
+     "input_tokens": 418,
+     "output_tokens": 0,
+     "cost": 4.18e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 4.18e-05,
+      "upstream_inference_prompt_cost": 4.18e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970635-A4VImrL886iy82YmVBkb",
+    "provider": "Google AI Studio"
+   },
+   "published_version": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.8491373852661341,
+      "confidence": 0.8491373852661341
+     }
+    },
+    "usage": {
+     "input_tokens": 416,
+     "output_tokens": 0,
+     "cost": 4.16e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 4.16e-05,
+      "upstream_inference_prompt_cost": 4.16e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970636-2rfeXUcsOyHbJBRXERCF",
+    "provider": "Google AI Studio"
+   }
+  },
+  "transformer-nips": {
+   "same_work": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.983416921905184,
+      "confidence": 0.983416921905184
+     }
+    },
+    "usage": {
+     "input_tokens": 356,
+     "output_tokens": 0,
+     "cost": 3.56e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.56e-05,
+      "upstream_inference_prompt_cost": 3.56e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970636-R50CbUb60DX1RgwWWjnd",
+    "provider": "Google AI Studio"
+   },
+   "published_version": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.9551389579796984,
+      "confidence": 0.9551389579796984
+     }
+    },
+    "usage": {
+     "input_tokens": 354,
+     "output_tokens": 0,
+     "cost": 3.54e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.54e-05,
+      "upstream_inference_prompt_cost": 3.54e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970637-W2xigZXo9ACPuKgsr5h3",
+    "provider": "Google AI Studio"
+   }
+  },
+  "ddpm-neurips": {
+   "same_work": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.9827883931962907,
+      "confidence": 0.9827883931962907
+     }
+    },
+    "usage": {
+     "input_tokens": 296,
+     "output_tokens": 0,
+     "cost": 2.96e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.96e-05,
+      "upstream_inference_prompt_cost": 2.96e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970637-tSxdGFXO7fMzCIT3ZFxR",
+    "provider": "Google AI Studio"
+   },
+   "published_version": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.9825311471418389,
+      "confidence": 0.9825311471418389
+     }
+    },
+    "usage": {
+     "input_tokens": 294,
+     "output_tokens": 0,
+     "cost": 2.94e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.94e-05,
+      "upstream_inference_prompt_cost": 2.94e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970638-iTJXwoR19ZnhKDj5Mgve",
+    "provider": "Google AI Studio"
+   }
+  },
+  "gan-renamed": {
+   "same_work": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.9526272749963438,
+      "confidence": 0.9526272749963438
+     }
+    },
+    "usage": {
+     "input_tokens": 357,
+     "output_tokens": 0,
+     "cost": 3.57e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.57e-05,
+      "upstream_inference_prompt_cost": 3.57e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970638-yOquYHa2uGlgppn36mzh",
+    "provider": "Google AI Studio"
+   },
+   "published_version": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.959785799976912,
+      "confidence": 0.959785799976912
+     }
+    },
+    "usage": {
+     "input_tokens": 355,
+     "output_tokens": 0,
+     "cost": 3.55e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.55e-05,
+      "upstream_inference_prompt_cost": 3.55e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970639-BeLKUZ4h1UpCK5apPlW5",
+    "provider": "Google AI Studio"
+   }
+  },
+  "wgan-renamed": {
+   "same_work": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.9602057900735915,
+      "confidence": 0.9602057900735915
+     }
+    },
+    "usage": {
+     "input_tokens": 303,
+     "output_tokens": 0,
+     "cost": 3.03e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.03e-05,
+      "upstream_inference_prompt_cost": 3.03e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970639-wlTA5fScCfgkFjDlnmbV",
+    "provider": "Google AI Studio"
+   },
+   "published_version": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.6440008997635936,
+      "confidence": 0.6440008997635936
+     }
+    },
+    "usage": {
+     "input_tokens": 301,
+     "output_tokens": 0,
+     "cost": 3.01e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.01e-05,
+      "upstream_inference_prompt_cost": 3.01e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970639-zMBvulndQCb9tWTfQiH8",
+    "provider": "Google AI Studio"
+   }
+  },
+  "gan-corr": {
+   "same_work": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.964576116693179,
+      "confidence": 0.964576116693179
+     }
+    },
+    "usage": {
+     "input_tokens": 355,
+     "output_tokens": 0,
+     "cost": 3.55e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.55e-05,
+      "upstream_inference_prompt_cost": 3.55e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970640-YFUU9b4aQ8ZZ6viy2nce",
+    "provider": "Google AI Studio"
+   },
+   "published_version": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.6477540252872311,
+      "confidence": 0.6477540252872311
+     }
+    },
+    "usage": {
+     "input_tokens": 353,
+     "output_tokens": 0,
+     "cost": 3.53e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.53e-05,
+      "upstream_inference_prompt_cost": 3.53e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970640-uwi6nCx2yyY627BDehxP",
+    "provider": "Google AI Studio"
+   }
+  },
+  "gan-vs-same-title": {
+   "same_work": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.02278881227822062,
+      "confidence": 0.9772111877217794
+     }
+    },
+    "usage": {
+     "input_tokens": 321,
+     "output_tokens": 0,
+     "cost": 3.21e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.21e-05,
+      "upstream_inference_prompt_cost": 3.21e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970641-qbPOYd95F77CCe8z6kGP",
+    "provider": "Google AI Studio"
+   },
+   "published_version": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.013216988974270356,
+      "confidence": 0.9867830110257296
+     }
+    },
+    "usage": {
+     "input_tokens": 319,
+     "output_tokens": 0,
+     "cost": 3.19e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.19e-05,
+      "upstream_inference_prompt_cost": 3.19e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970641-mAaNO2UWphV39Rc9MDUD",
+    "provider": "Google AI Studio"
+   }
+  },
+  "sam-vs-sam2": {
+   "same_work": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.03042641880150289,
+      "confidence": 0.9695735811984971
+     }
+    },
+    "usage": {
+     "input_tokens": 417,
+     "output_tokens": 0,
+     "cost": 4.17e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 4.17e-05,
+      "upstream_inference_prompt_cost": 4.17e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970642-i5cU4gjFIEiBXX927OLx",
+    "provider": "Google AI Studio"
+   },
+   "published_version": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.014690731520882051,
+      "confidence": 0.9853092684791179
+     }
+    },
+    "usage": {
+     "input_tokens": 415,
+     "output_tokens": 0,
+     "cost": 4.15e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 4.15e-05,
+      "upstream_inference_prompt_cost": 4.15e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970642-rRr2cyPlPL9DCNvmmkzs",
+    "provider": "Google AI Studio"
+   }
+  },
+  "attention-vs-not": {
+   "same_work": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.01940134332958518,
+      "confidence": 0.9805986566704148
+     }
+    },
+    "usage": {
+     "input_tokens": 339,
+     "output_tokens": 0,
+     "cost": 3.39e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.39e-05,
+      "upstream_inference_prompt_cost": 3.39e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970643-W3OnZz27zRtPycSSVJjS",
+    "provider": "Google AI Studio"
+   },
+   "published_version": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.015862467882866035,
+      "confidence": 0.984137532117134
+     }
+    },
+    "usage": {
+     "input_tokens": 337,
+     "output_tokens": 0,
+     "cost": 3.37e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.37e-05,
+      "upstream_inference_prompt_cost": 3.37e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970643-KZUf9j0eskQwyXJmPC20",
+    "provider": "Google AI Studio"
+   }
+  },
+  "resnet-vs-identity": {
+   "same_work": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.03365728851577064,
+      "confidence": 0.9663427114842293
+     }
+    },
+    "usage": {
+     "input_tokens": 307,
+     "output_tokens": 0,
+     "cost": 3.07e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.07e-05,
+      "upstream_inference_prompt_cost": 3.07e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970644-Krrug4g6iGr2I8AjTdE4",
+    "provider": "Google AI Studio"
+   },
+   "published_version": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.02454656100399409,
+      "confidence": 0.9754534389960059
+     }
+    },
+    "usage": {
+     "input_tokens": 305,
+     "output_tokens": 0,
+     "cost": 3.05e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.05e-05,
+      "upstream_inference_prompt_cost": 3.05e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970645-zjGXKB7uSxKT1fBSwnO0",
+    "provider": "Google AI Studio"
+   }
+  },
+  "ddpm-vs-improved": {
+   "same_work": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.024246798530121422,
+      "confidence": 0.9757532014698785
+     }
+    },
+    "usage": {
+     "input_tokens": 299,
+     "output_tokens": 0,
+     "cost": 2.99e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.99e-05,
+      "upstream_inference_prompt_cost": 2.99e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970645-1CRjX2Gs6GukIB4RYXbo",
+    "provider": "Google AI Studio"
+   },
+   "published_version": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.02643312796679001,
+      "confidence": 0.97356687203321
+     }
+    },
+    "usage": {
+     "input_tokens": 297,
+     "output_tokens": 0,
+     "cost": 2.97e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.97e-05,
+      "upstream_inference_prompt_cost": 2.97e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970645-gQmK4QyuPyVE2LKucZ09",
+    "provider": "Google AI Studio"
+   }
+  },
+  "faster-vs-fast": {
+   "same_work": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.02271207170139141,
+      "confidence": 0.9772879282986086
+     }
+    },
+    "usage": {
+     "input_tokens": 306,
+     "output_tokens": 0,
+     "cost": 3.06e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.06e-05,
+      "upstream_inference_prompt_cost": 3.06e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970646-9m6nYPyJ1mUqUpFFP5c2",
+    "provider": "Google AI Studio"
+   },
+   "published_version": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.03202322647417239,
+      "confidence": 0.9679767735258276
+     }
+    },
+    "usage": {
+     "input_tokens": 304,
+     "output_tokens": 0,
+     "cost": 3.04e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.04e-05,
+      "upstream_inference_prompt_cost": 3.04e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970647-uYc39CHPYbtq6vI7fB9o",
+    "provider": "Google AI Studio"
+   }
+  },
+  "deeplab-journal": {
+   "same_work": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.6214984068017918,
+      "confidence": 0.6214984068017918
+     }
+    },
+    "usage": {
+     "input_tokens": 357,
+     "output_tokens": 0,
+     "cost": 3.57e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.57e-05,
+      "upstream_inference_prompt_cost": 3.57e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970647-6nElxaZkGgv0iP3NuFcN",
+    "provider": "Google AI Studio"
+   },
+   "published_version": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.5434935264387781,
+      "confidence": 0.5434935264387781
+     }
+    },
+    "usage": {
+     "input_tokens": 355,
+     "output_tokens": 0,
+     "cost": 3.55e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.55e-05,
+      "upstream_inference_prompt_cost": 3.55e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970648-Y35UzZMvG6oEbdWtmA73",
+    "provider": "Google AI Studio"
+   }
+  },
+  "dqn-nature": {
+   "same_work": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.34388326573360684,
+      "confidence": 0.6561167342663932
+     }
+    },
+    "usage": {
+     "input_tokens": 397,
+     "output_tokens": 0,
+     "cost": 3.97e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.97e-05,
+      "upstream_inference_prompt_cost": 3.97e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970648-p7xgdsbRBAk0pykws3HX",
+    "provider": "Google AI Studio"
+   },
+   "published_version": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.2831056218764975,
+      "confidence": 0.7168943781235024
+     }
+    },
+    "usage": {
+     "input_tokens": 395,
+     "output_tokens": 0,
+     "cost": 3.95e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.95e-05,
+      "upstream_inference_prompt_cost": 3.95e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970649-3sKXcMHyDnL1gHXDfdhA",
+    "provider": "Google AI Studio"
+   }
+  },
+  "dropout-jmlr": {
+   "same_work": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.6802094185782556,
+      "confidence": 0.6802094185782556
+     }
+    },
+    "usage": {
+     "input_tokens": 346,
+     "output_tokens": 0,
+     "cost": 3.46e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.46e-05,
+      "upstream_inference_prompt_cost": 3.46e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970649-KNEgrXdFYKm4qkqnLcMC",
+    "provider": "Google AI Studio"
+   },
+   "published_version": {
+    "model": "google/gemini-decision-1-20261111",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.4901211520411082,
+      "confidence": 0.5098788479588918
+     }
+    },
+    "usage": {
+     "input_tokens": 344,
+     "output_tokens": 0,
+     "cost": 3.44e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.44e-05,
+      "upstream_inference_prompt_cost": 3.44e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970650-YPheH2Cu1plnk1gCzwPc",
+    "provider": "Google AI Studio"
+   }
+  }
+ },
+ "errors": {}
+}

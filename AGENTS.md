@@ -158,7 +158,10 @@ backend/snowlit/
   ai/providers.py    provider interface: stream() events; Claude/custom CLIs, Anthropic, OpenAI-compat
   ai/chatgpt.py      Sign in with ChatGPT (OAuth + PKCE, 127.0.0.1 callback, refresh) + Responses API provider
   ai/features.py     Job builders for each reading feature; run_job / stream_job
-  ai/jev.py          decision-model calls (OpenRouter Decisions API): same_paper, route
+  ai/decisions.py    Decision APIs (OpenRouter, OpenAI): API-neutral questions (same work, published version,
+                     route), one adapter per API; verifier hook for grey-zone matches, chat routing
+  review.py          the decision API over a lookup's result: one match checked ("same paper?") or a candidate
+                     list ("which one?"); one review state per paper (meta.json bib.review) for panel and list
   web/               BUILT frontend (committed so `pip install` works without Node)
 backend/tests/       pytest; network mocked with httpx.MockTransport; fake claude executable; mocked OpenAI auth
 frontend/src/        React + react-pdf (PDF.js). Library.tsx, Reader.tsx, PdfView.tsx (pages, links, fx buttons),

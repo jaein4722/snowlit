@@ -69,6 +69,17 @@ DEFAULT: dict[str, Any] = {
         "light": "openrouter",
         "strong": "codex",
     },
+    # Decision APIs (ai/decisions.py). api: "" follows the "jev" section above (OpenRouter/Jev, as before 0.3),
+    # "off", "openrouter" or "openai"; model "" is the API's default. Keys: each API's own, else an AI connection
+    # on the same host, else OPENROUTER_API_KEY / OPENAI_API_KEY. Chat routing keeps jev.light / jev.strong.
+    "decisions": {
+        # threshold None: jev.accept_threshold. check_every: ask about every match found by title (default: only
+        # unclear ones); choose_auto: with several candidates, let the model pick one. Both only with an API set.
+        "verify": {"api": "", "model": "", "threshold": None, "check_every": False, "choose_auto": False},
+        "route": {"api": "", "model": ""},
+        "openrouter": {"api_key": ""},
+        "openai": {"api_key": ""},
+    },
 }
 
 

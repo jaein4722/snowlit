@@ -21,7 +21,7 @@ from dataclasses import dataclass, field, replace
 import httpx
 
 from .bibtex import norm_title, strip_latex
-from .dblp import Budget, Dblp, SourceUnavailable, is_corr
+from .dblp import Budget, Dblp, SourceUnavailable, is_corr, unreachable
 from . import pacing
 from .render import render
 from ..i18n import Text, t as tr
@@ -83,6 +83,8 @@ class Resolved:
 #              kind dblp_verified, with the verifier and its probability), or a DOI the paper is linked to by an
 #              identifier (arXiv's author-supplied DOI) whose Crossref record agrees on title (>= 0.93) and
 #              first author
+#              -- or, with the decision API on, a DOI candidate (below) whose record passed that same check and
+#              that the decision model rates as the published version (evidence source "decision", kind verified)
 #   candidate  evidence that doesn't settle it: a journal_ref or "accepted at ..." without a DOI, a DOI whose record
 #              disagrees or couldn't be fetched, a Crossref relation on its own (Crossref relations are incomplete:
 #              supporting evidence only, and their absence means nothing)
@@ -102,7 +104,8 @@ class Evidence:
     source: str                 # dblp | arxiv | crossref
     answer: str
     at: float
-    kind: str = ""              # dblp_match | doi | journal_ref | comment | has-preprint | is-preprint-of | record
+    kind: str = ""              # dblp_match | dblp_verified | doi | journal_ref | comment | has-preprint |
+    #                             is-preprint-of | record | verified (source "decision": the decision model's answer)
     doi: str = ""
     dblp_key: str = ""
     text: str = ""              # journal_ref / comment as the source wrote it
@@ -241,13 +244,18 @@ def title_match_conflict(record: dict, *, authors="", doi: str = "", arxiv_id: s
 
 class Resolver:
     """`verify` (optional): async (ours: dict, hit: dict) -> P(same work). Used only for
-    ambiguous title matches; anything below `verify_threshold` is left for manual review."""
+    ambiguous title matches; anything below `verify_threshold` is left for manual review.
+    `verify_published` (optional): async (ours, candidate) -> P(candidate is the published version of our
+    preprint), asked by published_version() about a candidate code already found. Both are accept/veto signals
+    only: a candidate that fails a code check (authors, identifiers, its record's title and first author) is
+    never accepted, whatever they say."""
 
     def __init__(self, client: httpx.AsyncClient | None = None, verify=None, verify_threshold: float = 0.9,
-                 verify_name: str = ""):
+                 verify_name: str = "", verify_published=None):
         self._client = client
         self._own = client is None
         self.verify = verify
+        self.verify_published = verify_published
         self.verify_name = verify_name  # which decision API / model `verify` asks (kept with what it accepts)
         self.verify_threshold = verify_threshold
         self.candidate: dict | None = None  # ambiguous match the user should review
@@ -410,24 +418,37 @@ class Resolver:
         return None
 
     async def _grey(self, title: str, grey: list, allow_preprint: bool) -> tuple[dict, bool, list[dict]] | None:
-        """Grey-zone hits (title 0.75-0.93): only a verifier may accept one, and never one whose authors differ;
-        any other is left as the candidate for the user."""
-        if self.verify is not None and grey and self.ours.get("authors"):
-            # an author list that differs is a failed code check: no verifier may accept that record
+        """Grey-zone hits (title 0.75-0.93): only a verifier may accept one, and never one whose authors differ
+        or can't be compared; any other is left as the candidate for the user."""
+        # looking for a preprint's published version: ask that question rather than "same work"
+        ask = self.verify_published if (not allow_preprint and self.verify_published) else self.verify
+        if ask is not None and grey and self.ours.get("authors"):
             try:
                 await self._authors_of([h["key"] for _, h in grey[:6]])
-                grey = [(s, h) for s, h in grey if self._author_check(h["key"]) != "differs"]
             except SourceUnavailable as e:  # couldn't check: the user decides, not the verifier
                 self.notes.append(_why(e))
                 if self.candidate is None:
                     self.candidate = {**grey[0][1], "score": round(grey[0][0], 3)}
                 grey = []
+        if ask is not None:
+            # an author list that differs is a failed code check: no verifier may accept that record, so it isn't
+            # asked (it stays for the user)
+            differs = [(s, h) for s, h in grey if self._author_check(h["key"]) == "differs"]
+            if differs and self.candidate is None:
+                self.candidate = {**differs[0][1], "score": round(differs[0][0], 3), "reason": "author_mismatch"}
+            grey = [(s, h) for s, h in grey if (s, h) not in differs]
         for s, h in grey[:2]:
-            if self.verify is not None:
+            if ask is not None and self._author_check(h["key"]) != "agrees":
+                # no author list to compare (ours, e.g. a PDF without one, or dblp's): the author check can't be
+                # made, so no decision model may accept the match; it goes to the user
+                if self.candidate is None:
+                    self.candidate = {**h, "score": round(s, 3)}
+                continue
+            if ask is not None:
                 try:
                     theirs = self._authors.get(h["key"])  # shown to the verifier when code fetched them
-                    p = await self.verify(self.ours or {"title": title},
-                                          {**h, "authors": ", ".join(theirs)} if theirs else h)
+                    p = await ask(self.ours or {"title": title},
+                                  {**h, "authors": ", ".join(theirs)} if theirs else h)
                 except Exception as e:  # couldn't ask: say so and leave the match to the user
                     note = tr("jev.verifyFailed", error=e)
                     if note not in self.notes:
@@ -520,7 +541,7 @@ class Resolver:
         try:
             r = await self.c.get(f"https://api.crossref.org/works/{doi}")
         except httpx.HTTPError as e:
-            raise SourceUnavailable(tr("source.connectFailed", source="Crossref", error=type(e).__name__))
+            raise unreachable("Crossref", e)
         if r.status_code == 404:
             raise LookupError(tr("source.noDoi", doi=doi))
         if r.status_code != 200 or "json" not in r.headers.get("content-type", ""):
@@ -568,7 +589,7 @@ class Resolver:
             r = await self.c.get("https://api.crossref.org/works",
                                  params={"query.bibliographic": strip_latex(title), "rows": 3})
         except httpx.HTTPError as e:
-            raise SourceUnavailable(tr("source.connectFailed", source="Crossref", error=type(e).__name__))
+            raise unreachable("Crossref", e)
         if r.status_code != 200 or "json" not in r.headers.get("content-type", ""):
             raise SourceUnavailable(tr("source.badStatus", source="Crossref", status=r.status_code))
         try:
@@ -589,7 +610,7 @@ class Resolver:
             r = await self.c.get("https://export.arxiv.org/api/query",
                                  params={"id_list": ",".join(ids)} | ({"max_results": len(ids)} if len(ids) > 10 else {}))
         except httpx.HTTPError as e:
-            raise SourceUnavailable(tr("source.connectFailed", source="arXiv", error=type(e).__name__))
+            raise unreachable("arXiv", e)
         if r.status_code != 200:
             raise SourceUnavailable(tr("source.badStatus", source="arXiv", status=r.status_code))
         try:
@@ -805,7 +826,39 @@ class Resolver:
                     works[e.doi.lower()] = None
         ev = [replace(e, checked=self._doi_agrees(works.get(e.doi.lower()), title, arxiv_id)) if e.doi else e
               for e in ev]
-        return self._published_status(ev, dblp_hit, works, dblp_cand)
+        check = self._published_status(ev, dblp_hit, works, dblp_cand)
+        return await self._verify_candidate(check, works)
+
+    async def _verify_candidate(self, check: PublishedCheck, works: dict) -> PublishedCheck:
+        """With the decision API on: a candidate found by DOI (e.g. a Crossref relation) whose record passed the
+        code check (title and first author) may be confirmed by a high probability that it is the published
+        version; a low one, or no answer, leaves it a candidate. The answer is kept as evidence only."""
+        tg = check.target or {}
+        if self.verify_published is None or check.status != "candidate" or not tg.get("doi") \
+                or tg.get("checked") != "agrees":
+            return check
+        # the authors' own DOI (arXiv) names another work: identifiers disagree, so no decision model may confirm
+        if any(e.source == "arxiv" and e.kind == "doi" and e.doi.lower() != tg["doi"].lower() for e in check.evidence):
+            return check
+        w = works.get(tg["doi"].lower()) or {}
+        people = w.get("author") or []
+        cand = {"title": tg.get("title", ""), "venue": tg.get("venue", ""), "year": tg.get("year", ""),
+                "doi": tg["doi"], "type": w.get("type", ""),
+                "authors": [" ".join(x for x in (a.get("given"), a.get("family")) if x) or a.get("name", "")
+                            for a in people]}
+        name = self.verify_name or "verifier"
+        try:
+            p = round(float(await self.verify_published(self.ours, cand)), 3)
+        except Exception as e:  # couldn't ask: it stays a candidate, and the evidence says why
+            ev = Evidence("decision", "failed", time.time(), "verified", doi=tg["doi"], verifier=name,
+                          error=tr("jev.verifyFailed", error=e))
+            return replace(check, evidence=check.evidence + (ev,))
+        accepted = p >= self.verify_threshold
+        ev = Evidence("decision", "found" if accepted else "none", time.time(), "verified", doi=tg["doi"],
+                      verifier=name, p=p)
+        target = {**tg, "jev_p": p, "verified_by": name}
+        return replace(check, status="confirmed" if accepted else "candidate", target=target,
+                       stage=check.stage or ("vor" if accepted else ""), evidence=check.evidence + (ev,))
 
     async def _published_ids_agree(self, hit: dict, doi: str, arxiv_id: str, failed: list):
         """A published record found by title (code or verifier) must not contradict the paper's own DOI: no verifier
@@ -838,7 +891,7 @@ class Resolver:
                     "filter": f"relation.object:10.48550/arXiv.{base},relation.object:10.48550/arxiv.{base}",
                     "rows": 5, "select": "DOI,title,type,relation"})
             except httpx.HTTPError as e:
-                raise SourceUnavailable(tr("source.connectFailed", source="Crossref", error=type(e).__name__))
+                raise unreachable("Crossref", e)
             if r.status_code != 200 or "json" not in r.headers.get("content-type", ""):
                 raise SourceUnavailable(tr("source.badStatus", source="Crossref", status=r.status_code))
             try:

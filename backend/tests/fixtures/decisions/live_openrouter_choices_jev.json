@@ -1,0 +1,245 @@
+{
+ "api": "openrouter",
+ "model": "~typesafe/jev-latest",
+ "set": "choices",
+ "responses": {
+  "sam-vs-sam2": {
+   "which_record": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c2",
+      "probabilities": {
+       "c1": 0,
+       "c2": 1,
+       "none": 0
+      },
+      "confidence": 1
+     }
+    },
+    "usage": {
+     "input_tokens": 851,
+     "output_tokens": 42,
+     "cost": 3.5742e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.5742e-05,
+      "upstream_inference_prompt_cost": 3.5742e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796978170-LBFAdme5DRHZDYIKVEWk",
+    "provider": "TypeSafe"
+   }
+  },
+  "gan-vs-same-title": {
+   "which_record": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c2",
+      "probabilities": {
+       "c1": 0,
+       "c2": 1,
+       "none": 0
+      },
+      "confidence": 1
+     }
+    },
+    "usage": {
+     "input_tokens": 732,
+     "output_tokens": 42,
+     "cost": 3.0744e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.0744e-05,
+      "upstream_inference_prompt_cost": 3.0744e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796978170-LXkgvZGRgs46HxuqLMQv",
+    "provider": "TypeSafe"
+   }
+  },
+  "attention-vs-not": {
+   "which_record": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c2",
+      "probabilities": {
+       "c1": 0,
+       "c2": 1,
+       "none": 0
+      },
+      "confidence": 1
+     }
+    },
+    "usage": {
+     "input_tokens": 742,
+     "output_tokens": 42,
+     "cost": 3.1164e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 3.1164e-05,
+      "upstream_inference_prompt_cost": 3.1164e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796978171-h7RlcQxvVXXhqn1QREzN",
+    "provider": "TypeSafe"
+   }
+  },
+  "ddpm-vs-improved": {
+   "which_record": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c1",
+      "probabilities": {
+       "c1": 1,
+       "c2": 0,
+       "none": 0
+      },
+      "confidence": 1
+     }
+    },
+    "usage": {
+     "input_tokens": 688,
+     "output_tokens": 42,
+     "cost": 2.8896e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.8896e-05,
+      "upstream_inference_prompt_cost": 2.8896e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796978171-5QlOIHSkFGaUDc3LhA59",
+    "provider": "TypeSafe"
+   }
+  },
+  "faster-none": {
+   "which_record": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "none",
+      "probabilities": {
+       "c1": 0.01,
+       "c2": 0,
+       "none": 0.99
+      },
+      "confidence": 0.98
+     }
+    },
+    "usage": {
+     "input_tokens": 686,
+     "output_tokens": 41,
+     "cost": 2.8812e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.8812e-05,
+      "upstream_inference_prompt_cost": 2.8812e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796978171-AlqwBmUVYMvCwFIW29Im",
+    "provider": "TypeSafe"
+   }
+  },
+  "deeplab-none": {
+   "which_record": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "none",
+      "probabilities": {
+       "c1": 0.08,
+       "none": 0.92
+      },
+      "confidence": 0.84
+     }
+    },
+    "usage": {
+     "input_tokens": 647,
+     "output_tokens": 33,
+     "cost": 2.7174e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.7174e-05,
+      "upstream_inference_prompt_cost": 2.7174e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796978171-xriakbeld7edIBI5H137",
+    "provider": "TypeSafe"
+   }
+  },
+  "dropout-none": {
+   "which_record": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c1",
+      "probabilities": {
+       "c1": 0.7,
+       "none": 0.3
+      },
+      "confidence": 0.4
+     }
+    },
+    "usage": {
+     "input_tokens": 643,
+     "output_tokens": 34,
+     "cost": 2.7006e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.7006e-05,
+      "upstream_inference_prompt_cost": 2.7006e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796978172-zcxFm8IRUIYui9iAIUSb",
+    "provider": "TypeSafe"
+   }
+  },
+  "wgan-renamed": {
+   "which_record": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c1",
+      "probabilities": {
+       "c1": 1,
+       "none": 0
+      },
+      "confidence": 1
+     }
+    },
+    "usage": {
+     "input_tokens": 591,
+     "output_tokens": 34,
+     "cost": 2.4822e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.4822e-05,
+      "upstream_inference_prompt_cost": 2.4822e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796978172-2MoSQBmkBWgRC55TRpit",
+    "provider": "TypeSafe"
+   }
+  }
+ },
+ "errors": {}
+}

@@ -79,6 +79,8 @@ def stored(x: object) -> object:
     if isinstance(x, Text):
         return {"k": x.key, "v": {k: stored(v) for k, v in x.values.items()}}
     if isinstance(x, BaseException):
+        if getattr(x, "safe", None) is not None:  # what may be kept (e.g. no response text from a service)
+            return stored(x.safe)
         return stored(x.args[0]) if x.args and isinstance(x.args[0], Text) else str(x)
     if isinstance(x, (list, tuple)):
         return [stored(v) for v in x]

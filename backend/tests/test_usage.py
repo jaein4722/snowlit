@@ -354,19 +354,47 @@ def test_mcp_get_usage(app):
     assert this["total"]["calls"] == 1 and this["by_model"][0]["model"] == "gpt-a"
 
 
-def test_decision_api_usage_is_logged():
-    from snowlit.ai import jev
+def test_decision_api_calls_are_logged_as_verify_or_route():
+    from snowlit.ai import decisions as D
+    replies = iter([
+        {"answers": {"same_work": {"type": "noul", "noul": 0.97}},
+         "usage": {"input_tokens": 375, "output_tokens": 0, "cost": 3.75e-05, "is_byok": False}},
+        {"answers": {"difficulty": {"type": "choice", "choice": "light"}}, "usage": {"input_tokens": 30, "output_tokens": 1}},
+    ])
 
     def handler(req):
-        return httpx.Response(200, json={"answers": {"difficulty": {"type": "choice", "choice": "light"}},
-                                         "usage": {"prompt_tokens": 30, "completion_tokens": 1}})
+        return httpx.Response(200, json=next(replies))
+
+    u = D.Use("openrouter", "~typesafe/jev-latest", "k", 0.9)
 
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
-            return await jev.route({"jev": {"api_key": "k"}}, "what is x?", "T", client=c)
-    assert asyncio.run(go()) == "light"
+            return (await D.same_paper(u, {"title": "A"}, {"title": "A"}, client=c),
+                    await D.route(u, "what is x?", "T", client=c))
+    assert asyncio.run(go()) == (0.97, "light")
+    v, r = lines()[-2:]
+    assert v["feature"] == "verify" and v["kind"] == "decision" and v["connection"] == "OpenRouter Decisions"
+    assert v["model"] == "~typesafe/jev-latest" and v["input"] == 375 and v["output"] == 0 and v["cost"] == 3.75e-05
+    assert v["ok"] is True and v["effort"] is None
+    assert r["feature"] == "route" and r["input"] == 30 and r["output"] == 1 and "cost" not in r
+
+
+def test_failed_decision_calls_are_logged_too():
+    from snowlit.ai import decisions as D
+    u = D.Use("openai", "gpt-6-luna", "k", 0.9)
+
+    async def go(handler):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            return await D.same_paper(u, {"title": "A"}, {"title": "A"}, client=c)
+    with pytest.raises(D.DecisionError):
+        asyncio.run(go(lambda req: httpx.Response(500, text="down")))
     d = lines()[-1]
-    assert d["feature"] == "decision" and d["input"] == 30 and d["output"] == 1 and d["kind"] == "decision"
+    assert d["feature"] == "verify" and d["connection"] == "OpenAI Decisions" and d["ok"] is False
+    assert d["input"] is None and d["output"] is None and "cost" not in d
+    n = len(lines())
+    with pytest.raises(D.DecisionError):  # nothing was sent without a key: nothing to log
+        asyncio.run(D.same_paper(D.Use("openai", "gpt-6-luna", "", 0.9), {"title": "A"}, {"title": "A"}))
+    assert len(lines()) == n
 
 
 def test_junk_lines_are_skipped_and_never_fail_a_call():

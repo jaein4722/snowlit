@@ -313,6 +313,9 @@ a.ptitle { display: block; width: fit-content; color: inherit; text-decoration: 
 .ai-feat { display: grid; grid-template-columns: minmax(120px, 1.2fr) 1fr 1.2fr 1fr; gap: 4px 8px; align-items: center; font-size: var(--fs-ui-sm); }
 .ai-feat select { min-width: 0; }
 .ai-feat-what { grid-column: 2 / -1; }
+.ai-dec { border-top: 1px solid var(--line); padding: 8px 0 4px; }
+.ai-dec-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
+.ai-dec-head small { font-size: var(--fs-meta); line-height: 1.45; }
 .bibfields { margin: 2px 0 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; } .bibfields .row { gap: 14px; margin-top: 4px; } .bibfields label.check { margin: 0; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; margin: 6px 0 4px; }
 .seg button { background: transparent; color: var(--ink); border: 0; border-radius: 0; padding: 4px 12px; font-size: var(--fs-meta); }
@@ -432,3 +435,20 @@ button, .btn, .folder, .prow, .ai-row-head, .ai-kind, input, select, textarea, .
 .dialog-pick { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow: auto; }
 .dialog-pick button { text-align: left; border-color: transparent; border-radius: var(--r-sm); }
 .dialog-pick button:hover { background: var(--acc2); }
+/* decision API over a lookup (MatchReview): the same block in the BibTeX panel and under a library row */
+.review { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 10px; }
+.review p { margin: 0; }
+/* the citation exported now, above what could replace it */
+.review-current { border-left: 3px solid var(--acc); padding: 2px 0 2px 10px; color: var(--ink); }
+.notice .review-current { margin: 8px 0 2px; }
+.review-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.review-list li { border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 10px; }
+.review-list .hit-m { margin: 2px 0 6px; }
+/* the row's "check needed" badge is a button: pill look, a 28 px click target without growing the row */
+button.badge.review-badge { position: relative; font: inherit; font-size: var(--fs-caption); line-height: 1.4;
+  cursor: pointer; padding: 6px 8px; margin: -5px 0; border: 0; background: none; color: var(--warn); }
+button.badge.review-badge::before { content: ""; position: absolute; inset: 5px 0; border-radius: var(--r-full);
+  background: var(--warnbg); z-index: -1; }
+.ptags { position: relative; z-index: 0; }
+.prow-review { margin-top: 10px; max-width: 72ch; cursor: default; }  /* inside .pmain: the title column */
+.prow-review .review { margin-top: 0; }

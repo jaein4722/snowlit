@@ -232,7 +232,10 @@ _DESCRIPTIONS = {
                   "(preset: compact | standard | extended | custom; empty = the user's setting).",
     "export_bibtex": "A .bib file for the whole library or one folder.",
     "resolve_bibliography": "Look the paper up again in dblp/Crossref/arXiv (deterministic code; keeps the "
-                            "citation key). Use when the BibTeX is missing or marked unresolved.",
+                            "citation key, and keeps a record the user chose, only offering a different find to "
+                            "them). Follows the user's decision-model settings: if they turned on checking every "
+                            "match or choosing among candidates, this call may ask their decision model (logged "
+                            "and billed to them). Use when the BibTeX is missing or marked unresolved.",
     "list_references": "The paper's own bibliography as printed in its PDF (index, number, page, text).",
     "lookup_reference": "Identify one bibliography entry (by index from list_references) in dblp/Crossref/arXiv.",
     "add_reference": "Add one bibliography entry (by index) to the user's library, if it can be verified; the "

@@ -150,7 +150,8 @@ def test_a_dblp_query_that_hangs_is_given_up_with_a_note():
             return await r.resolve(arxiv_id="2304.02643"), r
     res, r = asyncio.run(go())
     assert timeouts and set(timeouts) == {dblp.TIMEOUT} and dblp.TIMEOUT < 30
-    assert res.status == "arxiv" and any("ReadTimeout" in shown(n) for n in r.notes)
+    assert res.status == "arxiv" and [n.key for n in r.notes] == ["source.timeout"]  # a timeout, said as one
+    assert "ReadTimeout" not in "".join(shown(n) for n in r.notes)
 
 
 # dblp queries per lookup of the recorded papers (versions_live.json), at one a second: before this change a

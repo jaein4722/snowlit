@@ -1,0 +1,743 @@
+{
+ "api": "openrouter",
+ "model": "~typesafe/jev-latest",
+ "responses": {
+  "sam-iccv": {
+   "same_work": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.97
+     }
+    },
+    "usage": {
+     "input_tokens": 616,
+     "output_tokens": 21,
+     "cost": 2.5872e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.5872e-05,
+      "upstream_inference_prompt_cost": 2.5872e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970625-8J1Ik5AIoKHnZNYeKniu",
+    "provider": "TypeSafe"
+   },
+   "published_version": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.86
+     }
+    },
+    "usage": {
+     "input_tokens": 614,
+     "output_tokens": 21,
+     "cost": 2.5788e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.5788e-05,
+      "upstream_inference_prompt_cost": 2.5788e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970625-J8eFUz8UCzfjySrWypg9",
+    "provider": "TypeSafe"
+   }
+  },
+  "vit-iclr": {
+   "same_work": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.99
+     }
+    },
+    "usage": {
+     "input_tokens": 662,
+     "output_tokens": 21,
+     "cost": 2.7804e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.7804e-05,
+      "upstream_inference_prompt_cost": 2.7804e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970625-9jkjK3GrBGID6BtPBZ05",
+    "provider": "TypeSafe"
+   },
+   "published_version": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.91
+     }
+    },
+    "usage": {
+     "input_tokens": 660,
+     "output_tokens": 21,
+     "cost": 2.772e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.772e-05,
+      "upstream_inference_prompt_cost": 2.772e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970626-JZPS4wEfAciJRgXPnQBc",
+    "provider": "TypeSafe"
+   }
+  },
+  "transformer-nips": {
+   "same_work": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.99
+     }
+    },
+    "usage": {
+     "input_tokens": 586,
+     "output_tokens": 21,
+     "cost": 2.4612e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.4612e-05,
+      "upstream_inference_prompt_cost": 2.4612e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970626-jVITdSyP2yfVURlWz5rh",
+    "provider": "TypeSafe"
+   },
+   "published_version": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.97
+     }
+    },
+    "usage": {
+     "input_tokens": 584,
+     "output_tokens": 21,
+     "cost": 2.4528e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.4528e-05,
+      "upstream_inference_prompt_cost": 2.4528e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970626-f2qHhMOMlK1Fm1Q5d5Rz",
+    "provider": "TypeSafe"
+   }
+  },
+  "ddpm-neurips": {
+   "same_work": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.99
+     }
+    },
+    "usage": {
+     "input_tokens": 539,
+     "output_tokens": 21,
+     "cost": 2.2638e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.2638e-05,
+      "upstream_inference_prompt_cost": 2.2638e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970626-yU3vdc38EJHvnnIjvHJo",
+    "provider": "TypeSafe"
+   },
+   "published_version": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.91
+     }
+    },
+    "usage": {
+     "input_tokens": 537,
+     "output_tokens": 21,
+     "cost": 2.2554e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.2554e-05,
+      "upstream_inference_prompt_cost": 2.2554e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970627-x7ymiqbT0JDdcH6knjKa",
+    "provider": "TypeSafe"
+   }
+  },
+  "gan-renamed": {
+   "same_work": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.98
+     }
+    },
+    "usage": {
+     "input_tokens": 595,
+     "output_tokens": 21,
+     "cost": 2.499e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.499e-05,
+      "upstream_inference_prompt_cost": 2.499e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970627-gRYB7RGptCLOQHhUC4X9",
+    "provider": "TypeSafe"
+   },
+   "published_version": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.96
+     }
+    },
+    "usage": {
+     "input_tokens": 593,
+     "output_tokens": 21,
+     "cost": 2.4906e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.4906e-05,
+      "upstream_inference_prompt_cost": 2.4906e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970627-RdaMAErCKzEA5gUOjT3m",
+    "provider": "TypeSafe"
+   }
+  },
+  "wgan-renamed": {
+   "same_work": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.97
+     }
+    },
+    "usage": {
+     "input_tokens": 542,
+     "output_tokens": 21,
+     "cost": 2.2764e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.2764e-05,
+      "upstream_inference_prompt_cost": 2.2764e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970627-aIGH7tg6HMJrQu7GSRTS",
+    "provider": "TypeSafe"
+   },
+   "published_version": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.96
+     }
+    },
+    "usage": {
+     "input_tokens": 540,
+     "output_tokens": 21,
+     "cost": 2.268e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.268e-05,
+      "upstream_inference_prompt_cost": 2.268e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970628-Q5rcdyeaM1ivvfgbM43S",
+    "provider": "TypeSafe"
+   }
+  },
+  "gan-corr": {
+   "same_work": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.97
+     }
+    },
+    "usage": {
+     "input_tokens": 592,
+     "output_tokens": 21,
+     "cost": 2.4864e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.4864e-05,
+      "upstream_inference_prompt_cost": 2.4864e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970628-KQRBYzADrmyuekjfDtXv",
+    "provider": "TypeSafe"
+   },
+   "published_version": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.05
+     }
+    },
+    "usage": {
+     "input_tokens": 590,
+     "output_tokens": 21,
+     "cost": 2.478e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.478e-05,
+      "upstream_inference_prompt_cost": 2.478e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970628-FbA0Ut68NsID3kwopVUf",
+    "provider": "TypeSafe"
+   }
+  },
+  "gan-vs-same-title": {
+   "same_work": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.02
+     }
+    },
+    "usage": {
+     "input_tokens": 554,
+     "output_tokens": 21,
+     "cost": 2.3268e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.3268e-05,
+      "upstream_inference_prompt_cost": 2.3268e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970628-LTMRrWYTQXVmXq9z0Xxr",
+    "provider": "TypeSafe"
+   },
+   "published_version": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.03
+     }
+    },
+    "usage": {
+     "input_tokens": 552,
+     "output_tokens": 21,
+     "cost": 2.3184e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.3184e-05,
+      "upstream_inference_prompt_cost": 2.3184e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970629-mOpmEi86LpzqCRkl6m1T",
+    "provider": "TypeSafe"
+   }
+  },
+  "sam-vs-sam2": {
+   "same_work": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.04
+     }
+    },
+    "usage": {
+     "input_tokens": 662,
+     "output_tokens": 21,
+     "cost": 2.7804e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.7804e-05,
+      "upstream_inference_prompt_cost": 2.7804e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970629-WMUhTajClfd4xhr5sgYi",
+    "provider": "TypeSafe"
+   },
+   "published_version": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.03
+     }
+    },
+    "usage": {
+     "input_tokens": 660,
+     "output_tokens": 21,
+     "cost": 2.772e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.772e-05,
+      "upstream_inference_prompt_cost": 2.772e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970629-PeLIY37coSZl7UCp2Ldo",
+    "provider": "TypeSafe"
+   }
+  },
+  "attention-vs-not": {
+   "same_work": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.01
+     }
+    },
+    "usage": {
+     "input_tokens": 570,
+     "output_tokens": 21,
+     "cost": 2.394e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.394e-05,
+      "upstream_inference_prompt_cost": 2.394e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970629-BP5oRoERg4CGcEH4CM6N",
+    "provider": "TypeSafe"
+   },
+   "published_version": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.01
+     }
+    },
+    "usage": {
+     "input_tokens": 568,
+     "output_tokens": 21,
+     "cost": 2.3856e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.3856e-05,
+      "upstream_inference_prompt_cost": 2.3856e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970630-ibOq0aN4C55vw0Cn8lzs",
+    "provider": "TypeSafe"
+   }
+  },
+  "resnet-vs-identity": {
+   "same_work": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.5
+     }
+    },
+    "usage": {
+     "input_tokens": 544,
+     "output_tokens": 21,
+     "cost": 2.2848e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.2848e-05,
+      "upstream_inference_prompt_cost": 2.2848e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970630-nPFNdsXRxLS3m4Zm6rjH",
+    "provider": "TypeSafe"
+   },
+   "published_version": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.34
+     }
+    },
+    "usage": {
+     "input_tokens": 542,
+     "output_tokens": 21,
+     "cost": 2.2764e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.2764e-05,
+      "upstream_inference_prompt_cost": 2.2764e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970630-V9Z2vo0hCJwX9IUose32",
+    "provider": "TypeSafe"
+   }
+  },
+  "ddpm-vs-improved": {
+   "same_work": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.04
+     }
+    },
+    "usage": {
+     "input_tokens": 539,
+     "output_tokens": 21,
+     "cost": 2.2638e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.2638e-05,
+      "upstream_inference_prompt_cost": 2.2638e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970631-rtZMBcvb0h1S9Wt3maAt",
+    "provider": "TypeSafe"
+   },
+   "published_version": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.05
+     }
+    },
+    "usage": {
+     "input_tokens": 537,
+     "output_tokens": 21,
+     "cost": 2.2554e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.2554e-05,
+      "upstream_inference_prompt_cost": 2.2554e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970631-ke0PRLThLzvgAviCo9Iw",
+    "provider": "TypeSafe"
+   }
+  },
+  "faster-vs-fast": {
+   "same_work": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.03
+     }
+    },
+    "usage": {
+     "input_tokens": 534,
+     "output_tokens": 21,
+     "cost": 2.2428e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.2428e-05,
+      "upstream_inference_prompt_cost": 2.2428e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970631-BB1QFckrWYiOHATkhRbJ",
+    "provider": "TypeSafe"
+   },
+   "published_version": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.04
+     }
+    },
+    "usage": {
+     "input_tokens": 532,
+     "output_tokens": 21,
+     "cost": 2.2344e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.2344e-05,
+      "upstream_inference_prompt_cost": 2.2344e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970631-pxfi49JWouTPvrlIYUGM",
+    "provider": "TypeSafe"
+   }
+  },
+  "deeplab-journal": {
+   "same_work": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.12
+     }
+    },
+    "usage": {
+     "input_tokens": 598,
+     "output_tokens": 21,
+     "cost": 2.5116e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.5116e-05,
+      "upstream_inference_prompt_cost": 2.5116e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970632-1cnpsdKAIKOTReVFvT5s",
+    "provider": "TypeSafe"
+   },
+   "published_version": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.21
+     }
+    },
+    "usage": {
+     "input_tokens": 596,
+     "output_tokens": 21,
+     "cost": 2.5032e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.5032e-05,
+      "upstream_inference_prompt_cost": 2.5032e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970632-E0d756Vn453hlHoOEhpK",
+    "provider": "TypeSafe"
+   }
+  },
+  "dqn-nature": {
+   "same_work": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.27
+     }
+    },
+    "usage": {
+     "input_tokens": 647,
+     "output_tokens": 21,
+     "cost": 2.7174e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.7174e-05,
+      "upstream_inference_prompt_cost": 2.7174e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970632-3yyf8stsLxxgzwNRRI2Q",
+    "provider": "TypeSafe"
+   },
+   "published_version": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.71
+     }
+    },
+    "usage": {
+     "input_tokens": 645,
+     "output_tokens": 21,
+     "cost": 2.709e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.709e-05,
+      "upstream_inference_prompt_cost": 2.709e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970632-mKQPilfjIwhZFzCVUFum",
+    "provider": "TypeSafe"
+   }
+  },
+  "dropout-jmlr": {
+   "same_work": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.69
+     }
+    },
+    "usage": {
+     "input_tokens": 594,
+     "output_tokens": 21,
+     "cost": 2.4948e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.4948e-05,
+      "upstream_inference_prompt_cost": 2.4948e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970633-UaxCPtfrgXnj8fa4Hisq",
+    "provider": "TypeSafe"
+   },
+   "published_version": {
+    "model": "typesafe/jev-1.14-20261014",
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.89
+     }
+    },
+    "usage": {
+     "input_tokens": 592,
+     "output_tokens": 21,
+     "cost": 2.4864e-05,
+     "is_byok": false,
+     "cost_details": {
+      "upstream_inference_cost": 2.4864e-05,
+      "upstream_inference_prompt_cost": 2.4864e-05,
+      "upstream_inference_completions_cost": 0
+     }
+    },
+    "id": "gen-dec-1796970633-xpTlUBxbiVd07fnaXksa",
+    "provider": "TypeSafe"
+   }
+  }
+ },
+ "errors": {}
+}

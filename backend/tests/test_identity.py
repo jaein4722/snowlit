@@ -164,9 +164,10 @@ def pick_nips(L: Library, p: dict) -> dict:
 
 
 def relookup(L: Library, p: dict, log: list) -> dict:
+    # from scratch: a plain "Look up again" keeps the record the user picked (bib_store.pinned) and writes nothing
     async def again():
         async with replay("versions_live.json", log=log) as c:
-            return await service.resolve_bib(L, CFG, p["id"], client=c)
+            return await service.resolve_bib(L, CFG, p["id"], client=c, fresh=True)
     return run(again())
 
 
