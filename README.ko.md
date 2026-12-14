@@ -300,8 +300,9 @@ Snowlit 자체는 무료예요. AI 사용료는 연결한 서비스에서 나가
 ## 로드맵과 기여
 
 다음 계획(데스크톱 앱, 영어 화면, 다른 OS)은 [docs/ROADMAP.md](docs/ROADMAP.md), 빌드·테스트·릴리스 방법은
-[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)에 있어요. 이슈와 PR을 환영해요. 기여하기 전에
-[AGENTS.md](AGENTS.md)의 원칙을 먼저 읽어 주세요. 변경 내역은 [CHANGELOG.md](CHANGELOG.md)에 있어요.
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)에 있어요. 이슈와 PR을 환영해요. 보내는 방법은
+[CONTRIBUTING.md](CONTRIBUTING.md)(영어)에 있어요. 보안 문제는 공개 이슈 대신 비공개로 알려 주세요
+([SECURITY.md](SECURITY.md)). 변경 내역은 [CHANGELOG.md](CHANGELOG.md)에 있어요.
 
 ## 라이선스
 

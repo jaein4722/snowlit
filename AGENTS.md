@@ -66,13 +66,15 @@ path in `git worktree list`), read it as well: it holds maintainer-only notes an
   `git worktree add .worktrees/<topic> -b feat/<topic> origin/main` (add `.worktrees/` to
   `.git/info/exclude`). Never switch branches in a checkout someone else is working in, and keep the main
   checkout clean on `main`.
-- Delete a branch (and its worktree) once its pull request is merged.
+- Delete a branch (and its worktree) once its pull request is merged. GitHub deletes the remote branch on merge;
+  remove the local branch and worktree yourself. `main` is protected from force pushes and deletion.
 
 ### Commits
 
 - Commit often on your branch; local commits need no separate approval. One topic per commit; squash noisy
   intermediate commits before merging when practical.
-- Commits must be authored by the repository owner. **Never add AI attribution** — no `Co-Authored-By` lines
+- Commits that the owner or the owner's agents make here are authored by the repository owner; outside
+  contributors commit under their own name (CONTRIBUTING.md). **Never add AI attribution** — no `Co-Authored-By` lines
   for an AI, no "Generated with …" footers, no agent session links — to commits, PR titles or PR bodies.
 - Commit messages: one short subject line in the imperative ("Add trash for deleted papers"). Add a body
   of a line or two only when the reason is not obvious from the change; never a bullet list of what changed
