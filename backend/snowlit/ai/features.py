@@ -164,6 +164,7 @@ class Job:
     messages: list[Msg]
     images: list[bytes] | None = None
     max_tokens: int = 4000
+    whole: bool = False  # only a complete answer is usable: one cut at max_tokens is an error, not a result
     finish: Callable[[str, str], Awaitable[Any] | Any] = lambda text, prov: {"text": text, "provider": prov, **answered_by()}
     lock: str | None = None
     status: list[str] = field(default_factory=list)
@@ -228,6 +229,10 @@ async def _call(cfg: dict, job: Job) -> AsyncIterator[dict]:
         async for ev in prov.stream(_system(job), job.messages, job.images, job.max_tokens):
             if ev.get("t") == "usage":
                 report = ev
+                continue
+            if ev.get("t") == "cut":
+                if job.whole:
+                    raise ProviderError(tr("ai.cutOff", provider=job.provider, limit=job.max_tokens))
                 continue
             yield ev
         ok = True
@@ -678,6 +683,9 @@ def job_translate_blocks(lib, cfg, pid, page: int) -> Job:
                 **{k: v for k, v in store[str(page)].items() if k != "raw"}}
     j = _job(cfg, "translate", _translate_sys(cfg), [Msg("user", prompt)])
     j.finish = fin
+    # A dense page in Korean or Japanese can pass 4000 tokens; a cut answer would leave its last paragraphs
+    # untranslated while the page counts as done.
+    j.max_tokens, j.whole = 8000, True
     j.lock = f"{pid}:tb{page}"
     j.keep = lib
     return j
