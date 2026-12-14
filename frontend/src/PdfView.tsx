@@ -32,7 +32,8 @@ export type Selection = { text: string; page: number; rect: DOMRect };
 /** frac = [x, y, w, h] as fractions of the page: a stable key for the same region at any zoom. */
 export type Capture = { image: string; page: number; rect: DOMRect; frac: number[]; label?: string };
 
-const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+// Compatibility forms and accents folded: a ligature "ﬁ" matches "fi", a math letter "𝑥" an "x", "é" an "e"
+const squash = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 
 type Range = { a: number; b: number; cls: string; id: string };
@@ -43,10 +44,11 @@ function computeRanges(items: string[], hls: Highlight[]): Map<number, Range[]> 
   let S = "";
   items.forEach((s) => { starts.push(S.length); S += s + " "; });
   const sq: string[] = [];
-  const idx: number[] = [];
-  for (let i = 0; i < S.length; i++) {
-    const c = S[i].toLowerCase();
-    if (/[a-z0-9]/.test(c)) { sq.push(c); idx.push(i); }
+  const idx: number[] = [], ends: number[] = [];  // where each letter's character starts and ends in S
+  for (let i = 0; i < S.length;) {  // by code point ("𝑥" is two UTF-16 units); "ﬁ" gives two letters at one place
+    const ch = String.fromCodePoint(S.codePointAt(i)!);
+    for (const c of squash(ch)) { sq.push(c); idx.push(i); ends.push(i + ch.length); }
+    i += ch.length;
   }
   const sqs = sq.join("");
   const out = new Map<number, Range[]>();
@@ -57,7 +59,7 @@ function computeRanges(items: string[], hls: Highlight[]): Map<number, Range[]> 
     let len = key.length;
     if (pos < 0 && key.length > 60) { pos = sqs.indexOf(key.slice(0, 60)); len = Math.min(key.length, sqs.length - pos); }
     if (pos < 0) continue;
-    const a = idx[pos], b = idx[Math.min(pos + len - 1, idx.length - 1)] + 1;
+    const a = idx[pos], b = ends[Math.min(pos + len - 1, idx.length - 1)];
     const cls = "hl " + (h.mine ? "hl-" + (h.color || "yellow") : "hl-" + h.category);
     items.forEach((s, i) => {
       const st = starts[i], en = st + s.length;
@@ -69,8 +71,11 @@ function computeRanges(items: string[], hls: Highlight[]): Map<number, Range[]> 
   return out;
 }
 
-function renderItem(str: string, ranges: Range[] | undefined) {
-  if (!ranges?.length) return esc(str);
+/** A text item's HTML in the text layer: its highlights as <mark>s, inside a <data> element that names the PDF font
+ * the item is set in (fitTextLayer reads it; not a span, which pdf.js's text-layer CSS would position on its own). */
+function renderItem(str: string, ranges: Range[] | undefined, font: string) {
+  const open = `<data value="${esc(font)}">`;
+  if (!ranges?.length) return open + esc(str) + "</data>";
   const rs = [...ranges].sort((x, y) => x.a - y.a);
   let out = "", cur = 0;
   for (const r of rs) {
@@ -78,7 +83,34 @@ function renderItem(str: string, ranges: Range[] | undefined) {
     out += esc(str.slice(cur, r.a)) + `<mark class="${r.cls}" data-hl="${r.id}">` + esc(str.slice(r.a, r.b)) + "</mark>";
     cur = r.b;
   }
-  return out + esc(str.slice(cur));
+  return open + out + esc(str.slice(cur)) + "</data>";
+}
+
+/** pdf.js sets each run of the text layer in a generic font (often sans-serif for a serif paper) and stretches it to
+ * the run's width on the page. Only the run's ends then sit right: inside it the letters drift from the canvas, by
+ * up to a letter mid-line, so highlights and the selection miss the words. Once the PDF's own fonts are loaded (the
+ * canvas uses them), set each run in its own font and stretch that instead. Widths are measured the way pdf.js
+ * does, on a canvas: no layout, and the same on rotated pages. */
+let measurer: CanvasRenderingContext2D | null = null;
+function fitTextLayer(page: HTMLElement | null) {
+  if (!page) return;
+  const ctx = measurer || (measurer = document.createElement("canvas").getContext("2d"));
+  if (!ctx) return;
+  const loaded = new Set<string>();
+  document.fonts.forEach((f) => { if (f.status === "loaded") loaded.add(f.family); });
+  const width = (text: string, family: string) => { ctx.font = `100px ${family}`; return ctx.measureText(text).width; };
+  page.querySelectorAll<HTMLElement>(".textLayer span[role=presentation]").forEach((el) => {
+    const font = (el.firstElementChild as HTMLDataElement | null)?.value;
+    if (!font || !loaded.has(font) || el.dataset.fit) return;
+    const text = el.textContent || "", generic = el.style.fontFamily || "sans-serif";
+    const was = width(text, generic), now = width(text, `"${font}"`);
+    if (!(was > 0 && now > 0)) return;
+    const tf = el.style.transform, m = /scaleX\(([^)]+)\)/.exec(tf);
+    const sx = `scaleX(${(m ? parseFloat(m[1]) || 1 : 1) * was / now})`;
+    el.style.fontFamily = `"${font}", ${generic}`;
+    el.style.transform = m ? tf.replace(m[0], sx) : `${tf} ${sx}`.trim();
+    el.dataset.fit = "1";
+  });
 }
 
 /** The display equation under the pointer (page fractions), with room on the left for its fx button
@@ -106,18 +138,24 @@ function blockUnder(b: PageBlocks, el: HTMLElement, e: React.PointerEvent): [num
   return [-1, -1];
 }
 
-const PdfPage = memo(function PdfPage({ n, width, visible, highlights, aspect, onAspect, equations, onEquation, blocks, hoverBlock, onParaMove, busy }: {
+const PdfPage = memo(function PdfPage({ n, width, visible, highlights, aspect, onAspect, equations, onEquation, blocks, hoverBlock, onParaMove, busy, onRetry, failedWhy }: {
   n: number; width: number; visible: boolean; highlights: Highlight[]; aspect: number; onAspect: (n: number, a: number) => void;
   equations?: EqRegion[]; onEquation?: (n: number, eq: EqRegion, button: DOMRect) => void;
   /** paragraph translation mode: this page's paragraphs (null while loading), the hovered one, and the hover callback */
   blocks?: PageBlocks | null; hoverBlock?: number; onParaMove?: (n: number, i: number, page: HTMLElement, k?: number) => void;
   /** this page is being translated (shown as a small badge) */
   busy?: boolean;
+  /** its translation failed (why): the badge offers to try again */
+  onRetry?: (n: number) => void; failedWhy?: string;
 }) {
   const [items, setItems] = useState<string[]>([]);
   const [hoverEq, setHoverEq] = useState(-1);
   const ranges = useMemo(() => computeRanges(items, highlights), [items, highlights]);
-  const renderer = useCallback(({ str, itemIndex }: { str: string; itemIndex: number }) => renderItem(str, ranges.get(itemIndex)), [ranges]);
+  const renderer = useCallback(({ str, itemIndex, fontName }: { str: string; itemIndex: number; fontName?: string }) =>
+    renderItem(str, ranges.get(itemIndex), fontName || ""), [ranges]);
+  const box = useRef<HTMLDivElement>(null);
+  // after the text layer (its runs) and after the canvas (the fonts are loaded by then), whichever comes last
+  const fit = useCallback(() => fitTextLayer(box.current), []);
   useEffect(() => setHoverEq(-1), [equations]);
   const eq = equations?.[hoverEq];
   // The rendered page (canvas + text layer) is kept apart from hover state: re-rendering <Page> with new
@@ -135,11 +173,13 @@ const PdfPage = memo(function PdfPage({ n, width, visible, highlights, aspect, o
       customTextRenderer={renderer}
       onLoadSuccess={onLoad}
       onGetTextSuccess={onText}
+      onRenderTextLayerSuccess={fit}
+      onRenderSuccess={fit}
       loading={<div className="page-loading" style={{ height: Math.round(width * aspect) }} />}
     />
-  ), [n, width, dpr, renderer, onLoad, onText]);
+  ), [n, width, dpr, renderer, onLoad, onText, fit]);
   return (
-    <div className="pdf-page" data-page={n} style={{ width, minHeight: Math.round(width * aspect) }}
+    <div ref={box} className="pdf-page" data-page={n} style={{ width, minHeight: Math.round(width * aspect) }}
       onPointerMove={equations?.length || blocks ? (e) => {
         if (equations?.length) { const i = eqUnder(equations, e.currentTarget, e); if (i !== hoverEq) setHoverEq(i); }
         // not while dragging a selection or with text selected (the selection menu is up)
@@ -164,6 +204,8 @@ const PdfPage = memo(function PdfPage({ n, width, visible, highlights, aspect, o
         (blocks.blocks[hoverBlock].rects || [blocks.blocks[hoverBlock].rect]).map(([x, y, w, h], k) =>
           <div key={k} className="para-outline" style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` }} />)}
       {visible && busy && <div className="tr-busy"><span className="spin" /> {t("reader.paraLoading")}</div>}
+      {visible && onRetry && <div className="tr-busy failed" role="status" title={failedWhy}>{t("reader.pageFailed")}{" "}
+        <button className="link" onClick={() => onRetry(n)}>{t("reader.retry")}</button></div>}
       <div className="page-num">{n}</div>
     </div>
   );
@@ -583,13 +625,21 @@ const PdfView = forwardRef<PdfHandle, {
     return () => window.clearTimeout(timer);
   }, [overlayMode, cur, paraData]);
   useEffect(() => { setParaData({}); setTrState({}); }, [url]);
+  const trWhy = useRef<Record<number, string>>({});  // why a page failed, on its badge (the notice may be gone)
   const translatePage = useCallback((n: number, force = false) => {
     if (!fns.current.translateBlocks) return;
     setTrState((s) => ({ ...s, [n]: "busy" }));
     fns.current.translateBlocks(n, force)
       .then((d) => { setParaData((o) => ({ ...o, [n]: d })); setTrState((s) => { const c = { ...s }; delete c[n]; return c; }); pageDone.current?.(n); })
-      .catch(() => setTrState((s) => ({ ...s, [n]: "failed" })));  // the reader shows why; no automatic retry
+      // the reader shows why; no automatic retry (the page offers one). A cancelled request is not a failure.
+      .catch((e) => {
+        if (e?.name !== "AbortError") trWhy.current[n] = e?.message || String(e);
+        setTrState((s) => { const c = { ...s }; if (e?.name === "AbortError") delete c[n]; else c[n] = "failed"; return c; });
+      });
   }, []);
+  const retryPage = useCallback((n: number) => translatePage(n), [translatePage]);
+  // Choosing a translated view again gives its failed pages another try.
+  useEffect(() => { setTrState((s) => Object.fromEntries(Object.entries(s).filter(([, v]) => v !== "failed"))); }, [transMode]);
   const dataRef = useRef({ paraData, trState });
   dataRef.current = { paraData, trState };
   const onParaMove = useCallback((n: number, i: number, pageEl: HTMLElement, k = 0) => {
@@ -667,7 +717,9 @@ const PdfView = forwardRef<PdfHandle, {
             onEquation={onEquation ? onEq : undefined}
             blocks={paraMode ? paraData[n] : undefined} hoverBlock={para?.n === n ? para.i : undefined}
             onParaMove={paraMode ? onParaMove : undefined}
-            busy={overlayMode && trState[n] === "busy"} />
+            busy={overlayMode && trState[n] === "busy"}
+            onRetry={overlayMode && trState[n] === "failed" ? retryPage : undefined}
+            failedWhy={overlayMode && trState[n] === "failed" ? trWhy.current[n] : undefined} />
         ))}
       </Document>
       {paraMode && para && (() => {
