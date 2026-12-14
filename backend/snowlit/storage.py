@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import os
 import re
 import shutil
@@ -98,6 +99,18 @@ def read_json(path: Path, default: Any = None) -> Any:
             return json.load(f)
     except (FileNotFoundError, ValueError):
         return default
+
+
+def _trash_time(directory: Path) -> int | float | None:
+    """Only a readable timestamp establishes the age of a synced trash entry."""
+    try:
+        marker = read_json(directory / "trashed.json")
+    except OSError:
+        return None
+    at = marker.get("at") if isinstance(marker, dict) else None
+    if type(at) is int or (type(at) is float and math.isfinite(at)):
+        return at if at >= 0 else None
+    return None
 
 
 PAPER_ID = re.compile(r"p_[a-f0-9]{12}")
@@ -439,7 +452,7 @@ class Library:
         for d in self.paper_dirs("trash"):
             meta = self._compose(d) if d.is_dir() else None
             if meta:
-                meta["trashed_at"] = (read_json(d / "trashed.json") or {}).get("at", 0)
+                meta["trashed_at"] = _trash_time(d) or 0
                 out.append(meta)
         return sorted(out, key=lambda m: -m["trashed_at"])
 
@@ -473,12 +486,16 @@ class Library:
             self.scan_versions(("trash",))
         self.check_writable()
         gone = 0
+        cutoff = time.time() - days * 86400
         for d in self.paper_dirs("trash"):
             with self.locked(d.name), self.key_lock:
                 if not d.exists():
                     continue
-                at = (read_json(d / "trashed.json") or {}).get("at", 0)
-                if (pid and d.name == pid) or (not pid and time.time() - at > days * 86400):
+                if pid is None:
+                    at = _trash_time(d)
+                    if at is None or at >= cutoff:
+                        continue
+                if pid is None or d.name == pid:
                     self.check_writable(d)
                     _rmtree(d)
                     gone += 1
