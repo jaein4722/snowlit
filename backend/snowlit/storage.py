@@ -19,11 +19,12 @@ import math
 import os
 import re
 import shutil
+import tempfile
 import threading
 import time
 import uuid
 import weakref
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -302,17 +303,23 @@ class Library:
 
     def delete_folder(self, fid: str) -> None:
         """Delete a folder and its subfolders. Papers are kept (just unfiled from them)."""
-        with _lock:
+        with _lock, ExitStack() as locks:
             gone = self.descendants(fid)
+            affected = []
+            # Use the same sorted lock order as operations touching two papers. Keep the
+            # preflight and the edits together so concurrent paper updates cannot be lost.
+            for d in sorted(self.paper_dirs()):
+                locks.enter_context(self.locked(d.name))
+                if not d.is_dir():
+                    continue
+                p = self.get(d.name)
+                if set(p.get("folders", [])) & gone:
+                    self.check_writable(d)
+                    affected.append(p)
             self._save_folders([f for f in self.folders() if f["id"] not in gone])
-            for d in self.paper_dirs():
-                with self.locked(d.name):
-                    if not d.is_dir():
-                        continue
-                    p = self.get(d.name)
-                    if set(p.get("folders", [])) & gone:
-                        p["folders"] = [x for x in p["folders"] if x not in gone]
-                        self.save_meta(p)
+            for p in affected:
+                p["folders"] = [x for x in p["folders"] if x not in gone]
+                self.save_meta(p)
 
     # ---------------- papers ----------------
     def pdir(self, pid: str) -> Path:
@@ -405,13 +412,17 @@ class Library:
         }
         base.update({k: v for k, v in meta.items() if k in base and k != "id" and v not in (None, "")})
         d = self.pdir(pid)
-        with self.locked(pid):
-            d.mkdir(parents=True)
+        with self.locked(pid), tempfile.TemporaryDirectory(prefix=".import-", dir=d.parent) as work:
+            # A crash can leave a staging directory, but never an incomplete canonical paper.
+            stage = Path(work)
             if pdf is not None:
-                atomic_write_bytes(d / "paper.pdf", pdf)
+                atomic_write_bytes(stage / "paper.pdf", pdf)
             from .bib import bib_store  # the one writer of bib.json / identity.json (imports this module)
-            bib_store.init_paper(self, base)
-            return self._save_meta_at(d, base)
+            bib_store.init_paper(self, base, directory=stage)
+            self._save_meta_at(stage, base)
+            self.check_writable()
+            stage.rename(d)
+            return base
 
     def attach_pdf(self, pid: str, pdf: bytes) -> dict:
         with self.locked(pid) as paper:

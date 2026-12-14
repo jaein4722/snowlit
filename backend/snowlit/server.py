@@ -68,7 +68,7 @@ def lib() -> Library:
     with _state_lock:
         c = cfg()
         root = c["library_dir"]
-        if _state.get("lib_root") == root:
+        if _state.get("lib_root") == root and not _state["lib"].read_only:
             return _state["lib"]
         candidate = Library(root)
         candidate.bib_readonly_files = bool(c.get("bib_readonly_files", True))

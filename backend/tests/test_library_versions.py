@@ -167,3 +167,51 @@ def test_first_request_waits_for_migration(root, monkeypatch):
         finally:
             release.set()
         assert first.result().format == next_request.result() == 2
+
+
+def test_folder_delete_preflights_all_affected_papers(root):
+    lib = server.lib()
+    parent = lib.create_folder("Parent")["id"]
+    child = lib.create_folder("Child", parent)["id"]
+    papers = [lib.create_paper({"folders": [fid]}, None)["id"] for fid in (parent, child)]
+    companion = lib.pdir(papers[1]) / "identity.json"
+    companion.chmod(0o600)
+    atomic_write_json(companion, {"version": 99})
+    paths = [root / "folders.json", *(lib.pdir(pid) / "meta.json" for pid in papers)]
+    before = [p.read_bytes() for p in paths]
+    with pytest.raises(ValueError):
+        lib.delete_folder(parent)
+    assert [p.read_bytes() for p in paths] == before
+
+
+def test_interrupted_creation_is_invisible_and_retryable(root, monkeypatch):
+    lib = server.lib()
+    def interrupted(*args):
+        # Even a separate opener while the final write is failing sees a healthy library.
+        assert not Library(root).read_only
+        raise OSError("full disk")
+
+    with monkeypatch.context() as m:
+        m.setattr(lib, "_save_meta_at", interrupted)
+        with pytest.raises(OSError, match="full disk"):
+            lib.create_paper({"title": "New"}, b"%PDF-fixture")
+    reopened = Library(root)
+    assert not reopened.read_only and reopened.papers() == []
+    created = reopened.create_paper({"title": "New"}, b"%PDF-fixture")
+    assert [p["id"] for p in reopened.papers()] == [created["id"]]
+
+
+def test_cached_library_recovers_after_late_companion_arrives(root):
+    lib = server.lib()
+    pid = lib.create_paper({}, None)["id"]
+    path = lib.pdir(pid) / "identity.json"
+    old = path.read_bytes()
+    path.chmod(0o600)
+    path.unlink()
+    with pytest.raises(ValueError, match="identity.json"):
+        lib.save_meta(lib.get(pid))
+    assert server.lib().read_only
+    path.write_bytes(old)
+    restored = server.lib()
+    assert not restored.read_only
+    assert restored.create_folder("Recovered")["name"] == "Recovered"

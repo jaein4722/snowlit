@@ -475,11 +475,11 @@ def rerender_all(lib: Library, cfg: dict) -> int:
     return changed
 
 
-def init_paper(lib: Library, meta: dict) -> dict:
+def init_paper(lib: Library, meta: dict, *, directory: Path | None = None) -> dict:
     """A new paper: an empty (unresolved) entry and the identifiers it was created with."""
     meta["bib"] = {"raw": "", "status": "unresolved", "source_url": "", "is_preprint": False} | {
         k: v for k, v in (meta.get("bib") or {}).items() if k not in CORE}
-    return _store(lib, meta, creating=True)
+    return _store(lib, meta, directory, creating=True)
 
 
 def set_identifiers(lib: Library, meta: dict, *, arxiv_id: str | None = None, doi: str | None = None) -> dict:
