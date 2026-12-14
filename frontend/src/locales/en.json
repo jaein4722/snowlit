@@ -460,7 +460,7 @@
   "reader.fullProgress": "{done}/{total} pages",
   "reader.fullRead": "Read the translation",
   "reader.fullSaved": "Saved to translation.md",
-  "reader.fullFailedPages": "Pages {pages} weren't translated: {message} Continue translating to try them again.",
+  "reader.fullFailedPages": "Pages not translated: {pages}. {message} Continue translating to try them again.",
   "reader.pageFailed": "This page couldn't be translated.",
   "reader.retry": "Try again",
   "reader.notesHeading": "Translated selections",

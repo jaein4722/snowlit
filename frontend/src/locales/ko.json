@@ -460,7 +460,7 @@
   "reader.fullProgress": "{done}/{total}쪽",
   "reader.fullRead": "번역문 읽기",
   "reader.fullSaved": "translation.md에 저장됨",
-  "reader.fullFailedPages": "{pages}쪽은 번역하지 못했어요: {message} 이어서 번역하면 다시 시도해요.",
+  "reader.fullFailedPages": "번역하지 못한 쪽: {pages}. {message} 이어서 번역하면 다시 시도해요.",
   "reader.pageFailed": "이 쪽을 번역하지 못했어요.",
   "reader.retry": "다시 시도",
   "reader.notesHeading": "번역 기록",
