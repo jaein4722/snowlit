@@ -187,6 +187,31 @@ def _job(cfg: dict, feature: str, system: str, messages: list[Msg], **kw) -> Job
     return Job(_provider_for(cfg, feature), system, messages, feature=feature, **kw)
 
 
+_MODEL_ID = re.compile(r"[A-Za-z0-9@~][A-Za-z0-9._:/@~+-]{0,199}")
+_EFFORT = re.compile(r"[a-z]{1,20}")
+
+
+def with_choice(cfg: dict, feature: str, use: dict | None) -> dict:
+    """Settings for one request that asked for another connection and model ("ask this paper again with ...").
+    `use` is {"connection": name, "model": id, "effort": level}; only a connection already in the settings is
+    taken, and the model and effort only as plain names (a custom command gets the model as an argument). The
+    choice replaces the feature's own model and effort, so the answer, its stored "answered by" and the usage log
+    name what really answered. Nothing is saved."""
+    if not use:
+        return cfg
+    name = str(use.get("connection") or "")
+    if name not in (cfg.get("providers") or {}):
+        raise ValueError(tr("ai.unknownProvider", name=name))
+    model, effort = str(use.get("model") or ""), str(use.get("effort") or "")
+    if model and not _MODEL_ID.fullmatch(model):
+        raise ValueError(tr("ai.badModel", model=model[:80]))
+    if effort and not _EFFORT.fullmatch(effort):
+        raise ValueError(tr("ai.badEffort", effort=effort[:40]))
+    out = {**cfg, "features": {**cfg.get("features", {}), feature: name},
+           "feature_models": {**(cfg.get("feature_models") or {}), feature: {"model": model, "effort": effort}}}
+    return out
+
+
 def _provider_for(cfg: dict, feature: str, override: str | None = None) -> str:
     return override or cfg["features"].get(feature) or "codex"
 
@@ -868,7 +893,8 @@ def delete_chat(lib, pid, cid):
 
 
 async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | None = None,
-                   quote: str = "", page: int | None = None) -> Job:
+                   quote: str = "", page: int | None = None, route: bool = True) -> Job:
+    """route=False: the reader chose the model for this paper, so the decision model does not pick another."""
     pending = lib.pending(pid)
     if not any(c["id"] == cid for c in list_chats(lib, pid)):
         raise KeyError(cid)
@@ -877,7 +903,7 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
     provider = _provider_for(cfg, "chat")
     lib.check_writable()  # before any usage, the router's included: the answer could not be kept
     routed, route_error, router = None, None, None
-    if not images and not is_bib_change_request(message):
+    if route and not images and not is_bib_change_request(message):
         try:
             router = decisions.use(cfg, "route")
             if router is not None:

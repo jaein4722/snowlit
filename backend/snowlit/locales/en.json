@@ -81,6 +81,8 @@
   "ai.apiError": "API error: {error}",
   "ai.badType": "Unsupported provider type: {type}",
   "ai.unknownProvider": "Unknown provider: {name}",
+  "ai.badModel": "Not a model name: {model}",
+  "ai.badEffort": "Not an effort level: {effort}",
   "ai.previewSystem": "'<short system prompt>'",
   "ai.previewStdin": "{command}  < (the prompt goes to standard input)",
   "eq.needPng": "A PNG image is needed.",
