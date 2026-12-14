@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import math
 import re
 import time
 import unicodedata
 import uuid
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Awaitable, Callable
 
@@ -15,9 +17,10 @@ from ..pdftext import TEXT_VERSION, extract_pages, page_blocks, page_count  # no
 from ..paragraphs import page_paragraphs
 from ..equations import region_key
 from ..storage import Library
-from . import jev
+from .. import usage
+from . import decisions
 from .guard import BIB_RULE, is_bib_change_request, refused
-from .providers import Msg, ProviderError, get_provider
+from .providers import Msg, ProviderError, make_provider
 from ..i18n import t as tr
 
 MAX_CONTEXT_CHARS = 180_000
@@ -161,19 +164,78 @@ class Job:
     messages: list[Msg]
     images: list[bytes] | None = None
     max_tokens: int = 4000
-    finish: Callable[[str, str], Awaitable[Any] | Any] = lambda text, prov: {"text": text, "provider": prov}
+    finish: Callable[[str, str], Awaitable[Any] | Any] = lambda text, prov: {"text": text, "provider": prov, **answered_by()}
     lock: str | None = None
     status: list[str] = field(default_factory=list)
     canned: str | None = None  # answer without calling a provider (Layer 0 refusal)
+    keep: Any = None  # the Library the answer is saved in: checked before the model is called
+    feature: str = ""  # the feature it runs for: its model and effort settings apply on its connection
+    answered: dict = field(default_factory=dict)  # the model and effort that answered, once the call is over
+
+
+_answered: ContextVar[dict] = ContextVar("snowlit_answered", default={})
+
+
+def answered_by() -> dict:
+    """The model and effort that actually answered (after per-feature overrides; the model the provider reported
+    when it reported one), as fields to keep with an answer: {"model": ..., "effort": ...}, each only when known.
+    Call it inside a Job's finish(text, prov). Reading aids only, never bibliographic data."""
+    return {k: v for k, v in _answered.get().items() if v}
+
+
+def _job(cfg: dict, feature: str, system: str, messages: list[Msg], **kw) -> Job:
+    return Job(_provider_for(cfg, feature), system, messages, feature=feature, **kw)
 
 
 def _provider_for(cfg: dict, feature: str, override: str | None = None) -> str:
     return override or cfg["features"].get(feature) or "codex"
 
 
+def provider_conf(cfg: dict, job: Job) -> dict:
+    """The connection's settings with the feature's own model and effort laid over them (ROADMAP 30).
+    Only for the feature's own connection: a chat routed by the decision model to another connection runs as that
+    one is set."""
+    conf = cfg["providers"].get(job.provider)
+    if not conf:
+        raise ProviderError(tr("ai.unknownProvider", name=job.provider))
+    conf = dict(conf)
+    if job.feature and cfg["features"].get(job.feature) == job.provider:
+        own = (cfg.get("feature_models") or {}).get(job.feature) or {}
+        for k in ("model", "effort"):
+            if own.get(k):
+                conf[k] = own[k]
+    return conf
+
+
 async def _finish(job: Job, text: str) -> Any:
-    r = job.finish(text, job.provider)
-    return await r if asyncio.iscoroutine(r) else r
+    tok = _answered.set(job.answered)
+    try:
+        r = job.finish(text, job.provider)
+        return await r if asyncio.iscoroutine(r) else r
+    finally:
+        _answered.reset(tok)
+
+
+async def _call(cfg: dict, job: Job) -> AsyncIterator[dict]:
+    """The one place a feature calls a model: yields delta/status events, keeps the provider's usage report to
+    itself, sets job.answered and logs the call (usage.py) when it ends, whether it worked or not."""
+    conf = provider_conf(cfg, job)
+    prov = make_provider(conf)
+    report: dict = {}
+    ok = False
+    t0 = time.monotonic()
+    try:
+        async for ev in prov.stream(_system(job), job.messages, job.images, job.max_tokens):
+            if ev.get("t") == "usage":
+                report = ev
+                continue
+            yield ev
+        ok = True
+    finally:
+        job.answered = {"model": report.get("model") or conf.get("model") or None, "effort": conf.get("effort") or None}
+        usage.record(feature=job.feature, connection=job.provider, kind=conf.get("type", ""),
+                     model=job.answered["model"], effort=job.answered["effort"], input=report.get("input"),
+                     output=report.get("output"), seconds=time.monotonic() - t0, ok=ok)
 
 
 def _system(job: Job) -> str:
@@ -181,11 +243,26 @@ def _system(job: Job) -> str:
     return BIB_RULE + "\n\n" + job.system
 
 
+def _can_keep(job: Job) -> None:
+    """A library written by a newer Snowlit can only be read: say so before any AI usage is spent on an answer
+    that could not be kept."""
+    if job.keep is not None:
+        job.keep.check_writable()
+
+
 async def run_job(cfg: dict, job: Job) -> Any:
     async def go():
+        _can_keep(job)
         if job.canned is not None:
             return await _finish(job, job.canned)
-        text = await get_provider(cfg, job.provider).complete(_system(job), job.messages, job.images, job.max_tokens)
+        parts = []
+        async with contextlib.aclosing(_call(cfg, job)) as events:
+            async for ev in events:
+                if ev.get("t") == "delta":
+                    parts.append(ev["text"])
+        text = "".join(parts).strip()
+        if not text:
+            raise ProviderError(tr("ai.empty", provider=job.provider))
         return await _finish(job, text)
     if job.lock:
         async with _lock(job.lock):
@@ -199,6 +276,7 @@ async def stream_job(cfg: dict, job: Job) -> AsyncIterator[dict]:
     if lk:
         await lk.acquire()
     try:
+        _can_keep(job)
         for s in job.status:
             yield {"t": "status", "text": s}
         if job.canned is not None:
@@ -206,10 +284,11 @@ async def stream_job(cfg: dict, job: Job) -> AsyncIterator[dict]:
             yield {"t": "done", "result": await _finish(job, job.canned)}
             return
         parts: list[str] = []
-        async for ev in get_provider(cfg, job.provider).stream(_system(job), job.messages, job.images, job.max_tokens):
-            if ev.get("t") == "delta":
-                parts.append(ev["text"])
-            yield ev
+        async with contextlib.aclosing(_call(cfg, job)) as events:
+            async for ev in events:
+                if ev.get("t") == "delta":
+                    parts.append(ev["text"])
+                yield ev
         text = "".join(parts).strip()
         if not text:
             raise ProviderError(tr("ai.empty", provider=job.provider))
@@ -222,7 +301,7 @@ async def stream_job(cfg: dict, job: Job) -> AsyncIterator[dict]:
 def _cache_finish(lib: Library, pid: str, name: str):
     @lib.pending(pid)
     def fin(text, prov):
-        out = {"text": text, "provider": prov, "at": time.time()}
+        out = {"text": text, "provider": prov, **answered_by(), "at": time.time()}
         lib.write_blob(pid, f"ai/{name}", out)
         return out
     return fin
@@ -230,26 +309,26 @@ def _cache_finish(lib: Library, pid: str, name: str):
 
 def job_summary3(lib, cfg, pid) -> Job:
     finish = _cache_finish(lib, pid, "summary3")
-    return Job(_provider_for(cfg, "summary"), _sys(cfg), [Msg("user",
+    return _job(cfg, "summary", _sys(cfg), [Msg("user",
         "Write a 3-line summary so a researcher can decide whether to keep reading. Exactly three bullet "
         "lines starting with '- ', one sentence each:\n"
         "1) the research question or problem, 2) the approach, 3) the key conclusion or result (with the "
         "headline number if the paper gives one).\n"
         "If this is a survey/review or a purely theoretical paper, adapt the three lines to that kind of "
         "paper (e.g. scope / organizing framework / main takeaway). No preamble.\n\n" + paper_context(lib, pid))],
-        finish=finish, lock=f"{pid}:summary3")
+        finish=finish, lock=f"{pid}:summary3", keep=lib)
 
 
 def job_summary(lib, cfg, pid) -> Job:
     finish = _cache_finish(lib, pid, "summary")
-    return Job(_provider_for(cfg, "summary"), _sys(cfg), [Msg("user",
+    return _job(cfg, "summary", _sys(cfg), [Msg("user",
         "Write a structured summary of this paper in Markdown with these sections, as ### headings written in "
         f"{_lang(cfg)}: Problem / Key idea / Method / Experiments and results / Limitations / Contributions.\n"
         "Explain what the paper claims and which analyses or experiments support each claim. Under Method, "
         "explain the pipeline step by step and define important symbols. Under Experiments and results, name datasets, "
         "baselines and the main numbers, and point to where they are shown (e.g. 'Table 2', 'Fig. 4', "
         "'§4.2') together with the page [p.N]. Be concrete and concise; skip filler.\n\n" + paper_context(lib, pid))],
-        max_tokens=6000, finish=finish, lock=f"{pid}:summary")
+        max_tokens=6000, finish=finish, lock=f"{pid}:summary", keep=lib)
 
 
 async def cached_or_run(lib, cfg, pid, name: str, force: bool, make_job) -> dict:
@@ -276,7 +355,54 @@ def _page_window(lib, pid, page: int | None, radius: int = 1) -> str:
     return "\n".join(f"[p.{i}]\n{pg[i-1]}" for i in range(lo, hi + 1))
 
 
-def job_explain(lib, cfg, pid, text: str, page: int | None = None, image: bytes | None = None) -> Job:
+# ---- selection explanations are kept with the paper (listed in the panel, reopened without a new AI call)
+def _region_rect(rect) -> list[float] | None:
+    """A captured region as page fractions [x, y, w, h]; anything else is dropped."""
+    try:
+        r = [round(float(v), 5) for v in rect]
+    except (TypeError, ValueError):
+        return None
+    return r if len(r) == 4 and all(0 <= v <= 1 for v in r) else None
+
+
+def _keep_explanation(lib, cfg, pid, text: str, page: int | None, region: bool, rect, replace: str | None):
+    # Taken before the model is asked; on finishing it holds the paper's lock while the store is read and written,
+    # and drops the answer if the paper was trashed or given a new PDF meanwhile.
+    pending = lib.pending(pid)
+    @pending
+    def fin(out, prov):
+        kept = lib.read_blob(pid, "ai/explanations", {"items": []}) or {"items": []}
+        item = {"id": "e_" + uuid.uuid4().hex[:8], "page": page, "text": out, "provider": prov,
+                **answered_by(), "at": time.time()}
+        if region:   # the image's placeholder text is not a quote; the rectangle is enough to find it again
+            item |= {"kind": "region", "source": "", "rect": _region_rect(rect)}
+        else:
+            item |= {"kind": "text", "source": text}
+        if replace:
+            # "explain again" replaces the earlier answer in its place; if that one was deleted (another tab) or
+            # already replaced (a parallel "explain again"), the answer is dropped rather than kept as a copy
+            at = next((i for i, e in enumerate(kept["items"]) if e.get("id") == replace), None)
+            if at is None:
+                raise ValueError(tr("ai.explanationGone"))
+            kept["items"][at] = item
+        else:
+            kept["items"].append(item)
+        lib.write_blob(pid, "ai/explanations", kept)
+        return item
+    return fin
+
+
+def delete_explanation(lib, pid, eid: str) -> None:
+    with lib.locked(pid):
+        kept = lib.read_blob(pid, "ai/explanations", {"items": []}) or {"items": []}
+        kept["items"] = [e for e in kept["items"] if e.get("id") != eid]
+        lib.write_blob(pid, "ai/explanations", kept)
+
+
+def job_explain(lib, cfg, pid, text: str, page: int | None = None, image: bytes | None = None,
+                rect=None, replace: str | None = None) -> Job:
+    """Explain a passage (or a captured region: the image plus its rectangle as page fractions). The finished
+    answer is kept in ai/explanations; a region is kept by its rectangle, never as an image."""
     ctx = paper_context(lib, pid, limit=60_000, query=text, page=page)
     local = _page_window(lib, pid, page)
     prompt = (f"The reader selected this {'region (see image)' if image else 'passage'} on page {page or '?'}:\n"
@@ -284,11 +410,13 @@ def job_explain(lib, cfg, pid, text: str, page: int | None = None, image: bytes 
               f"says, why it matters in this paper, and — if it is an equation, figure or table — what each "
               f"symbol/axis/column means. Be concise (under ~200 words unless an equation needs more).\n\n"
               f"NEARBY TEXT:\n{local}\n\nPAPER (for context):\n{ctx}")
-    return Job(_provider_for(cfg, "explain"), _sys(cfg), [Msg("user", prompt)], images=[image] if image else None)
+    return _job(cfg, "explain", _sys(cfg), [Msg("user", prompt)], images=[image] if image else None,
+                finish=_keep_explanation(lib, cfg, pid, text, page, bool(image), rect, replace), keep=lib)
 
 
-async def explain(lib, cfg, pid, text: str, page: int | None = None, image: bytes | None = None):
-    return await run_job(cfg, job_explain(lib, cfg, pid, text, page, image))
+async def explain(lib, cfg, pid, text: str, page: int | None = None, image: bytes | None = None,
+                  rect=None, replace: str | None = None):
+    return await run_job(cfg, job_explain(lib, cfg, pid, text, page, image, rect, replace))
 
 
 # ---------------------------------------------------------------- equation -> LaTeX
@@ -333,14 +461,14 @@ async def equation(lib, cfg, pid, image: bytes, page: int, rect: list[float] | N
     hit = next((it for it in store["items"] if it["key"] == key), None)
     if hit and not force:
         return {**hit, "cached": True}
-    job = Job(_provider_for(cfg, "equation"), EQUATION_SYS, [Msg("user", "Transcribe this equation.")],
-              images=[image], max_tokens=2000)
+    job = _job(cfg, "equation", EQUATION_SYS, [Msg("user", "Transcribe this equation.")],
+               images=[image], max_tokens=2000, keep=lib if key else None)
     out = await run_job(cfg, job)
     latex = clean_latex(out["text"] if isinstance(out, dict) else str(out))
     if not latex or len(latex) > 12000:
         raise ValueError(tr("eq.unreadable"))
     item = {"key": key, "page": page, "latex": latex, "provider": out.get("provider") if isinstance(out, dict) else "",
-            "at": time.time()}
+            **({k: out[k] for k in ("model", "effort") if out.get(k)} if isinstance(out, dict) else {}), "at": time.time()}
     if key:
         with pending:
             latest = lib.read_blob(pid, "ai/equations", {"items": []})
@@ -398,7 +526,7 @@ def job_translate(lib, cfg, pid, text: str, page: int | None = None, finish=None
     prompt = f"Text to translate:\n<<<\n{text}\n>>>"
     if local:
         prompt += f"\n\n(Surrounding page text, for terminology only — do not translate it:)\n{local[:6000]}"
-    j = Job(_provider_for(cfg, "translate"), _translate_sys(cfg), [Msg("user", prompt)])
+    j = _job(cfg, "translate", _translate_sys(cfg), [Msg("user", prompt)])
     if finish:
         j.finish = finish
     return j
@@ -543,13 +671,15 @@ def job_translate_blocks(lib, cfg, pid, page: int) -> Job:
         items = {p["id"]: _readable(p, raw[p["id"]]) for p in paras if p["id"] in raw}
         store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
         store[str(page)] = {"items": items, "raw": raw, "bad": bad, "src": {p["id"]: _src_key(p) for p in paras},
-                            "provider": prov, "at": time.time(), "v": BLOCKS_VERSION, "style": translation_style(cfg)}
+                            "provider": prov, **answered_by(), "at": time.time(), "v": BLOCKS_VERSION,
+                            "style": translation_style(cfg)}
         lib.write_blob(pid, "ai/translate_blocks", store)
         return {"page": page, "blocks": page_blocks(lib.pdf_path(pid), page),
                 **{k: v for k, v in store[str(page)].items() if k != "raw"}}
-    j = Job(_provider_for(cfg, "translate"), _translate_sys(cfg), [Msg("user", prompt)])
+    j = _job(cfg, "translate", _translate_sys(cfg), [Msg("user", prompt)])
     j.finish = fin
     j.lock = f"{pid}:tb{page}"
+    j.keep = lib
     return j
 
 
@@ -632,11 +762,14 @@ def job_translate_note(lib, cfg, pid, text: str, page: int | None) -> Job:
     @pending
     def fin(out, prov):
         notes = lib.read_blob(pid, "ai/translation_notes", {"items": []}) or {"items": []}
-        note = {"id": "t_" + uuid.uuid4().hex[:8], "source": text, "page": page, "text": out, "provider": prov, "at": time.time()}
+        note = {"id": "t_" + uuid.uuid4().hex[:8], "source": text, "page": page, "text": out, "provider": prov,
+                **answered_by(), "at": time.time()}
         notes["items"].append(note)
         lib.write_blob(pid, "ai/translation_notes", notes)
         return note
-    return job_translate(lib, cfg, pid, text, page, fin)
+    j = job_translate(lib, cfg, pid, text, page, fin)
+    j.keep = lib
+    return j
 
 
 def delete_translation_note(lib, pid, nid: str) -> None:
@@ -660,10 +793,11 @@ def job_highlights(lib, cfg, pid) -> Job:
 
     @pending
     def fin(text, prov):
-        out = {"items": _anchor(_parse_highlights(text), pages(lib, pid)), "provider": prov, "at": time.time()}
+        out = {"items": _anchor(_parse_highlights(text), pages(lib, pid)), "provider": prov, **answered_by(),
+               "at": time.time()}
         lib.write_blob(pid, "ai/highlights", out)
         return out
-    return Job(_provider_for(cfg, "highlights"), sys, [Msg("user", prompt)], finish=fin, lock=f"{pid}:highlights")
+    return _job(cfg, "highlights", sys, [Msg("user", prompt)], finish=fin, lock=f"{pid}:highlights", keep=lib)
 
 
 async def highlights(lib, cfg, pid, force=False):
@@ -738,14 +872,17 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
     pending = lib.pending(pid)
     if not any(c["id"] == cid for c in list_chats(lib, pid)):
         raise KeyError(cid)
+    lib.check_writable()  # before the router (a paid call too) and the model: the answer is kept in the chat
     meta = lib.get(pid)
     provider = _provider_for(cfg, "chat")
-    routed, route_error = None, None
-    j = cfg.get("jev", {})
-    if j.get("enabled") and j.get("route_chat") and not images and not is_bib_change_request(message):
+    lib.check_writable()  # before any usage, the router's included: the answer could not be kept
+    routed, route_error, router = None, None, None
+    if not images and not is_bib_change_request(message):
         try:
-            routed = await jev.route(cfg, message, meta.get("title", ""))
-            provider = j.get(routed) or provider
+            router = decisions.use(cfg, "route")
+            if router is not None:
+                routed = await decisions.route(router, message, meta.get("title", ""))
+                provider = getattr(router, routed) or provider
         except Exception as e:  # couldn't ask: answer with the chat connection and say so
             routed, route_error = None, e
     user_text = message
@@ -762,21 +899,23 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
         chats = list_chats(lib, pid)
         c = next(x for x in chats if x["id"] == cid)
         c["messages"].append({"role": "user", "content": user_text, "has_image": bool(images), "at": time.time()})
-        c["messages"].append({"role": "assistant", "content": answer, "provider": prov,
+        c["messages"].append({"role": "assistant", "content": answer, "provider": prov, **answered_by(),
                               "routed": routed, "at": time.time()})
         if c["title"] == tr("chat.newTitle"):
             c["title"] = message.strip().splitlines()[0][:40] or c["title"]
         _save_chats(lib, pid, chats)
         return c
-    job = Job(provider, system, msgs, images=images, finish=fin, lock=f"{pid}:chat:{cid}")
+    job = Job(provider, system, msgs, images=images, finish=fin, lock=f"{pid}:chat:{cid}", keep=lib,
+              feature="chat")
     if is_bib_change_request(message):  # Layer 0: answer at once, no model call
         refused("chat")
         job.provider, job.canned, job.status = "snowlit", tr("guard.bibReadOnly"), []
         return job
     if route_error is not None:
-        job.status.append(tr("jev.routeFailed", provider=provider, error=route_error))
+        job.status.append(tr("decisions.routeFailed", provider=provider, error=route_error))
     if routed:
-        job.status.append(tr("jev.routed", weight=tr("jev.light" if routed == "light" else "jev.strong"), provider=provider))
+        job.status.append(tr("decisions.routed", api=router.label,
+                             weight=tr("decisions.light" if routed == "light" else "decisions.strong"), provider=provider))
     return job
 
 

@@ -6,6 +6,75 @@ this file records the runs that did not. Update it when a check is run again or 
 Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then verified live), **not verified**
 (with the reason). Translation is not covered here (it is being reworked separately).
 
+## 2026-12-14 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library, outbound network sent to a closed port; 0.3.0 branches merged together, third round)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Offline import and reader | Two arXiv papers added by PDF upload (not by arXiv id) with dblp, Crossref and arXiv unreachable: both added unresolved with their arXiv ids from the first page; the GAN reader shows the pages and their text layer | verified |
+| Settings save | Decision API → check unclear matches set to OpenRouter and back to off: "Saved" on the row, `PUT /api/settings` 200 and the value in the settings; the model list says it couldn't be loaded | verified |
+| Origin and JSON checks | Uploads, the `.bib` preview stream, review lookups and settings saves all worked; the requests captured from one point on (settings open and save: `POST /api/providers/status`, `POST /api/providers/models`, `PUT /api/settings`) answered 200, none 403/415 | verified |
+| Esc order in the library | Both rows checked, GAN's "lookup failed" review opened from its badge: Esc on the badge or inside the review closes it and keeps both rows checked; the next Esc clears the selection | verified |
+| Esc with the review open but focus elsewhere | A copy of the second-round library (GAN with two candidates), review open, then the row's checkbox clicked and Esc: the selection is cleared and the review stays open (the review takes Esc only while it has focus) | as built; left to decide |
+| Settings link from a review | Verification off: the review's "set up a decision model" link opens Settings on the Decision API section | verified |
+| .bib preview offline | A made-up `refs.bib`: the key already in the library matched by key, the others shown as "couldn't ask" with each source's reason, nothing applied | verified |
+
+## 2026-12-14 (macOS, Chrome, isolated server, scratch library of four papers)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Library keyboard and look (UI review) | Tab from a row checkbox to the title link and the row's Move to trash; Enter on the title opened the paper; Enter on Move to trash left focus on the select-all box; Esc in the selection bar cleared it with focus on select-all; Cmd+click on a title checked it without opening; row Move to trash on a checked row 5.45:1 (light) and 7.10:1 (dark); the English search placeholder fits; the status line shows no stray separator; ko and en, light and dark | fixed |
+| Restore with a taken citation key | Three trashed papers whose keys other papers had taken (seeded in a scratch library): single Restore in Korean showed `gammab → gammabb`; bulk Restore of the other two in English listed both pairs in one notice, which stays until Close | fixed |
+
+## 2026-12-14 (macOS, headless Chromium over CDP, an isolated server: temporary HOME, file secret store, scratch library; Settings UI review fixes)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Settings: a failed save next to a newer edit | The settings PUT delayed in the page and the first one failed: BibTeX Compact then Extended while Compact was on its way kept Extended, sent it and saved it; in AI per feature (one `features` object) Summaries' change failed while Explain's newer change stayed and was saved | verified |
+| Settings: closing while saving | Close during a slow save said "Saving…" and closed once it was saved; a save refused with 403 while closing kept Settings open on that section with the row's reason, a banner with "Try again" focused and "A change was not saved" in the footer; Try again saved it; a second Close closes anyway; closing returns focus to the Settings button | verified |
+| Settings: keyboard and names | Theme and BibTeX choices are radio groups named after their row (and described by its description): arrow keys change the choice, one Tab stop each; the AI connection head is a toggle button with Test beside it (Enter opens the row); per-feature selects are named "Connection for Summaries (…)" and so on, with visible Connection/Model/Effort labels; the Settings sidebar is no longer a second complementary landmark | verified |
+| Settings: Server connection | An address typed and Tab into the token: no reload; Esc puts both back; "Connect" applies them together; the local token is "Require a token on this server" | verified; connecting to a real second server was not run |
+| Settings: looks | ko/en, light/dark, 1280 and 420 px: BibTeX, Reading (segments stack one per line at 420), AI connections (the head wraps under the name at 420), AI per feature, Server connection, Token usage (the hint explains `+?`) | verified |
+
+## 2026-12-11 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library; 0.3.0 branches merged together, second round)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Match check with the Decision API set but no key | Verify set to OpenRouter with no key anywhere; 1406.2661 (GAN) and 1406.4729 (SPP) added by arXiv id against live dblp/arXiv/Crossref. GAN: CACM 2020 kept, "check needed" with CACM 2020 and NIPS 2014 listed; SPP: ECCV 2014, "settled by DOI" chip. "Let ~typesafe/jev-latest decide" said it couldn't ask (no OpenRouter key) and left the entry as it was | verified; no decision call was made live |
+| Library row review with multi-select | The badge opened the list under the GAN row without opening the paper; both rows checked (box and Cmd+click) with the list open; "Use" on NIPS 2014 from the row kept both checks and closed the badge; Esc cleared them | verified |
+| BibTeX panel | "How this was matched" with the candidate list and the other records considered; "Keep as is" pinned CACM 2020 and offered "Look up again from scratch" | verified |
+| Look up again from scratch | After "Use" and after "Keep as is" | fixed (published-version, decision-api): the lookup went by the DOI the first record had put in `identity.json` (10.1145/3422622, the CACM article's), so it showed "settled by the paper's DOI" with no list. Checked again on a fresh library with verify on: after "Use" (NIPS 2014) it is back to the list of two with `identity.json` holding no DOI; "Keep as is" keeps NIPS 2014 |
+| Lookups with the paper's own title | A fresh library, verify on OpenRouter with no key: GAN imported (its own title "Generative Adversarial Networks" from arXiv, shown title the CACM entry's), "Use" on NIPS 2014 (shown title "Generative Adversarial Nets"), then "Look up again from scratch": the search used "Generative Adversarial Networks" (CACM 100%, NIPS 92.6%), the entry went back to CACM 2020 with the list of two, and "How this was matched" says it searched with the paper's title on arXiv | verified |
+| Settings after the merge | Korean and English: every section opens; with verify on OpenRouter the two new options are rows under the threshold and search finds them ("자동", "candidates", "every match"); ticking one saves at once (one PUT, "Saved" on its row); a made-up key saved on `openrouter`, then the connection renamed to `router`: `config.json` and the file secret store hold it only under `router`. With verify off, its sub-options (threshold included) are not shown, so search doesn't find them | verified |
+| Library row review with multi-select | The list opened under the GAN row lines up with the title column; both rows checked with it open | verified |
+
+## 2026-12-11 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library; Settings redesign)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Settings: sections and search | Korean: General, Library, BibTeX, AI connections, AI per feature, Decision API, Server connection; English: General, Reading, BibTeX, AI connections, AI per feature, Token usage, Extension, Server connection; dark: Decision API (Korean), AI connections, AI per feature and BibTeX (English). Arrow keys and real Tab/Shift+Tab (focus stays in the dialog); "token" searched across sections, and typing a search asks only `/api/decisions` (no model lists, usage or program checks); a 400 px frame shows the section picker, AI connection rows wrapping to two lines, no sideways scroll in the dialog; the update rows with a faked desktop bridge | verified |
+| Settings: save on change | PUT bodies recorded in the page: none on opening, one per click holding only the changed key; the citation key pattern sent nothing while typed, Esc put it back without closing, leaving the field saved it with "Saved" on its row; an API key saved on Enter went to the file secret store (`store:` in `config.json`), no second PUT on leaving; a two-line glossary typed with real keys saved once, on leaving; the library folder asked first, Cancel sent nothing, accepting switched the server at once and reloaded onto the new folder with Settings back on Library; a wrong server address reloaded into "can't connect" with Settings still usable, and clearing it recovered; with the server stopped a click said "Not saved: …" on its row and the old value came back; the language switch reloaded and reopened Settings; deleting an unused connection asks first; a glossary line typed and closed at once from the backdrop was saved; a server access token set in Server connection saved, this browser kept working with it (the next save said "Saved") while a request without it got 401, and clearing it gave 200 again; "Connect AI" on the welcome card opens AI connections | verified. Clicks in Chrome were refused by another extension for part of the run, so the token was typed through page scripts |
+| Settings: renaming a connection | A key saved on `openrouter`, then renamed to `router` in the UI: `config.json` has `store:config:providers.router.api_key`, the secret store holds only that name, chat routing followed the new name, `renamed_from` not stored | fixed: the rename dropped the key (it came back masked under a new name); the UI now sends `renamed_from` and the server moves the key |
+
+## 2026-12-11 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library; 0.3.0 branches merged together)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Format 3 migration | A library of three arXiv papers made by `main`'s code (format 2), then opened by the merged build: `library.json` format 3, every `bib.json` version 3, the old files in `backups/` | verified |
+| Bulk trash and restore | Header box, one paper unticked, two moved to the trash, restored from the trash view | fixed: the "moved to the trash · undo" notice stayed after restoring from the trash view; it now drops papers no longer in the trash and goes when none is left (checked again; undo from the notice still works) |
+| AI settings | Connection catalog, a custom command connection (a fake program with a fixed answer) chosen for Explain with its model, the Decision API part (OpenRouter shows its model, threshold and key field; not saved), the token usage table counting the call | verified |
+| Kept explanation | Explain with the fake connection: the card names custom · fake-1, `ai/explanations.json` keeps provider and model, the Highlights panel lists it, `usage.jsonl` has the call | fixed: jumping to the passage from the Highlights panel used `scrollIntoView`, which also scrolled the page's text layer (overflow hidden), so every mark sat a line above its printed text and a click on the words missed it; and the dotted border hung below the mark's taller box. Checked again at 130%: after the jump the underline sits under "model, and dataset for" and one click on the printed word reopens the saved card |
+| .bib import and .tex check | A made-up `refs.bib` of public papers (an `@string` macro, a key already in the library, a key used by another paper, an arXiv-only entry, an unknown entry) against live dblp/Crossref/arXiv, paced: same key, other key, key taken (skipped), found on dblp (BERT's arXiv entry resolved to NAACL under the user's key) and not found rows; applied with keys kept and the unknown entry badged; the key report's rename renamed only on the click, and the `.tex` check then listed the old key as "now" the new one. Korean UI viewed too | verified; the "couldn't check" row was not seen live (no source failed). Fixed: "can't be kept as written" showed on rows already in the library or found on a source; checked again with `@article` entries without a journal, it shows only on the entry found nowhere, and "to check" counts only that one |
+
+## 2026-12-11 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library; Decision API settings)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| AI settings: Decision API | Verification set to OpenAI and routing to OpenRouter, a made-up OpenAI key saved: `config.json` holds `store:`, the key is in the temporary `secrets.json`, the screen says "the key saved here" for OpenAI and "no key yet" for OpenRouter; OpenRouter's public model list (`output_modalities=decisions`) loaded 48 models into the picker | verified; no decision call was made (no keys) |
+| Match check and candidate list (library row and BibTeX panel) | Five papers seeded in review states (several candidates: GAN with its CACM 2020 and NIPS 2014 records; one title match to check; one doubted; one settled by its DOI; one without a review), verification set to OpenRouter with no key. Library: "Check needed" opened the list under the row without leaving the list, two rows open at once; "Let the model decide" said it couldn't ask (no key) and nothing was sent; "Keep as is" removed the badge in the list; "by its DOI" shown on the DOI-settled row. BibTeX panel of the doubted paper: the match section opened at the top with the probability, revert, keep and the list. Korean and English | verified in the UI; no decision call was made (no key), and "Check" / "Use" against live services not run |
+| Reader badge | With routing on, the chat composer names the routing model (OpenRouter Decisions · `~typesafe/jev-latest`); only the Korean UI was viewed, and the Korean wording was shortened afterwards ("배정: …") | verified |
+| Decision API evaluation set | `scripts/eval_decisions.py` against OpenRouter (owner's key, run by the coordinator at cfe3c6f), 16 pairs, threshold 0.9: `~typesafe/jev-latest` and `google/gemini-decision-1` both 0 false accepts on both questions; same_work 7/7 accepted by both; published_version 5/6 (Jev) and 4/6 (Gemini Decision 1). Near miss: Jev rated the Dropout JMLR journal extension 0.89 as the published version of its arXiv report. Responses kept as `tests/fixtures/decisions/live_openrouter_*.json` | verified for OpenRouter; OpenAI `/v1/decisions` not run (no key) |
+| Decision API choice set | `scripts/eval_decisions.py --choices` against OpenRouter (owner's key, run by the coordinator at e58a6b2), 8 cases of "which of these records is our paper, or none", threshold 0.9: `~typesafe/jev-latest` and `google/gemini-decision-1` both gave a probability with every pick, 5/5 right picks, 0 false picks, 3 left to the user. Near misses below the threshold: both picked the Dropout JMLR journal paper for its arXiv report (Jev 0.70, Gemini Decision 1 0.83). Responses kept as `tests/fixtures/decisions/live_openrouter_choices_*.json` | verified for OpenRouter; OpenAI not run (no key) |
+
 ## 2026-12-14 (macOS, local HTTP server, synthetic paper in a temporary library)
 
 | Area | How it was checked | Result |
@@ -19,6 +88,44 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 | Windows desktop (WebView2 158) | Opened a generated three-page PDF in the 0.2.1 portable shell. Compared the original and patched readers and servers with the default MIME mapping and with Python mapping `.mjs` to `text/plain` in the server process only. | fixed: both worked with system defaults. With the override, 0.2.1 showed a load error and zero pages. The patch served JavaScript, reported three pages and rendered the first page's canvas and text. The reporting PC's mapping is unknown. |
 | PDF viewer startup (Chromium on macOS) | Set Python's `.mjs` mapping to `text/plain` before the server started. Opened a 13-page PDF in the built reader. | fixed: reproduced the load failure, then verified the worker arrived as `text/javascript` and the first and last pages rendered. |
 | PDF errors (Chromium on macOS) | Blocked the worker, returned HTTP 404 and 503, served invalid PDF bytes and interrupted the PDF request in separate browser sessions. | verified in Korean and English: distinct messages, no token in the message and no zero page count. |
+
+## 2026-12-11 (macOS, Chrome, an isolated server and scratch library; .bib import)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| .bib import | A made-up `refs.bib` of public papers (an `@string` macro, an arXiv-only entry, a title-only entry, an unknown entry, a duplicate key, an unbalanced entry) against a library holding ResNet as `he2016deep`. Preview streamed progress against live dblp/Crossref/arXiv; ResNet shown as in the library under another key, SAM and Attention found on dblp (SAM's arXiv entry resolved to the ICCV record under the user's key), the unknown entry "not found", the duplicate and the broken entry flagged. Applied: keys kept, the unknown entry stored as written and badged, the key report offered the rename, which renamed only on the click | verified |
+
+## 2026-12-11 (macOS, Chrome, a scratch library; published-version check and format 3)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| arXiv `journal_ref` / `doi` / comment | arXiv API for 10 papers; 1207.7214 has both a DOI and a journal_ref, 1606.00915 only "Accepted by TPAMI", most CS papers neither. Kept as fixtures (`published_live.json`) | verified |
+| Crossref relations | `filter=relation.object:10.48550/arXiv.<id>` finds the work that registered `has-preprint` for 2410.23858 (the filter is case-sensitive, so both spellings are sent); none for 2304.02643 | verified |
+| Published-version check in the app | Imported 2410.23858 (dblp CoRR only): candidate, Physical Review Research 2025 via the Crossref relation, record agrees; per-source list shown. "Use this version" switched to the Crossref record with the key kept and the preprint in the history | verified |
+| Which dblp record (resolver) | 1406.2661, 1701.07875, 1312.6114, 1511.06434 by arXiv id, verifier off and on (a fake that records calls), paced; kept as `versions_live.json`. Same-author recall finds NIPS "Generative Adversarial Nets" and ICML "Wasserstein Generative Adversarial Networks"; ICLR 2014/2016 records under CoRR keys render as ICLR. Title-only lookups of eight off-by-a-bit titles: two reached the grey zone | verified; fixed: arXiv-id-only lookups dropped the author list, and a grey-zone record by other authors was shown to the verifier. One dblp record query timed out once at 30 s (DCGAN), which leaves the arXiv record with a note |
+| Read-only library | `library.json` set to format 4 and the server restarted: health reports it, the banner shows the reason, writes answer 409 | verified (the banner first covered the sidebar's settings button: moved to the bottom centre) |
+
+## 2026-12-11 (macOS, Chrome, an isolated server with a scratch library of four arXiv imports)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Library bulk actions | Check, Shift+click range, Cmd+A and Esc (ignored while typing in the search box), header box, add to folder through the picker (keyboard), drag of a selection onto a folder (drag events sent from script), remove from folder, export link by ids (two entries; the note about a paper without BibTeX), copy of the selection, trash with one undo restoring all, a partial failure (one checked paper trashed elsewhere first: the rest moved, the failure named), focus back on the header box after an action from the keyboard, in the trash restore and delete forever through the in-page confirm; `export.bib` with 6000 ids (90 KB URL) through the real server | verified |
+| Destructive buttons | Row "Delete" buttons and the confirm dialog's Delete showed no label (text the same colour as the fill, since 0.2.1) | fixed: only the dialog's button is filled |
+
+## 2026-12-11 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| AI settings: programs | A stand-in `claude` (exits 1 for `auth status`) in the temporary HOME's `~/.local/bin`, with PATH `/usr/bin:/bin`: listed as installed, "found in an install folder", "not signed in" | verified with a stand-in; the real `claude auth status` exit codes were not checked |
+| AI settings: per-feature model and effort | Summary set to claude · opus · high, saved: `feature_models` in the config file; after a reload the choices came back; switching the connection back cleared them | verified |
+| Token usage log | Echo connection with a per-feature model and effort: a 3-line summary and highlights, then `GET /api/usage` and AI settings → Token usage | verified: two lines in the temporary config folder's `usage.jsonl`, tokens unknown (—), the summary stored with its model and effort; real providers' token reports were not run (no keys or sign-in in the isolated server) |
+| Model lists | The Claude CLI's seed list in Settings | verified; the Anthropic, OpenAI-compatible and ChatGPT model lists and a real `claude --effort` call were not run (no keys, no sign-in in the isolated server) |
+
+## 2026-12-11 (macOS, Chrome, an isolated server and scratch library)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Kept explanations | A custom CLI connection with a fake command that prints a fixed answer: explain a selection (kept with connection and model, dotted underline, listed in the Highlights panel), click the underline (saved answer and date, no AI call), "explain again" (replaced, not added), the same passage again (saved answer, no new record), a captured region (kept as page + rectangle, no image), delete from the panel (card closed), panel items jump to the passage (flashed) and to the region's page | verified; no real AI connection was used |
 
 ## 2026-12-01 (macOS, built-in browser of the desktop app, a scratch library)
 

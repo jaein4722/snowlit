@@ -1,0 +1,323 @@
+{
+ "about": "SYNTHETIC responses written by hand to test the scoring offline; not from any model. A live run (scripts/eval_decisions.py --record FILE) saves real response bodies in the same form: responses[pair id][question] = the API's response body.",
+ "api": "openrouter",
+ "model": "synthetic",
+ "responses": {
+  "sam-iccv": {
+   "same_work": {
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.97,
+      "confidence": 0.8
+     }
+    }
+   },
+   "published_version": {
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.97,
+      "confidence": 0.8
+     }
+    }
+   }
+  },
+  "vit-iclr": {
+   "same_work": {
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.97,
+      "confidence": 0.8
+     }
+    }
+   },
+   "published_version": {
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.97,
+      "confidence": 0.8
+     }
+    }
+   }
+  },
+  "transformer-nips": {
+   "same_work": {
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.97,
+      "confidence": 0.8
+     }
+    }
+   },
+   "published_version": {
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.97,
+      "confidence": 0.8
+     }
+    }
+   }
+  },
+  "ddpm-neurips": {
+   "same_work": {
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.97,
+      "confidence": 0.8
+     }
+    }
+   },
+   "published_version": {
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.97,
+      "confidence": 0.8
+     }
+    }
+   }
+  },
+  "gan-renamed": {
+   "same_work": {
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.88,
+      "confidence": 0.8
+     }
+    }
+   },
+   "published_version": {
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.88,
+      "confidence": 0.8
+     }
+    }
+   }
+  },
+  "wgan-renamed": {
+   "same_work": {
+    "answers": {
+     "same_work": {
+      "type": "refusal"
+     }
+    }
+   },
+   "published_version": {
+    "answers": {
+     "published_version": {
+      "type": "refusal"
+     }
+    }
+   }
+  },
+  "sam-vs-sam2": {
+   "same_work": {
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.04,
+      "confidence": 0.8
+     }
+    }
+   },
+   "published_version": {
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.04,
+      "confidence": 0.8
+     }
+    }
+   }
+  },
+  "attention-vs-not": {
+   "same_work": {
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.04,
+      "confidence": 0.8
+     }
+    }
+   },
+   "published_version": {
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.04,
+      "confidence": 0.8
+     }
+    }
+   }
+  },
+  "resnet-vs-identity": {
+   "same_work": {
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.04,
+      "confidence": 0.8
+     }
+    }
+   },
+   "published_version": {
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.04,
+      "confidence": 0.8
+     }
+    }
+   }
+  },
+  "ddpm-vs-improved": {
+   "same_work": {
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.04,
+      "confidence": 0.8
+     }
+    }
+   },
+   "published_version": {
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.04,
+      "confidence": 0.8
+     }
+    }
+   }
+  },
+  "faster-vs-fast": {
+   "same_work": {
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.04,
+      "confidence": 0.8
+     }
+    }
+   },
+   "published_version": {
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.04,
+      "confidence": 0.8
+     }
+    }
+   }
+  },
+  "deeplab-journal": {
+   "same_work": {
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.93,
+      "confidence": 0.8
+     }
+    }
+   },
+   "published_version": {
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.93,
+      "confidence": 0.8
+     }
+    }
+   }
+  },
+  "dqn-nature": {
+   "same_work": {
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.04,
+      "confidence": 0.8
+     }
+    }
+   },
+   "published_version": {
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.04,
+      "confidence": 0.8
+     }
+    }
+   }
+  },
+  "dropout-jmlr": {
+   "same_work": {
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.04,
+      "confidence": 0.8
+     }
+    }
+   },
+   "published_version": {
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.04,
+      "confidence": 0.8
+     }
+    }
+   }
+  },
+  "gan-corr": {
+   "same_work": {
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.96,
+      "confidence": 0.8
+     }
+    }
+   },
+   "published_version": {
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.05,
+      "confidence": 0.8
+     }
+    }
+   }
+  },
+  "gan-vs-same-title": {
+   "same_work": {
+    "answers": {
+     "same_work": {
+      "type": "noul",
+      "noul": 0.03,
+      "confidence": 0.8
+     }
+    }
+   },
+   "published_version": {
+    "answers": {
+     "published_version": {
+      "type": "noul",
+      "noul": 0.03,
+      "confidence": 0.8
+     }
+    }
+   }
+  }
+ }
+}

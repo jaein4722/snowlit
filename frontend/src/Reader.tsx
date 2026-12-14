@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AIText, api, Chat, Folder, Highlight, PageBlocks, Paper, TranslationNote, TranslationStatus } from "./api";
+import { AIText, Answered, api, Chat, Explanation, Folder, Highlight, PageBlocks, Paper, TranslationNote, TranslationStatus } from "./api";
 import { go } from "./main";
 import PdfView, { Capture, PdfHandle, Selection, ZOOM_MAX, ZOOM_MIN } from "./PdfView";
 import Markdown from "./Markdown";
@@ -10,6 +10,7 @@ import CitationCard, { entryAt } from "./Citation";
 import { t, type Key } from "./i18n";
 import { confirmBox } from "./dialogs";
 import { typeLabel } from "./AISettings";
+import { decisionLabel, decisionUse } from "./decisions";
 import { isDark, setTheme } from "./theme";
 import type { EqRegion, RefEntry } from "./api";
 import { BookMarked, Copy, Crop, Highlighter, Languages, Library as LibraryIcon, ListTree, Lightbulb, MessageSquare, Minus, Moon, Plus,
@@ -25,6 +26,8 @@ const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const TR_MODES: ["off" | "overlay" | "hover", Key, Key][] = [["off", "reader.trOff", "reader.trOffHint"],
   ["overlay", "reader.trOverlay", "reader.trOverlayHint"], ["hover", "reader.trHover", "reader.trHoverHint"]];
 const SWATCH: Record<string, string> = { yellow: "#ffdd57", green: "#78cd96", blue: "#78aaeb", pink: "#f08cb4" };
+/** Same passage, whatever the line breaks: how a new selection finds its kept explanation. */
+const sameText = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
 
 function useAsync() {
   const [busy, setBusy] = useState<Record<string, boolean>>({});
@@ -50,7 +53,7 @@ function Who({ text }: { text: string }) {
 
 function AIBlock({ title, data, loading, live, onRun, onPage, cta, who }: {
   title: string; data: AIText | null; loading: boolean; live?: Live; onRun: (force: boolean) => void; onPage: (p: number) => void; cta: string;
-  who: (stored?: string) => string;
+  who: (stored?: Answered) => string;
 }) {
   return (
     <section className="aiblock">
@@ -62,12 +65,12 @@ function AIBlock({ title, data, loading, live, onRun, onPage, cta, who }: {
       {loading ? <LiveText live={live} onPage={onPage} hint={t("reader.requesting")} />
         : data ? <Markdown text={data.text} onPage={onPage} />
         : <button className="ai" onClick={() => onRun(false)}><Sparkles size={15} aria-hidden />{cta}</button>}
-      <Who text={who(data && !loading ? data.provider : undefined)} />
+      <Who text={who(data && !loading ? data : undefined)} />
     </section>
   );
 }
 
-export default function Reader({ id, onSettings }: { id: string; onSettings: () => void }) {
+export default function Reader({ id, onSettings }: { id: string; onSettings: (section?: string) => void }) {
   const [paper, setPaper] = useState<Paper | null>(null);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [tab, setTab] = useState<Tab>(() => { const v = localStorage.getItem("snowlit.tab"); return TABS.some((x) => x[0] === v) ? v as Tab : "ai"; });
@@ -103,9 +106,13 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
     if (e) setCite({ entry: e, x: c.clientX, y: c.clientY });
   };
   const [captureMode, setCaptureMode] = useState(false);
-  const [card, setCard] = useState<{ title: string; feature: string; provider?: string; text: string; loading: boolean; status?: string; x: number; y: number;
-    noteId?: string } | null>(null);
+  const [card, setCard] = useState<{ title: string; feature: string; by?: Answered; text: string; loading: boolean; status?: string; x: number; y: number;
+    noteId?: string; expl?: Explanation; keptAt?: number; run?: number } | null>(null);
+  const cardRun = useRef(0);
   const [notes, setNotes] = useState<TranslationNote[]>([]);
+  const [expls, setExpls] = useState<Explanation[]>([]);
+  const [openEx, setOpenEx] = useState<Set<string>>(new Set());  // panel items shown in full
+  const [showEx, setShowEx] = useState(() => localStorage.getItem("snowlit.exmarks") !== "off");
   type TransMode = "off" | "overlay" | "hover";
   const [transMode, setTransMode] = useState<TransMode>(() => {
     const v = localStorage.getItem("snowlit.trmode");
@@ -141,6 +148,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   const [s3, setS3] = useState<AIText | null>(null);
   const [sum, setSum] = useState<AIText | null>(null);
   const [aiHl, setAiHl] = useState<Highlight[]>([]);
+  const [hlBy, setHlBy] = useState<Answered | undefined>();
   const [myHl, setMyHl] = useState<Highlight[]>([]);
   const [showAiHl, setShowAiHl] = useState(true);
   const [chats, setChats] = useState<Chat[]>([]);
@@ -157,7 +165,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   useEffect(() => {
     api.paper(id).then(setPaper).catch((e) => setErr(e.message));
     api.folders().then(setFolders);
-    api.aiCached(id).then((c) => { setS3(c.summary3); setSum(c.summary); setAiHl(c.highlights?.items || []); setNotes(c.translation_notes?.items || []); });
+    api.aiCached(id).then((c) => { setS3(c.summary3); setSum(c.summary); setAiHl(c.highlights?.items || []); setHlBy(c.highlights || undefined); setNotes(c.translation_notes?.items || []); setExpls(c.explanations?.items || []); });
     blocksCache.current.clear(); fullRun.current = false; setFull(null);
     api.translationStatus(id).then(setFull).catch(() => {});
     api.annotations(id).then((a) => setMyHl(a.items || []));
@@ -170,14 +178,23 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   useEffect(() => { localStorage.setItem("snowlit.tab", tab); }, [tab]);
   useEffect(() => { localStorage.setItem("snowlit.panel", panelOpen ? "open" : "closed"); }, [panelOpen]);
   useEffect(() => { api.settings().then(setCfg).catch(() => {}); }, []);
-  const whoRef = useRef<(f: string, s?: string) => string>(() => "");
-  // Before a run: the connection the feature is set to. After: the connection that actually answered (stored).
-  const who = (feature: string, stored?: string) => {
-    const name = stored || cfg?.features?.[feature];
+  const whoRef = useRef<(f: string, s?: Answered) => string>(() => "");
+  // Before a run: the connection, model and effort the feature is set to. After: what actually answered, as stored
+  // with the answer (an answer from before 0.3.0 kept only the connection: its model is not guessed from today's settings).
+  const who = (feature: string, stored?: Answered) => {
+    if (stored?.provider) {
+      const sp = cfg?.providers?.[stored.provider];
+      const m = stored.model === "@light" ? t("ai.lightModel") : stored.model;
+      return [stored.provider, sp ? typeLabel(sp) : "", m, stored.effort].filter(Boolean).join(" · ");
+    }
+    const name = cfg?.features?.[feature];
     const p = name && cfg?.providers?.[name];
-    if (!p) return stored || "";
-    const model = p.model === "@light" ? t("ai.lightModel") : p.model;
-    return [name, typeLabel(p), model].filter(Boolean).join(" · ");
+    if (!p) return "";
+    // the feature's own model and effort, when it runs on its own connection (AI settings, per feature)
+    const own = name === cfg?.features?.[feature] ? cfg?.feature_models?.[feature] || {} : {};
+    const m = own.model || p.model;
+    const model = m === "@light" ? t("ai.lightModel") : m;
+    return [name, typeLabel(p), model, own.effort].filter(Boolean).join(" · ");
   };
   whoRef.current = who;
   useEffect(() => { try { localStorage.setItem("snowlit.zoom", String(zoom)); } catch { /* ignore */ } }, [zoom]);
@@ -212,16 +229,6 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
         }, force);
       } finally { setLive((l) => { const n = { ...l }; delete n[key]; return n; }); }
     });
-  const streamCard = async (title: string, kind: string, body: unknown, r: DOMRect) => {
-    setCard({ title, feature: kind, text: "", loading: true, ...popAt(r) });
-    try {
-      const res = await api.stream(id, kind, body, {
-        onDelta: (_, full) => setCard((c) => c && { ...c, text: full }),
-        onStatus: (s) => setCard((c) => c && { ...c, status: s }),
-      });
-      setCard((c) => c && { ...c, text: res.text, provider: res.provider, loading: false });
-    } catch (e: any) { setCard((c) => c && { ...c, text: (c.text ? c.text + "\n\n" : "") + "⚠ " + e.message, loading: false }); }
-  };
   const saveMine = (items: Highlight[]) => { setMyHl(items); api.saveAnnotations(id, items); };
 
   // The explain/translate card is a small window: it opens under the selection, or where the reader last put
@@ -243,27 +250,66 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
     addEventListener("pointermove", move); addEventListener("pointerup", up);
   };
 
-  const explainSel = (s: { text: string; page: number; rect: DOMRect }, image?: string) => {
+  // An explanation is kept with the paper. Explaining a passage that already has one shows the kept answer
+  // (no AI call); "explain again" in the card asks anew and replaces it.
+  const explainSel = (s: { text: string; page: number; rect: DOMRect }, image?: string, rect?: number[]) => {
     setSel(null); setCap(null);
-    streamCard(t("reader.card.explain"), "explain", { text: s.text, page: s.page, image }, s.rect);
+    const kept = image ? undefined : expls.find((e) => e.kind === "text" && e.page === s.page && sameText(e.source, s.text));
+    if (kept) { openExpl(kept, s.rect); window.getSelection()?.removeAllRanges(); return; }
+    runExplain({ text: s.text, page: s.page, image, rect }, s.rect);
+  };
+  const runExplain = async (body: { text: string; page: number | null; image?: string; rect?: number[]; replace?: string }, r: DOMRect) => {
+    const run = ++cardRun.current;
+    const upd = (f: (c: NonNullable<typeof card>) => NonNullable<typeof card>) => setCard((c) => (c && c.run === run ? f(c) : c));
+    setCard({ title: t("reader.card.explain"), feature: "explain", text: "", loading: true, run, ...popAt(r) });
+    try {
+      const e = await api.stream<Explanation>(id, "explain", body, {
+        onDelta: (_, full) => upd((c) => ({ ...c, text: full })),
+        onStatus: (st) => upd((c) => ({ ...c, status: st })),
+      });
+      setExpls((xs) => (body.replace ? xs.map((x) => (x.id === body.replace ? e : x)) : [...xs, e]));
+      upd((c) => ({ ...c, text: e.text, by: e, loading: false, expl: e }));
+      if (!body.image) window.getSelection()?.removeAllRanges();
+    } catch (e: any) { upd((c) => ({ ...c, text: (c.text ? c.text + "\n\n" : "") + "⚠ " + e.message, loading: false })); }
+  };
+  const openExpl = (e: Explanation, r: DOMRect) => setCard({ title: t("reader.card.explain"), feature: "explain", text: e.text, by: e,
+    loading: false, expl: e, keptAt: e.at, run: ++cardRun.current, ...popAt(r) });
+  const explainAgain = (e: Explanation) => {
+    if (!card) return;
+    runExplain({ text: e.source, page: e.page, replace: e.id }, new DOMRect(card.x, card.y - 8, 0, 0));
+  };
+  const deleteExpl = async (eid: string) => {
+    await api.deleteExplanation(id, eid);
+    setExpls((xs) => xs.filter((x) => x.id !== eid));
+    setCard((c) => (c?.expl?.id === eid ? null : c));
+  };
+  const jumpExpl = (e: Explanation) => {
+    if (!e.page) return;
+    if (e.kind === "region") pdf.current?.scrollToPage(e.page, undefined, e.rect?.[1]);
+    else toPage(e.page, e.source);
   };
   // A selection translation is kept as a note: its source gets an underline, the card can be reopened from it.
   const translateSel = async (s: Selection) => {
     setSel(null);
-    setCard({ title: t("reader.card.translate"), feature: "translate", text: "", loading: true, ...popAt(s.rect) });
+    const run = ++cardRun.current;
+    const upd = (f: (c: NonNullable<typeof card>) => NonNullable<typeof card>) => setCard((c) => (c && c.run === run ? f(c) : c));
+    setCard({ title: t("reader.card.translate"), feature: "translate", text: "", loading: true, run, ...popAt(s.rect) });
     try {
       const note = await api.stream<TranslationNote>(id, "translate-note", { text: s.text, page: s.page }, {
-        onDelta: (_, full) => setCard((c) => c && { ...c, text: full }),
-        onStatus: (st) => setCard((c) => c && { ...c, status: st }),
+        onDelta: (_, full) => upd((c) => ({ ...c, text: full })),
+        onStatus: (st) => upd((c) => ({ ...c, status: st })),
       });
       setNotes((ns) => [...ns, note]);
-      setCard((c) => c && { ...c, text: note.text, provider: note.provider, loading: false, noteId: note.id });
+      upd((c) => ({ ...c, text: note.text, by: note, loading: false, noteId: note.id }));
       window.getSelection()?.removeAllRanges();
-    } catch (e: any) { setCard((c) => c && { ...c, text: (c.text ? c.text + "\n\n" : "") + "⚠ " + e.message, loading: false }); }
+    } catch (e: any) { upd((c) => ({ ...c, text: (c.text ? c.text + "\n\n" : "") + "⚠ " + e.message, loading: false })); }
   };
+  // a click on marked text in the PDF: a translated selection or an explained passage
   const openNote = (nid: string, r: DOMRect) => {
+    const ex = expls.find((x) => x.id === nid);
+    if (ex) return openExpl(ex, r);
     const n = notes.find((x) => x.id === nid);
-    if (n) setCard({ title: t("reader.card.translate"), feature: "translate", text: n.text, provider: n.provider, loading: false, noteId: n.id, ...popAt(r) });
+    if (n) setCard({ title: t("reader.card.translate"), feature: "translate", text: n.text, by: n, loading: false, noteId: n.id, run: ++cardRun.current, ...popAt(r) });
   };
   const deleteNote = async (nid: string) => {
     await api.deleteTranslationNote(id, nid);
@@ -358,9 +404,13 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
     addEventListener("mousedown", close);
     return () => removeEventListener("mousedown", close);
   }, [trMenu]);
+  // explained passages come last, so a highlight or a translated selection on the same words wins
   const shownHl = useMemo(() => [...(showAiHl ? aiHl : []), ...myHl,
-    ...notes.filter((n) => n.page).map((n) => ({ id: n.id, text: n.source, page: n.page!, category: "tr" }) as Highlight)], [showAiHl, aiHl, myHl, notes]);
-  const paraWho = useMemo(() => (p?: string) => whoRef.current("translate", p), []);
+    ...notes.filter((n) => n.page).map((n) => ({ id: n.id, text: n.source, page: n.page!, category: "tr" }) as Highlight),
+    ...(showEx ? expls.filter((e) => e.page && e.kind === "text").map((e) => ({ id: e.id, text: e.source, page: e.page!, category: "ex" }) as Highlight) : [])],
+  [showAiHl, aiHl, myHl, notes, showEx, expls]);
+  useEffect(() => { try { localStorage.setItem("snowlit.exmarks", showEx ? "on" : "off"); } catch { /* ignore */ } }, [showEx]);
+  const paraWho = useMemo(() => (p?: Answered) => whoRef.current("translate", p), []);
   selKeys.current = (e) => {
     if (!sel || e.metaKey || e.ctrlKey || e.altKey) return;
     const el = e.target as HTMLElement;
@@ -372,7 +422,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
     else if (e.key === "Enter") { e.preventDefault(); askSel(sel); }
   };
   if (!paper) return <div className="center-msg">{err ? <p className="err">{err}</p> : <span className="spin" />}</div>;
-  const runHighlights = () => run("hl", () => api.ai<{ items: Highlight[] }>(id, "highlights", {}, aiHl.length > 0)).then((r) => { if (r) { setAiHl(r.items); setShowAiHl(true); } });
+  const runHighlights = () => run("hl", () => api.ai<Answered & { items: Highlight[] }>(id, "highlights", {}, aiHl.length > 0)).then((r) => { if (r) { setAiHl(r.items); setHlBy(r); setShowAiHl(true); } });
   const b = paper.bib;
 
   return (
@@ -383,7 +433,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
         <button className={"icon" + (showOutline ? " on" : "")} title={t("reader.outlineTitle")} aria-label={t("reader.outlineTitle")} onClick={() => setShowOutline(!showOutline)}><ListTree size={19} /></button>
         <span className="spacer" />
         <button className="icon" title={t("reader.theme")} aria-label={t("reader.theme")} onClick={() => { setTheme(dark ? "light" : "dark"); setDark(!dark); }}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
-        <button className="icon" title={t("common.settings")} aria-label={t("common.settings")} onClick={onSettings}><SettingsIcon size={18} /></button>
+        <button className="icon" title={t("common.settings")} aria-label={t("common.settings")} onClick={() => onSettings()}><SettingsIcon size={18} /></button>
       </nav>
 
       <div className="rcenter">
@@ -448,7 +498,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
             {cap && (
               <div className="popover" style={{ left: Math.min(innerWidth - 300, cap.rect.left), top: Math.min(innerHeight - 60, cap.rect.bottom + 8) }}>
                 <img className="cap-thumb" src={"data:image/png;base64," + cap.image} />
-                <button onClick={() => explainSel({ text: t("reader.regionImageText"), page: cap.page, rect: cap.rect }, cap.image)}>{t("reader.sel.explain")}</button>
+                <button onClick={() => explainSel({ text: t("reader.regionImageText"), page: cap.page, rect: cap.rect }, cap.image, cap.frac)}>{t("reader.sel.explain")}</button>
                 <button onClick={() => { setEqCap(cap); setCap(null); }} title={t("reader.latexTitle")}>LaTeX</button>
                 <button onClick={() => { setAttach({ image: cap.image, page: cap.page }); setTab("ai"); setPanelOpen(true); setCap(null); }}>{t("reader.attachToChat")}</button>
                 <button className="icon" aria-label={t("common.close")} onClick={() => setCap(null)}><X size={15} /></button>
@@ -463,10 +513,12 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                 <div className="sec-h drag" title={t("reader.cardDrag")} onPointerDown={dragCard}
                   onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest("button")) cardPos.current = null; }}><GripVertical size={14} aria-hidden className="grip" /><h3>{card.title}</h3>
                   {!card.loading && card.text && <button className="icon" aria-label={t("common.copy")} title={t("common.copy")} onClick={() => copyText(card.text)}><Copy size={15} /></button>}
+                  {!card.loading && card.expl?.kind === "text" && <button className="icon" aria-label={t("reader.explAgain")} title={t("reader.explAgain")} onClick={() => explainAgain(card.expl!)}><RotateCw size={15} /></button>}
                   {card.noteId && <button className="icon" aria-label={t("reader.noteDelete")} title={t("reader.noteDelete")} onClick={() => deleteNote(card.noteId!)}><Trash2 size={15} /></button>}
+                  {!card.loading && card.expl && <button className="icon" aria-label={t("reader.explDelete")} title={t("reader.explDelete")} onClick={() => deleteExpl(card.expl!.id)}><Trash2 size={15} /></button>}
                   <button className="icon" aria-label={t("common.close")} title={t("common.close")} onClick={() => setCard(null)}><X size={15} /></button></div>
                 {card.loading ? <LiveText live={{ text: card.text, status: card.status || "" }} onPage={(n) => toPage(n)} /> : <Markdown text={card.text} onPage={(n) => toPage(n)} />}
-                <Who text={who(card.feature, card.provider)} />
+                <Who text={who(card.feature, card.by) + (card.keptAt ? " · " + t("reader.explKept", { date: new Date(card.keptAt * 1000).toLocaleDateString() }) : "")} />
               </div>
             )}
           </div>
@@ -481,7 +533,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
           {panelOpen && <aside className="rpanel" style={{ width: panelW }}>
             <div className="panel-h">{t(TABS.find((x) => x[0] === tab)![1])}</div>
             <div className="tabbody">
-              {err && <div className="notice warn">{err} <button className="link" onClick={onSettings}>{t("reader.openAISettings")}</button>
+              {err && <div className="notice warn">{err} <button className="link" onClick={() => onSettings("ai")}>{t("reader.openAISettings")}</button>
                 <button className="link" onClick={() => setErr("")}>{t("common.close")}</button></div>}
 
               {tab === "ai" && <>
@@ -509,7 +561,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                     {curChat?.messages.map((m, i) => (
                       <div key={i} className={"msg " + m.role}>
                         {m.role === "assistant" ? <Markdown text={m.content} onPage={toPage} /> : <div className="utext">{m.has_image && <span className="badge muted">{t("reader.image")}</span>} {m.content}</div>}
-                        {m.role === "assistant" && <Who text={who("chat", m.provider) + (m.routed ? ` · Jev: ${m.routed}` : "")} />}
+                        {m.role === "assistant" && <Who text={who("chat", m) + (m.routed ? " · " + t("reader.routed", { weight: t(m.routed === "light" ? "reader.routedLight" : "reader.routedStrong") }) : "")} />}
                       </div>
                     ))}
                     {busy.chat && <div className="msg assistant"><LiveText live={live.chat} onPage={toPage} hint={t("reader.answering")} /></div>}
@@ -526,7 +578,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                   {busy.hl ? <p className="muted"><span className="spin" /> {t("reader.picking")}</p>
                     : <button className={aiHl.length ? "link" : "ai"} onClick={runHighlights}>
                         {!aiHl.length && <Sparkles size={15} aria-hidden />}{t(aiHl.length ? "reader.repick" : "reader.autoHighlight")}</button>}
-                  <Who text={who("highlights")} />
+                  <Who text={who("highlights", hlBy)} />
                   {Object.keys(CAT_LABEL).map((cat) => {
                     const xs = aiHl.filter((h) => h.category === cat);
                     if (!xs.length) return null;
@@ -542,6 +594,31 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                       <div onClick={() => toPage(h.page, h.text)}>{h.text}<small> p.{h.page}</small></div>
                       <input className="note" placeholder={t("reader.note")} value={h.note || ""} onChange={(e) => saveMine(myHl.map((x) => x.id === h.id ? { ...x, note: e.target.value } : x))} />
                       <button className="link danger" onClick={() => saveMine(myHl.filter((x) => x.id !== h.id))}>{t("common.delete")}</button>
+                    </div>
+                  ))}
+                </section>
+                <section className="aiblock">
+                  <div className="sec-h"><h3>{t("reader.explHeading")}</h3>
+                    {expls.length > 0 && <label className="check"><input type="checkbox" checked={showEx} onChange={(e) => setShowEx(e.target.checked)} /> {t("reader.showInText")}</label>}</div>
+                  {!expls.length && <p className="hint">{t("reader.explHint")}</p>}
+                  {[...expls].reverse().map((e) => (
+                    <div key={e.id} className="note-item">
+                      <button type="button" className="src jump" title={t("reader.explJump")} disabled={!e.page} onClick={() => jumpExpl(e)}>
+                        <span>{e.kind === "region" ? <i>{t("reader.explRegion")}</i> : e.source}{e.page ? <small> p.{e.page}</small> : null}</span></button>
+                      {(() => {
+                        const long = e.text.length > 280, open = openEx.has(e.id), folded = long && !open;
+                        const toggle = () => setOpenEx((o) => { const n = new Set(o); if (!n.delete(e.id)) n.add(e.id); return n; });
+                        return <>
+                          {/* folded: a preview only; its links stay out of the Tab order until it is opened */}
+                          <div id={"expl-" + e.id} className={"expl-ans" + (folded ? " folded" : "")}
+                            ref={(el) => { if (el) { if (folded) el.setAttribute("inert", ""); else el.removeAttribute("inert"); } }}>
+                            <Markdown text={e.text} onPage={toPage} /></div>
+                          {long && <button type="button" className="link more" aria-expanded={open} aria-controls={"expl-" + e.id} onClick={toggle}>
+                            {t(open ? "reader.explLess" : "reader.explMore")}</button>}
+                        </>;
+                      })()}
+                      <div className="row between"><Who text={who("explain", e)} />
+                        <button className="icon" title={t("reader.explDelete")} aria-label={t("reader.explDelete")} onClick={() => deleteExpl(e.id)}><Trash2 size={14} /></button></div>
                     </div>
                   ))}
                 </section>
@@ -579,7 +656,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                     <div key={n.id} className="note-item">
                       <div className="src" onClick={() => n.page && toPage(n.page, n.source)}>{n.source}{n.page ? <small> p.{n.page}</small> : null}</div>
                       <Markdown text={n.text} onPage={toPage} />
-                      <div className="row between"><Who text={who("translate", n.provider)} />
+                      <div className="row between"><Who text={who("translate", n)} />
                         <button className="icon" title={t("reader.noteDelete")} aria-label={t("reader.noteDelete")} onClick={() => deleteNote(n.id)}><Trash2 size={14} /></button></div>
                     </div>
                   ))}
@@ -612,7 +689,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendChat(); } }} />
                 <button onClick={sendChat} disabled={!!busy.chat} aria-label={t("reader.send")} title={t("reader.send")}><Send size={15} /></button>
               </div>
-              <Who text={who("chat") + (cfg?.jev?.enabled && cfg?.jev?.route_chat ? " · Jev" : "")} />
+              <Who text={who("chat") + (decisionUse(cfg, "route").api !== "off" ? " · " + t("reader.routedBy", { model: decisionLabel(cfg, "route") }) : "")} />
             </div>}
           </aside>}
         </div>

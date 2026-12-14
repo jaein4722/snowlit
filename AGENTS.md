@@ -139,7 +139,10 @@ backend/snowlit/
                      reuse/busy detection, stops on stdin EOF, login-shell PATH, no idle polling)
   netfetch.py        PDF download from a user-typed URL: public addresses only (every redirect), size cap
   storage.py         file-based library (one directory per paper; syncs via Drive/Dropbox)
+  usage.py           token usage log: one JSONL line per model call in the config folder (never the library),
+                     old months folded into monthly totals when writing; totals for Settings and MCP
   bib/bib_store.py   the only writer of bib.json / identity.json (typed inputs, read-only files, migration)
+  bib/bib_import.py  a user's .bib read losslessly (@string, crossref) and matched to the library; .tex cite keys
   ai/guard.py        Layer 0: refuse requests to change bibliographic data before any model call
   config.py          per-machine settings outside the library, in the OS's place (config_dir(); copied once from
                      ~/.config/snowlit); secret fields saved as "store:<name>"
@@ -155,12 +158,15 @@ backend/snowlit/
   ai/providers.py    provider interface: stream() events; Claude/custom CLIs, Anthropic, OpenAI-compat
   ai/chatgpt.py      Sign in with ChatGPT (OAuth + PKCE, 127.0.0.1 callback, refresh) + Responses API provider
   ai/features.py     Job builders for each reading feature; run_job / stream_job
-  ai/jev.py          decision-model calls (OpenRouter Decisions API): same_paper, route
+  ai/decisions.py    Decision APIs (OpenRouter, OpenAI): API-neutral questions (same work, published version,
+                     route), one adapter per API; verifier hook for grey-zone matches, chat routing
+  review.py          the decision API over a lookup's result: one match checked ("same paper?") or a candidate
+                     list ("which one?"); one review state per paper (meta.json bib.review) for panel and list
   web/               BUILT frontend (committed so `pip install` works without Node)
 backend/tests/       pytest; network mocked with httpx.MockTransport; fake claude executable; mocked OpenAI auth
 frontend/src/        React + react-pdf (PDF.js). Library.tsx, Reader.tsx, PdfView.tsx (pages, links, fx buttons),
-                     BibPanel.tsx, Citation.tsx (citation card), Equation.tsx (LaTeX dialog), Settings.tsx,
-                     AISettings.tsx, Markdown.tsx, clipboard.ts, api.ts
+                     BibPanel.tsx, BibImport.tsx (.bib import), Citation.tsx (citation card), Equation.tsx (LaTeX dialog), Settings.tsx
+                     (settings shell; sections in settings/), AISettings.tsx, Markdown.tsx, clipboard.ts, api.ts
 extension/           Chrome MV3 extension (optional): import current page/link into Snowlit
 desktop/             desktop app (Tauri 2, OS webview): src-tauri/ (Rust shell: starts/stops the server, links,
                      downloads), ui/ (splash and error page + locales), sidecar/ + scripts/ (PyInstaller server)
@@ -226,7 +232,8 @@ installed apps can't be updated. Tag and push only when the owner asks.
   tool (docs/STORAGE_SYNC.md); all library file access goes through `storage.py`.
 - **One writer for bibliographic data** (docs/BIB_GUARDRAILS.md). `papers/<pid>/bib.json` and
   `identity.json` are written only by `bib/bib_store.py`, from typed inputs (`Resolved` from the resolver,
-  `UserPaste` from the request handler, a key rename, identifiers found by code). `save_meta()` drops those
+  `UserPaste` from the request handler, a `PublishedCheck` from the resolver, an `ImportedEntry` read from the
+  user's `.bib`, a key rename, identifiers found by code). `save_meta()` drops those
   fields and `meta.json` alone is never trusted for them; `tests/test_bib_store.py` scans for other writers.
 - **Per-machine settings and secrets stay out of the library folder** (they would sync and mix between
   machines) and are masked in `GET /api/settings`. Their home is the per-machine config location and, for

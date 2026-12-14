@@ -30,7 +30,7 @@ import httpx
 import jwt
 
 from .. import config, secret_store
-from .providers import Msg, Provider, ProviderError, _sse
+from .providers import Msg, Provider, ProviderError, _sse, usage_event
 from ..i18n import t as tr
 
 ISSUER = "https://auth.openai.com"
@@ -551,6 +551,9 @@ class ChatGPTPlan(Provider):
                             yield {"t": "status", "text": tr("ai.thinking")}
                         elif t == "response.completed":
                             completed = True
+                            resp = ev.get("response") or {}
+                            u = resp.get("usage") if isinstance(resp.get("usage"), dict) else {}
+                            yield usage_event(u.get("input_tokens"), u.get("output_tokens"), resp.get("model") or model)
                         elif t == "response.failed":
                             resp = ev.get("response") or {}
                             raise ProviderError(_describe(None, {"error": resp.get("error") or {}}, r.headers))

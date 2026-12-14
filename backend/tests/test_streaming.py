@@ -79,6 +79,15 @@ def test_claude_stream_lean(fakebin, monkeypatch):
         asyncio.run(collect(p))
 
 
+def test_claude_never_saves_a_session(fakebin):
+    """Every call runs in a new temporary folder: a saved session would leave one per call behind."""
+    for conf in ({"type": "claude_cli", "lean": False}, {"type": "claude_cli", "lean": False, "extra_args": "--verbose"}):
+        assert deltas(asyncio.run(collect(make_provider(conf)))) == "안녕하세요 [p.2]"
+        args = json.loads((fakebin / "args.json").read_text(encoding="utf-8"))
+        assert args.count("--no-session-persistence") == 1
+        assert "--system-prompt" not in args  # agent mode keeps Claude Code's own prompt
+
+
 def test_a_command_still_running_is_ended_when_reading_stops(fakebin, monkeypatch):
     import tempfile
     import time

@@ -69,8 +69,31 @@ quarantine/         # tampered files moved here, never read by any feature
 }
 ```
 
+(Schematic. Version 3 also keeps `published`, the published-version check, and `match`, how the kept record was
+found: `found_by` (`title` | `authors` | `arxiv_id` | `doi` | `crossref_title` | `user` | `published_check`),
+`score`, `authors`, `settled`, `verifier` {`by`, `p`} when one was asked, `considered` (up to 8 other records,
+shaped as in 4.1.1) and `at`. Entries written before it have no `match`, and show nothing.)
+
 `identity.json` holds everything needed to regenerate a record even if `bib.json` is gone,
 including the **pinned citation key**, so `\cite{}` keys never change through recovery.
+
+Its `arxiv_id` and `doi` are **the paper's own** identifiers, and `from` says where each came from: `arxiv`
+(arXiv's metadata for the paper), `import` (what the user imported), `pdf` (found by code on page 1), `user`
+(the identifiers form) or `paste` (a pasted entry). A record we matched is never a source: its DOI stays in
+`bib.record` (before 0.3.0 a taken record's DOI was copied into `doi`, so a later lookup started "from the
+paper's own DOI" and found that record again). Only the paper's own DOI anchors a lookup
+(`service.paper_doi`). An `identity.json` without `from` (written before 0.3.0) is read as it is and not
+rewritten: its DOI counts as the paper's own only if code can show it (imported by that DOI, no record of the
+paper ever had it, or the paper's PDF shows it), else it is treated as a record's. No migration step is needed;
+the next change of an identifier through `set_identifiers` writes `from`.
+
+`title` is the paper's own title in the same way (`from.title`: `arxiv`, `pdf`, `user`), and lookups and the
+published-version check search with it (`service.paper_title`). The title shown still comes from the entry, so
+after the user picks "Generative Adversarial Nets" (NIPS) for arXiv 1406.2661 the paper shows that title, while a
+new lookup still searches for "Generative Adversarial Networks" and is not biased toward the earlier choice. A
+paper without `title` (before 0.3.0) is not rewritten: a lookup uses the arXiv title when the paper has an arXiv
+id and arXiv answers, else the stored title as before, and `bib.match.title_from` says which (`arxiv` or
+`stored`).
 
 ---
 
@@ -143,11 +166,46 @@ for every agent and editor:
   - `apply_user_paste(pid, UserPaste, use_pasted_key: bool)`
   - `set_key` / `protect_title` (inside the above)
   - `rename_key(pid, new_key)`
+  - `record_published(pid, PublishedCheck)` — the published-version check (roadmap 5); it never changes
+    the entry, switching is the user's action (`apply_resolved` with the record fetched again)
+  - `apply_import(pid, ImportedEntry, Resolved | None)` — a new paper from the user's `.bib` file (roadmap 14):
+    rendered from the record when a source had it (the user's entry kept in the history), else stored as written;
+    the user's key is pinned and refused, never suffixed, when another paper uses it
 - A test scans the source tree and fails if any other module opens these files for writing.
+- `apply_resolved` also keeps how the record was found (`bib.json` `match`, from `Resolved.match`, below);
+  a record the user chose (a candidate, an alternate, "Use this version") says `found_by: user` /
+  `published_check` and nothing else; a pasted entry has none.
+
+### 4.1.1 Which dblp record: what code decides, what it only lists
+- Thresholds are code: title similarity >= 0.93 with agreeing authors is a strong match, 0.75–0.93 is the
+  grey zone (the optional verifier, else `bib.candidate` for the user), below 0.75 is never accepted, by code
+  or by a verifier. A grey-zone record whose author list differs from ours is never shown to the verifier
+  (a failed code check); the verifier sees dblp's author list. With the decision API off, resolution is exactly the title search and these rules
+  (the conference version first, other published versions as `alternates`).
+- With a verifier configured, the resolver also collects the records by the paper's own authors
+  (`Dblp.by_same_authors`: the same first author and at least half of the list, two at least, from the
+  preprint's year on, at most 40, from dblp's person ids of the paper's CoRR record — found by a title hit
+  with our authors or by the arXiv DOI). This finds a published version whose title changed ("Generative
+  Adversarial Networks" → NIPS "Generative Adversarial Nets", "Wasserstein GAN" → ICML "Wasserstein
+  Generative Adversarial Networks"). These records go through the same thresholds as any other; without a
+  verifier no extra request is made.
+- Every lookup leaves `Resolver.considered`: each dblp record looked at with its key, title, venue, year,
+  type, `preprint`, `found_by` (`title` | `authors` | `arxiv_id`), `score` (title similarity), `authors`
+  (`agrees` | `differs` | `unchecked`), `why` (`taken`, `alternate`, `not_taken`, `grey_zone`, `rejected`,
+  `preprint`, `authors`, `title`, `id_mismatch`) and the verifier's `p` / `verified_by` when it was asked;
+  and `Resolver.settled`: code took exactly one record by itself and no other published record with a title
+  >= 0.75 and authors not different could be it. Choosing between several is for the decision layer; the
+  list is facts, never written into a record.
+- A re-resolve never replaces an entry that is a published record (dblp or DOI, not a preprint) with a
+  preprint: the entry is kept and the lookup says so (`bib.keptPublished`). The same holds when a better
+  source could not be asked (`bib.keptExisting`).
 
 ### 4.2 Typed inputs
 - `ResolvedBib` is constructed only by `bib/resolver.py` (raw entry + source URL + fetch time).
 - `UserPaste` is constructed only by the UI confirmation handler (see 4.3).
+- `PublishedCheck` (with its `Evidence` per source) is constructed only by `Resolver.published_version()`.
+- `ImportedEntry` is constructed only by `service.py` from `bib/bib_import.py`'s reading of the user's file,
+  for a preview the user reviewed and applied; the client sends choices only, never records or BibTeX.
 - AI response objects (`Job` results, chat messages, summaries) have no conversion to either type.
   Feeding AI text into bib data is a type error, not a policy violation.
 
@@ -358,6 +416,24 @@ These override the sections above where they differ.
     with the same result; after it, bibliographic data is never read from meta.json again. Because
     Snowlit versions before the marker do not check it, **update Snowlit on every device before the first
     migration**; from the next format change on, the marker makes this automatic.
+    **Format 3 (0.3.0)**: `bib.json` / `identity.json` version 3 (the published-version check moves from
+    meta.json into `bib.json` `published`). The migration backs up every file it touches to
+    `backups/bib-v3-<time>/papers/<pid>/` (or `trash/<pid>/`: trashed papers are migrated too), decides what is left from the files themselves (both at version 3 and
+    no 0.2 state in meta.json), writes `bib.json` before cleaning meta.json, keeps unknown fields (every later
+    write keeps them too, the startup re-render included), and marks
+    the library last. 0.2.x opens a format 3 library read-only. From 0.3.0 on, the guard also covers single
+    files, since a synced folder can deliver a newer `bib.json` before (or without) the marker: a
+    `bib.json` / `identity.json` with a newer `version` makes the whole library read-only when it is read,
+    `bib_store` refuses to replace one even if it was never read (it checks the file's own version right before
+    replacing it, so one synced in after the preflight is kept), and the marker is looked at again before
+    every write; AI features whose answer is kept check it before calling a model. Opening the library scans
+    every paper (trash included, sync conflict copies ignored), and before any write `check_writable(directory)`
+    checks the marker and both files of that paper, so nothing is written before all of them were looked at. Every
+    write then fails with a `LibraryReadOnly` error (HTTP 409 with `Library.read_only_reason`), derived caches
+    (extracted text, reference lists) are not stored (`Library.can_cache`), and the UI shows the reason in a
+    banner. The migration does not mark the library while a paper lacks both bib files or its meta.json can't be
+    parsed yet (a sync not finished): `/api/health` lists them as `unmigrated` and the next start tries again.
+    Such a paper is read-only on its own until its files arrive; the rest of the library stays writable.
 13. **Unknown key ids are checked against the source instead of device linking.** A record sealed with a
     key this device does not know (another device, a wiped config folder) is re-fetched from its source
     by identifier when read; if the fetched record matches, it is re-sealed with the local key, otherwise

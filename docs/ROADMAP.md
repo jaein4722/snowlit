@@ -69,7 +69,7 @@ Before it: 0.2.1 (PR #14 releases as Latest, PR #15 in-page dialogs) and the unm
   leaves no session of its own (the Claude CLI always gets `--no-session-persistence`, not only in lean mode;
   today a non-lean call leaves a session per temporary folder in `~/.claude/projects`). What the AI answered is
   kept by Snowlit in the paper's folder as plain files, as summaries, chats, highlights and translation notes
-  already are; selection explanations are not kept yet. The token usage log (32) is the per-machine side.
+  already are; selection explanations are kept too (`ai/explanations.json`). The token usage log (32) is the per-machine side.
 - **Library bulk actions.** Check several papers (click, Shift for a range, select all): move to the trash with
   one undo, add to or remove from a folder, export their `.bib`; in the trash, restore or delete them for good.
   After PR #15, which changes the same screen.
@@ -105,7 +105,7 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
    never written into bib data.
 3. (0.2.0, done) Code checks: BibTeX syntax, identifier agreement (record DOI vs paper DOI).
 4. (0.2.0, done) DOI sniffed from the PDF is accepted only if its record's title matches the paper (avoid reference DOIs).
-5. (0.3.0) Published-version detection beyond DBLP: arXiv author-supplied DOI / `journal_ref`, Crossref
+5. (0.3.0, done; bib.json version 3) Published-version detection beyond DBLP: arXiv author-supplied DOI / `journal_ref`, Crossref
    `has-preprint` / `is-preprint-of` relations (incomplete — supporting evidence only). Statuses:
    confirmed / candidate (relation unclear) / not found in queried sources / lookup failed; store sources
    and dates. Distinguish accepted manuscript from version of record.
@@ -134,7 +134,7 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
 
 ## P2
 
-14. Import existing `.bib` and merge: preserve keys, custom fields, case braces, LaTeX escapes; show a diff
+14. (0.3.0, done: `.bib` import with preview, key report and `.tex` key check) Import existing `.bib` and merge: preserve keys, custom fields, case braces, LaTeX escapes; show a diff
     and affected `\cite{…}` (optionally scan a `.tex`) before applying.
 14a. Import from Moonlight: its PDF ZIP export and its `.bib` export. PDFs go through the normal import
     (identifier sniffing + resolver), so records still come from dblp/Crossref/arXiv; the `.bib` is used to
@@ -172,7 +172,7 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
     stored in the library (`lookup_error`, `upgrade_error`, `render_warnings`) become key + values.
 ## Smaller features (0.2.0 if there is time)
 
-30. Per-feature AI settings: model and effort per feature (equation, translation, summary…) on top of the
+30. (0.3.0, done) Per-feature AI settings: model and effort per feature (equation, translation, summary…) on top of the
     connection, so small jobs can use a light model without a separate connection. Today a dedicated
     connection does it (`codex-light`: the lightest current ChatGPT model, effort low, used for equations).
 31. MCP `get_current_paper`: the paper open in the reader (id, title, page, current selection if any), so an
@@ -192,7 +192,8 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
     event, Anthropic and OpenAI-compatible stream usage, the Claude CLI's stream-json result); a provider that
     reports nothing is logged as unknown, never as 0. Per-machine, in the config folder as plain JSONL (never in
     the synced library), old entries folded into monthly totals so the file stays small. Totals per connection,
-    feature and period in Settings, and readable through MCP.
+    feature and period in Settings, and readable through MCP. (Done for 0.3.0: `usage.py`; stored answers also
+    keep the model and effort that answered, via `features.answered_by()`.)
 33. Distribution beyond GitHub releases (owner, 2026-12-01: after 0.2.0): Homebrew cask in the existing tap
     and winget (`winget-pkgs` manifest, updated on release) first; Chocolatey and an apt repository only if
     asked for. The app updates itself either way (`auto_updates` in the cask).

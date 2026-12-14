@@ -40,7 +40,7 @@ around two jobs:
 ### Desktop app
 
 Download the file for your system. The app fetches new versions itself and asks before restarting into them
-(Settings → Updates).
+(Settings → General).
 
 - **macOS** (Apple silicon, macOS 14 or later): open [Snowlit-macos-arm64.dmg](https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-macos-arm64.dmg) and drag
   Snowlit to Applications. The app is notarized by Apple.
@@ -117,13 +117,17 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <name> (<team>)" \
 - One house style with presets (Compact, Standard, Extended, Custom), Classic BibTeX accents that survive
   pdfLaTeX, protected acronyms in titles, checked against real BibTeX styles.
 - Citation keys never change once set, even when a preprint is upgraded to its published version.
-- Folders, trash, and `.bib` export of a folder or the whole library.
+- Bring the `.bib` you already cite from: Snowlit shows what each entry would become (new and found, new and
+  kept as written, already in the library under the same or another key, conflicts), keeps your citation keys,
+  and never renames a key unless you ask.
+- Folders, trash, and `.bib` export of a folder or the whole library. Check several papers to trash, file,
+  export or restore them at once.
 
 **Reading help**
 - If a PDF fails to open, the reader distinguishes viewer startup problems, missing or invalid files,
   password errors and server failures. You can still use the paper's bibliography.
 - 3-line and detailed summaries, and questions over the whole paper with `[p.N]` page citations.
-- Explain or translate a selection (translations stay as notes), see each paragraph's translation on hover, or
+- Explain or translate a selection (both are kept with the paper), see each paragraph's translation on hover, or
   translate the whole paper into a Markdown file next to the PDF. Capture a figure or table and ask about it.
 - AI highlights of contributions, methods, results and limitations, kept only if found in the text.
 - Citation cards: click `[12]` in the text to see the verified reference, copy its BibTeX or add it to
@@ -133,6 +137,16 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <name> (<team>)" \
 **Your own AI**
 - Sign in with ChatGPT (uses your Plus or Pro plan), Claude Code CLI, Anthropic API, OpenRouter, or any
   OpenAI-compatible endpoint such as Ollama, vLLM or LM Studio. Choose one per feature.
+- Optional Decision API (off by default): OpenRouter Decisions (Jev, Gemini Decision 1 and others) or OpenAI
+  Decisions (`gpt-6-luna`) can rate an unclear dblp match or a possible published version, and route chat
+  questions to a lighter or stronger connection. It answers with a probability only: a record is accepted only if
+  its authors and identifiers check out, and nothing it says is written into your BibTeX.
+  With it on, the BibTeX panel and the library list show "Check needed" where you can decide: for a match code
+  settled on by title, "Check with <model>" or "Keep as is"; when several dblp records could be the paper, the
+  list of them with "Use" and "Let <model> decide". Two settings (off by default) let it check every match, or
+  choose among several, automatically. A match by the paper's own DOI or arXiv id is never asked about.
+  A record you chose (Use, Keep as is, or a pick you asked the model for) stays when you look the paper up again,
+  like the citation key; a different find is only offered in the list. "Look up again from scratch" drops it.
 - `snowlit mcp` lets coding agents such as Claude Code or Codex search, read and summarise your library.
 
 ## Your data
@@ -144,7 +158,8 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <name> (<team>)" \
 - Settings are stored outside the library, in the system's place for app settings (macOS
   `~/Library/Application Support/Snowlit`, Windows `%APPDATA%\Snowlit`, Linux `~/.config/snowlit`); API keys and
   sign-ins go to the system's secret store (Keychain, Credential Manager, Secret Service; a `secrets.json` readable
-  only by you where there is none). None of it is synced. An older `~/.config/snowlit` is copied once and left as
+  only by you where there is none). The token usage log (`usage.jsonl`, totals in Settings → Token usage) is kept there
+  too. None of it is synced. An older `~/.config/snowlit` is copied once and left as
   it was.
 - **AI never writes bibliographic data.** Requests to change it are refused before any model is called,
   bibliographic files have a single writer in the code, and agents connected over MCP get no tool to edit

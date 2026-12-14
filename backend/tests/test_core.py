@@ -149,12 +149,12 @@ def test_resolver_ambiguous_uses_verifier():
         return 0.2
 
     r = Resolver(dclient(FakeDblp({"conf/x/Y23": vid})), verify=no)
-    res = run(r.resolve(title="Segment Anything for Video"))
+    res = run(r.resolve(title="Segment Anything for Video", authors=["Alexander Kirillov"]))
     assert called and res is None and r.candidate["key"] == "conf/x/Y23"
 
     async def yes(ours, hit):
         return 0.97
-    res2 = run(Resolver(dclient(FakeDblp({"conf/x/Y23": vid})), verify=yes).resolve(title="Segment Anything for Video"))
+    res2 = run(Resolver(dclient(FakeDblp({"conf/x/Y23": vid})), verify=yes).resolve(title="Segment Anything for Video", authors=["Alexander Kirillov"]))
     assert res2 and res2.status == "dblp"
 
 
@@ -164,25 +164,9 @@ def test_resolver_says_when_the_verifier_could_not_be_asked():
     async def down(ours, hit):
         raise RuntimeError("Jev 503: unavailable")
     r = Resolver(dclient(FakeDblp({"conf/x/Y23": vid})), verify=down)
-    assert run(r.resolve(title="Segment Anything for Video")) is None
+    assert run(r.resolve(title="Segment Anything for Video", authors=["Alexander Kirillov"])) is None
     assert r.candidate["key"] == "conf/x/Y23" and "jev_p" not in r.candidate   # left to the user, no made-up score
     assert [n for n in r.notes if "Jev" in n] and "Jev 503" in r.notes[0]     # "couldn't ask", not "not found"
-
-
-def test_jev_uses_the_openrouter_connection_key():
-    from snowlit.ai import jev
-    keys = []
-
-    def handler(req):
-        keys.append(req.headers["authorization"])
-        return httpx.Response(200, json={"answers": {"same_work": {"type": "noul", "noul": 0.5}}})
-    cfg = {"jev": {"api_key": "env:SNOWLIT_TEST_UNSET"},
-           "providers": {"x": {"type": "openai", "base_url": "https://api.openai.com/v1", "api_key": "wrong"},
-                         "or": {"type": "openai", "base_url": "https://openrouter.ai/api/v1", "api_key": "or-key"}}}
-    run(jev.same_paper(cfg, {"title": "A"}, {"title": "A"}, client=httpx.AsyncClient(transport=httpx.MockTransport(handler))))
-    assert keys == ["Bearer or-key"]
-    with pytest.raises(jev.JevError):
-        run(jev.decide({"jev": {}, "providers": {}}, {}, {}))
 
 
 def test_unknown_doi_is_none():
@@ -223,7 +207,8 @@ def test_import_arxiv_upgrades_to_dblp_and_exports(tmp_path):
     # later the ICCV version appears on dblp
     fake.records["conf/iccv/KirillovMRMRGXW23"] = SAM_ICCV
     m2 = run(service.check_upgrade(L, CFG, meta["id"], client=dclient(fake)))
-    assert m2["bib"]["upgrade"]["key"] == "conf/iccv/KirillovMRMRGXW23"
+    assert m2["bib"]["published"]["target"]["dblp_key"] == "conf/iccv/KirillovMRMRGXW23"
+    assert m2["bib"]["published"]["status"] == "confirmed"
     m3 = run(service.apply_dblp_key(L, CFG, meta["id"], "conf/iccv/KirillovMRMRGXW23", client=dclient(fake)))
     assert not m3["bib"]["is_preprint"] and m3["venue"].startswith("IEEE/CVF International Conference")
     assert [v["record"].get("eprint") for v in m3["bib"]["versions"]] == ["2304.02643"]   # roadmap 7
@@ -250,6 +235,27 @@ def test_upload_pdf_sniffs_arxiv(tmp_path):
     m = run(service.import_pdf(L, CFG, make_pdf(), None, client=c))
     assert m["arxiv_id"] == "2304.02643" and m["title"] == "Segment Anything"
     assert m["bib"]["status"] == "arxiv"
+
+
+def test_offline_upload_keeps_the_title_from_page_one(tmp_path):
+    """A real arXiv PDF: the margin stamp is the largest text on page 1, set sideways and far down the text
+    order. With no network the title and arXiv id come from the PDF, and the lookup says it couldn't ask."""
+    doc = pymupdf.open()
+    p = doc.new_page()
+    p.insert_text((228, 112), "Segment Anything", fontsize=17.2)
+    p.insert_text((238, 180), "Meta AI Research, FAIR", fontsize=12)
+    p.insert_text((72, 260), "We introduce the Segment Anything project. " * 120, fontsize=10)
+    p.insert_text((30, 555), "arXiv:2304.02643v1 [cs.CV] 5 Apr 2023", fontsize=20, rotate=90)
+
+    def offline(req):
+        raise httpx.ConnectError("offline", request=req)
+    L = Library(tmp_path)
+    c = httpx.AsyncClient(transport=httpx.MockTransport(offline))
+    m = run(service.import_pdf(L, CFG, doc.tobytes(), None, client=c))
+    m = L.get(m["id"])
+    assert m["title"] == "Segment Anything" and m["arxiv_id"] == "2304.02643"
+    assert m["id_title"] == "Segment Anything" and m["id_from"]["title"] == "pdf"
+    assert m["bib"]["lookup_error"]  # "couldn't ask", not "not found"
 
 
 def test_doi_on_page_one_is_used_only_if_it_is_this_papers(tmp_path):
@@ -346,24 +352,139 @@ def test_token_mode(tmp_path, monkeypatch):
     server._state.clear()
 
 
-def test_jev_payloads():
-    from snowlit.ai import jev
-    seen = []
+def test_settings_saved_one_key_at_a_time(tmp_path, monkeypatch):
+    """The settings screen saves each change on its own: a PUT of one key leaves every other key, and secrets, as they were."""
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
+    from fastapi.testclient import TestClient
+    from snowlit import config, server
+    server._state.clear()
+    tc = TestClient(server.app, base_url="http://127.0.0.1")
+    st = tc.get("/api/settings").json()
+    st["providers"]["openrouter"]["api_key"] = "sk-or-1234567890"
+    tc.put("/api/settings", json={"providers": st["providers"]})
+    before = config.load()
+    after = tc.put("/api/settings", json={"bib_authors": "last_first"}).json()
+    assert after["bib_authors"] == "last_first"
+    assert after["providers"]["openrouter"]["api_key"].startswith("••••")
+    loaded = config.load()
+    assert loaded == {**before, "bib_authors": "last_first"}
+    # a text field sent back whole (its connection list, with the key masked) keeps the key
+    after["providers"]["openrouter"]["model"] = "y"
+    tc.put("/api/settings", json={"providers": after["providers"]})
+    loaded = config.load()
+    assert loaded["providers"]["openrouter"]["api_key"] == "sk-or-1234567890" and loaded["providers"]["openrouter"]["model"] == "y"
+    server._state.clear()
 
-    def handler(req):
-        body = json.loads(req.content)
-        seen.append(body)
-        q = list(body["questions"])[0]
-        if q == "same_work":
-            return httpx.Response(200, json={"answers": {"same_work": {"type": "noul", "noul": 0.96}}})
-        return httpx.Response(200, json={"answers": {"difficulty": {"type": "choice", "choice": "light", "probabilities": {"light": 0.8, "strong": 0.2}}}})
-    cfg = {"jev": {"api_key": "k", "model": "~typesafe/jev-latest"}}
-    c = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    p = run(jev.same_paper(cfg, {"title": "A"}, {"title": "A."}, client=c))
-    assert p == 0.96 and seen[0]["questions"]["same_work"]["type"] == "noul"
-    assert set(seen[0]["questions"]["same_work"]["criteria"]) == {"true", "false"}
-    c2 = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    assert run(jev.route(cfg, "what is x", "T", client=c2)) == "light"
+def test_renamed_connection_keeps_its_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
+    from fastapi.testclient import TestClient
+    from snowlit import config, secret_store, server
+    server._state.clear()
+    tc = TestClient(server.app, base_url="http://127.0.0.1")
+    st = tc.get("/api/settings").json()
+    st["providers"]["openrouter"]["api_key"] = "sk-or-1234567890"
+    st["features"]["chat"] = "openrouter"
+    st["jev"]["light"] = "openrouter"
+    st = tc.put("/api/settings", json={"providers": st["providers"], "features": st["features"], "jev": st["jev"]}).json()
+    assert secret_store.get("config:providers.openrouter.api_key") == "sk-or-1234567890"
+
+    # rename: the UI only has the masked key, and says which connection this was
+    ps = dict(st["providers"])
+    ps["router"] = {**ps.pop("openrouter"), "renamed_from": "openrouter"}
+    st = tc.put("/api/settings", json={"providers": ps}).json()
+    loaded = config.load()
+    assert "openrouter" not in loaded["providers"] and "renamed_from" not in loaded["providers"]["router"]
+    assert loaded["providers"]["router"]["api_key"] == "sk-or-1234567890"
+    assert loaded["features"]["chat"] == "router" and loaded["jev"]["light"] == "router"  # features follow
+    assert secret_store.get("config:providers.openrouter.api_key") is None  # nothing left under the old name
+    assert "renamed_from" not in (tmp_path / "cfg.json").read_text(encoding="utf-8")
+
+    # rename with a new key typed in: the new key wins
+    ps = dict(st["providers"])
+    ps["router2"] = {**ps.pop("router"), "renamed_from": "router", "api_key": "sk-or-new-0987654321"}
+    st = tc.put("/api/settings", json={"providers": ps}).json()
+    assert config.load()["providers"]["router2"]["api_key"] == "sk-or-new-0987654321"
+
+    # a plain delete still deletes the key
+    ps = dict(st["providers"])
+    del ps["router2"]
+    tc.put("/api/settings", json={"providers": ps})
+    assert "router2" not in config.load()["providers"]
+    assert secret_store.get("config:providers.router2.api_key") is None
+    server._state.clear()
+
+def test_a_rename_sent_before_the_last_one_was_answered_keeps_the_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
+    from fastapi.testclient import TestClient
+    from snowlit import config, secret_store, server
+    server._state.clear()
+    tc = TestClient(server.app, base_url="http://127.0.0.1")
+    st = tc.get("/api/settings").json()
+    ps = {**st["providers"], "old": {"type": "openai", "model": "m", "api_key": "sk-old-secret-9999",
+                                     "base_url": "https://a.example/v1"}}
+    ps = tc.put("/api/settings", json={"providers": ps, "features": {**st["features"], "chat": "old"}}).json()["providers"]
+    rest = {k: v for k, v in ps.items() if k != "old"}
+    tc.put("/api/settings", json={"providers": {**rest, "new": {**ps["old"], "renamed_from": "old"}}})
+    # renamed again before the screen took the answer: it still says the connection was "old"
+    tc.put("/api/settings", json={"providers": {**rest, "newer": {**ps["old"], "renamed_from": "old"}}})
+    loaded = config.load()
+    assert set(loaded["providers"]) == set(rest) | {"newer"}
+    assert loaded["providers"]["newer"]["api_key"] == "sk-old-secret-9999"
+    assert loaded["features"]["chat"] == "newer"
+
+    # a new connection renamed before it was saved does not take over one deleted in the same update
+    rest = {k: v for k, v in config.masked(config.load())["providers"].items() if k != "openai"}
+    tc.put("/api/settings", json={"providers": {**rest, "fresh2": {"type": "claude_cli", "command": "claude",
+                                                                    "renamed_from": "fresh"}}})
+    loaded = config.load()
+    assert "openai" not in loaded["providers"] and loaded["providers"]["fresh2"] == {"type": "claude_cli", "command": "claude"}
+
+    # when the update does not say which saved connection it was, nothing is saved and no key is deleted
+    two = {k: v for k, v in rest.items() if k not in ("newer", "codex")}
+    r = tc.put("/api/settings", json={"providers": {**two, "x": {**ps["old"], "renamed_from": "gone"}}})
+    assert r.status_code == 400
+    assert config.load()["providers"]["newer"]["api_key"] == "sk-old-secret-9999"
+    assert secret_store.get("config:providers.newer.api_key") == "sk-old-secret-9999"
+    server._state.clear()
+
+
+def test_a_connection_moved_to_another_address_drops_its_saved_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
+    from fastapi.testclient import TestClient
+    from snowlit import config, secret_store, server
+    server._state.clear()
+    tc = TestClient(server.app, base_url="http://127.0.0.1")
+    ps = tc.get("/api/settings").json()["providers"]
+    ps["mine"] = {"type": "openai", "model": "m", "api_key": "sk-mine-1234567890", "base_url": "https://a.example/v1"}
+    ps = tc.put("/api/settings", json={"providers": ps}).json()["providers"]
+    name = "config:providers.mine.api_key"
+
+    def put(**change):  # save on change: the screen sends the connection back with its key masked
+        return tc.put("/api/settings", json={"providers": {**ps, "mine": {**ps["mine"], **change}}}).json()["providers"]
+    ps = put(model="m2", base_url="https://a.example/v1/")  # same address: the key stays
+    assert config.load()["providers"]["mine"]["api_key"] == "sk-mine-1234567890"
+    ps = put(base_url="https://b.example/v1")  # another address: the saved key is not sent there, nor kept
+    assert ps["mine"]["api_key"] == "" and config.load()["providers"]["mine"]["api_key"] == ""
+    assert secret_store.get(name) is None
+    ps = put(base_url="https://c.example/v1", api_key="sk-for-c-0987654321")  # a key typed with the address
+    assert config.load()["providers"]["mine"]["api_key"] == "sk-for-c-0987654321"
+    ps = put(type="anthropic")  # another kind of service is another address too
+    assert config.load()["providers"]["mine"]["api_key"] == ""
+
+    ps = put(type="openai", api_key="sk-mine-1234567890")  # a rename that also moves: no key under either name
+    ps = {**{k: v for k, v in ps.items() if k != "mine"},
+          "moved": {**ps["mine"], "renamed_from": "mine", "base_url": "https://d.example/v1"}}
+    ps = tc.put("/api/settings", json={"providers": ps}).json()["providers"]
+    assert config.load()["providers"]["moved"]["api_key"] == "" and secret_store.get(name) is None
+
+    # an "env:" reference is a saved key too: the screen sends it back as it is
+    ps = tc.put("/api/settings", json={"providers": {**ps, "openai": {**ps["openai"], "base_url": "https://e.example/v1"}}}).json()["providers"]
+    assert ps["openai"]["api_key"] == ""
+    server._state.clear()
 
 
 # ---------------- P0: citation keys are pinned ----------------
@@ -505,3 +626,19 @@ def test_index_is_revalidated(tmp_path, monkeypatch):
     if r.status_code == 200 and "text/html" in r.headers.get("content-type", ""):
         assert r.headers.get("cache-control") == "no-cache"
     server._state.clear()
+
+
+def test_an_arxiv_import_paces_its_pdf_request_like_every_arxiv_request(tmp_path, _paced_without_waiting):
+    clock = _paced_without_waiting
+    asked = []  # (url, fake time) of every arXiv request
+    inner = dclient(FakeDblp({"journals/corr/abs-2304-02643": SAM_CORR}),
+                    {"export.arxiv.org": ARXIV_ATOM, "arxiv.org/pdf/2304.02643": make_pdf()})
+
+    async def handler(req):
+        if "arxiv.org" in req.url.host:
+            asked.append((str(req.url), clock["t"]))
+        return await inner._transport.handle_async_request(req)
+    c = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    run(service.import_query(Library(tmp_path), CFG, "2304.02643", None, client=c))
+    times = [t for _, t in asked]
+    assert len(times) == 2 and times[1] - times[0] >= 3.0, asked

@@ -8,7 +8,8 @@
                                              │                         │   Anthropic, OpenAI-compatible, custom CLI
                                              ▼                         └── OpenRouter Decisions API (Jev, optional)
                                    Library folder (JSON + PDF)
-                                   config folder (per machine; OS place, config.config_dir()): config.json
+                                   config folder (per machine; OS place, config.config_dir()): config.json,
+                                     usage.jsonl (token usage log, usage.py)
                                    OS secret store: API keys, server token, ChatGPT sign-in (secret_store.py)
 ```
 
@@ -31,6 +32,7 @@ The desktop app (`desktop/`) shows the same browser UI in the OS webview and sta
   papers/<pid>/ai/highlights.json
   papers/<pid>/ai/translate_blocks.json  paragraph translations per page (by paragraph id)
   papers/<pid>/ai/translation_notes.json selection translations kept as notes
+  papers/<pid>/ai/explanations.json      selection/region explanations (quote or page rectangle, answer, connection, model)
   papers/<pid>/translation.md          the whole paper translated, plain Markdown (written on "Translate all")
   papers/<pid>/ai/chats.json
 ```
@@ -38,7 +40,9 @@ The desktop app (`desktop/`) shows the same browser UI in the OS webview and sta
 `bib.json` and `identity.json` are written only by `bib/bib_store.py` (docs/BIB_GUARDRAILS.md);
 `Library.get()` merges them into the shape below and `save_meta()` never writes those fields.
 The first start after the split moves old libraries over once, backing up each meta.json to
-`<library>/backups/layout-v2-<time>/`.
+`<library>/backups/layout-v2-<time>/`. Format 3 (0.3.0) brings bib.json / identity.json to version 3, backing
+up the files it changes (trash included) to `<library>/backups/bib-v3-<time>/`. A library (or a bib.json) newer than this
+Snowlit knows opens read-only (`GET /api/health` says why; writes answer 409).
 
 `meta.json` as the API returns it:
 
@@ -54,14 +58,17 @@ The first start after the split moves old libraries over once, backing up each m
     "generated": true,
     "alternates": [{ "key": "journals/…", "title": "…", "venue": "…", "year": "…" }],  // other published versions
     "lookup_error": null,                       // why a source could not be asked (not "not found")
-    "upgrade_error": null,
     "key": "ravi2024sam",                      // pinned once assigned
     "status": "dblp|doi|arxiv|manual|unresolved",
     "is_preprint": false,
     "source_url": "https://dblp.org/rec/…",
     "checked_at": 0,
     "candidate": null,                          // grey-zone DBLP hit awaiting user review
-    "upgrade": null,                            // published version found for a preprint
+    "published": {                              // bib.json v3: is there a published version? (preprints)
+      "status": "confirmed|candidate|not_found|failed", "stage": "vor|accepted|", "checked_at": 0,
+      "target": { "dblp_key": "conf/…", "doi": "…", "title": "…", "venue": "…", "year": "…" },
+      "sources": [{ "source": "dblp|arxiv|crossref", "answer": "found|none|failed", "at": 0, "kind": "…" }]
+    },
     "history": [{ "raw": "…", "status": "dblp", "source_url": "…", "replaced_at": 0 }],
     "key_history": [{ "from": "…", "to": "…", "at": 0 }]
   }
@@ -89,8 +96,12 @@ Title/authors/year/venue are derived from `bib.raw` whenever a record is applied
 3. **Apply** (`apply_bib`): validate required fields per entry type → `protect_title` → pin/assign key
    (`make_key` pattern, de-duplicated with b/c/… suffixes) → derive display fields → push the old record
    to `history`.
-4. **Upgrade**: for preprints, `find_published` looks for a non-CoRR dblp record; the user accepts it. If dblp
-   can't be asked, `upgrade_error` is set and the previous answer is kept.
+4. **Published version** (`Resolver.published_version`, docs/CITATION_ENGINE.md): for preprints, dblp
+   (`find_published`), arXiv (the authors' DOI, `journal_ref`, an "accepted" comment) and Crossref relations
+   (`has-preprint`, `is-preprint-of`) are asked; DOIs are checked against their Crossref records. The answer
+   (confirmed / candidate / not found / lookup failed, with each source's answer and time) goes to
+   `bib.published` through `bib_store.record_published`; a check in which a source failed never replaces a
+   stronger earlier answer. The user switches (`POST /api/papers/{pid}/bib/accept-published`).
 5. **Export**: concatenate `bib.raw` of papers in a folder (optionally with subfolders), sorted by key.
 
 ## AI layer (`ai/`)
@@ -98,11 +109,23 @@ Title/authors/year/venue are derived from `bib.raw` whenever a record is applied
 - `providers.py`: `Provider.stream(system, messages, images) -> async iterator` of
   `{"t":"delta"|"status"}`. CLI providers spawn a process per request, write the prompt to stdin and parse
   stdout:
-  - Claude: `claude -p --output-format stream-json --verbose --include-partial-messages [--model] [lean flags] [extra]`.
-    `lean` = short `--system-prompt`, `--tools ""` (or `Read` with images), `--strict-mcp-config`,
-    `--no-session-persistence`. (`--bare` is not used: it ignores OAuth logins.)
+  - Claude: `claude -p --output-format stream-json --verbose --include-partial-messages --no-session-persistence
+    [--model] [--effort] [lean flags] [extra]`. A call never leaves a session behind (each runs in a new temporary
+    folder). `lean` = short `--system-prompt`, `--tools ""` (or `Read` with images), `--strict-mcp-config`.
+    (`--bare` is not used: it ignores OAuth logins.)
   - Custom: any command (`{model}` substituted) that reads stdin and prints the answer.
-  - Anthropic / OpenAI-compatible: HTTP SSE streaming.
+  - Anthropic / OpenAI-compatible: HTTP SSE streaming. Anthropic gets `output_config.effort` when one is set;
+    OpenAI-compatible servers get no effort parameter.
+- `catalog.py`: one spec per connection kind (binary, fixed arguments, prompt on stdin or as an argument, model
+  and effort flags, a seed model list with effort levels per model, an optional discovery command and parser,
+  a sign-in status command, an install link) and the templates "add connection" offers. A plain-text CLI needs
+  only a spec (`SpecCLI`). Programs are found on PATH, then in the usual install folders, then at a typed full
+  path; sign-in is the status command's exit code or unknown. Model lists: discovery laid over the seed (seed on
+  failure or timeout), Anthropic `GET /v1/models` (effort levels from `capabilities.effort`), OpenAI-compatible
+  `GET /models`, the ChatGPT sign-in's own list; kept in memory for 5 minutes, at most 32 lists. Detection and
+  lists run only when Settings asks (opening, refresh), never in the background.
+- `features.py`: a job carries its feature; `provider_conf()` lays `feature_models[feature]` (model, effort; empty =
+  the connection's) over the connection, unless Jev routed a chat to another connection.
 - `chatgpt.py`: ChatGPT plan usage via Sign in with ChatGPT, as documented for open-source / locally run apps
   (developers.openai.com/siwc/token-sharing-open-source). No CLI binary.
   - Sign-in: authorize at `auth.openai.com/api/accounts/authorize` with `client_id=dynamic_agent_client`,
@@ -131,8 +154,44 @@ Title/authors/year/venue are derived from `bib.raw` whenever a record is applied
   lock key). `run_job` returns the finished result; `stream_job` yields events then `done`. Finish callbacks
   write caches (`ai/*.json`) or append chat turns. Paper context = page-tagged text (`[p.N]`), capped at
   ~180k chars.
-- `jev.py`: decision calls through `POST https://openrouter.ai/api/alpha/decisions`
-  (`noul` same-paper check, `choice` light/strong routing).
+- `decisions.py`: Decision APIs. The questions (`same_work`, `published_version`, `difficulty`) are defined
+  once; an adapter per API translates them: OpenRouter `POST /api/alpha/decisions` (questions keyed by name,
+  `noul`/`choice`, any model it lists under `output_modalities=decisions`) and OpenAI `POST /v1/decisions`
+  (a `questions` array, `predicate`/`choice`, `gpt-6-luna`). Answers become a probability or a choice; a
+  refusal, a missing or malformed answer is "not answered" and raises `NotAnswered`, so the resolver leaves the
+  match to the user without a score. Settings: `decisions.verify` / `decisions.route` (`api` "" follows the
+  older `jev` section, "off", "openrouter", "openai"); keys from `decisions.<api>.api_key`, then (OpenRouter)
+  `jev.api_key`, then an AI connection on the same host, then the API's environment variable. Never another
+  API's key, and never another API after a failure. The resolver gets two hooks from `service.make_resolver`: `verify` ("same work", grey-zone dblp hits) and
+  `verify_published` ("is the published version of": grey-zone hits in the published-version check, and a DOI
+  candidate whose record passed the title/first-author check). A hit whose authors disagree is never asked; the
+  answer is kept as `jev_p` / `verified_by` and as published-version evidence (source `decision`, kind `verified`). Nothing is
+  asked when our paper has no author list (the author check can't be made) or when the authors' own DOI on arXiv
+  names another work. Live (2026-12-11, OpenRouter, 16 labelled pairs, threshold 0.9): Jev and Gemini Decision 1
+  made no false accept; on "published version" Jev accepted 5 of 6 true pairs and Gemini Decision 1 4 of 6, and
+  Jev's 0.89 for a journal extension shows why code checks gate every accept (docs/LIVE_CHECKS.md). The OpenAI
+  adapter follows OpenAI's documentation but has not been run live yet. `scripts/eval_decisions.py` runs the labelled pairs in
+  `tests/fixtures/decisions/` live and prints false-accept and abstain rates; `--choices` runs the choice set
+  (`choices.json`: which of several records is our paper, or none). Live (2026-12-11, OpenRouter, 8 cases, 0.9):
+  Jev and Gemini Decision 1 gave a probability with every pick, 5/5 right, 0 false picks; both picked the
+  Dropout journal paper for its arXiv report below the threshold (0.70, 0.83).
+- `review.py` (backend root): the decision API over a finished lookup, used only when a Decision API is set for
+  verification and only from interactive lookups (`resolve_bib`: the BibTeX panel, importing a paper; never the
+  bulk .bib import, the published-version check or reference lookups). From `Resolver.considered` /
+  `Resolved.match` it makes one state per paper, `bib.review` in meta.json (lookup state, not bibliographic data):
+  `check` (code settled on one record found by title), `choose` (several records, or the only one not taken),
+  `doubted`, `confirmed`, `kept`, `picked`, `settled_by_id` (the paper's own DOI or arXiv id, every source
+  answering: never asked), `unavailable` (a source failed and the entry is a fallback or none: couldn't ask, with
+  `lookup_error`, never shown as settled). It keeps
+  the paper's own metadata at lookup time (`ours`), what the model compares with. `decisions.choose()` asks
+  `which_record`, a choice over opaque values `c1`…`cN` and `none` that code maps back to dblp keys; only records
+  whose authors agree are offered, and a pick is taken only at or above the threshold (no probability: never) and
+  after `_agrees` on its record, fetched within the lookup's dblp budget. The user's actions (check, keep, let the
+  model decide, use, revert) are endpoints that change entries only through `bib_store` from records fetched again.
+  A record the user chose is pinned (`bib_store.pinned`: bib.json `match.found_by` is `user` or `published_check`;
+  Keep as is sets it through `bib_store.pin_choice`, keeping code's way as `code_found_by`). `resolve_bib` then
+  skips the decision layer and keeps the record (refreshed when the lookup lands on it again); a different find is
+  added to the list (`review.offer_newer`, `bib.review.newer`). `POST /bib/resolve?fresh=true` drops the pin.
 
 ## HTTP API
 
@@ -145,6 +204,7 @@ POST    /api/import {query, folder}           POST /api/import/upload (multipart
 POST    /api/papers/{pid}/bib/resolve         PUT /api/papers/{pid}/bib {raw, use_raw_key}
 PUT     /api/papers/{pid}/bib/key {key}       POST /api/papers/{pid}/bib/check-upgrade
 POST    /api/papers/{pid}/bib/accept-dblp {key}
+POST    /api/papers/{pid}/bib/accept-published
 POST    /api/bib/check-upgrades               GET /api/export.bib?folder=&include_sub=
 GET/PUT /api/papers/{pid}/annotations
 GET     /api/papers/{pid}/ai                  cached summary3 / summary / highlights / translation notes
@@ -156,6 +216,10 @@ POST    /api/papers/{pid}/translation/export  write translation.md      DELETE /
 GET/POST /api/papers/{pid}/chats              DELETE /api/papers/{pid}/chats/{cid}
 POST    /api/papers/{pid}/chats/{cid}         non-streaming chat turn
 POST    /api/papers/{pid}/chats/{cid}/stream  NDJSON chat turn
+GET     /api/decisions                        Decision APIs, key source per API (never the key), effective choices
+GET     /api/decisions/models?api=            decision models the API lists now (OpenRouter), else the known ones
+POST    /api/papers/{pid}/bib/review/check | keep | decide | revert   the match check / the candidate list (review.py)
+POST    /api/papers/{pid}/bib/review/use      take a listed record {key}
 POST    /api/providers/preview                exact command line for a (possibly unsaved) CLI provider
 GET     /api/papers/{pid}/references          the paper's bibliography (from its PDF, cached)
 POST    /api/papers/{pid}/references/{i}/lookup | add   resolve one entry / add it to the library
@@ -200,9 +264,11 @@ extra `snowlit[mcp]`.
 - `PdfView.tsx` (rendering): lazy page rendering; highlights mapped onto pdf.js text items by squashed-text matching
   (`computeRanges`) and drawn through `customTextRenderer`.
 - `BibPanel.tsx`: status badges, candidate/upgrade cards, raw BibTeX, edit, key rename, history.
-- `Settings.tsx`: connection, library, Jev, server token; `AISettings.tsx`: ChatGPT account block, provider rows
-  with readiness badges (expand to edit, presets, command preview, test, rename, delete), add-connection picker,
-  feature→provider map.
+- `Settings.tsx`: the settings dialog shell (section sidebar, search, save on change: one PUT per change with only
+  the changed keys, text fields on blur/Enter, Esc restores). `settings/ui.tsx`: the row, fold and segmented
+  control every section uses; `settings/sections.tsx`: general, library, reading, BibTeX, extension, server
+  connection. `AISettings.tsx`: AI connections (ChatGPT account block, provider rows with readiness badges, add-
+  connection picker, command-line programs), AI per feature, token usage; `DecisionSettings.tsx`: the Decision API.
 
 ## Extension
 

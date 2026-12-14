@@ -65,7 +65,7 @@ def test_chat_refuses_without_calling_the_model(app, monkeypatch):
     tc, server = app
     pid = server.lib().create_paper({"title": "T"}, make_pdf())["id"]
     called = []
-    monkeypatch.setattr(F, "get_provider", lambda cfg, name: called.append(name) or pytest.fail("model called"))
+    monkeypatch.setattr(F, "make_provider", lambda conf: called.append(conf) or pytest.fail("model called"))
     cid = tc.post(f"/api/papers/{pid}/chats").json()["id"]
     c = tc.post(f"/api/papers/{pid}/chats/{cid}", json={"message": "인용 키를 sam으로 바꿔줘"}).json()
     last = c["messages"][-1]
@@ -88,7 +88,7 @@ def test_every_prompt_starts_with_the_rule(app, monkeypatch):
             seen.append(system)
             yield {"t": "delta", "text": "ok"}
 
-    monkeypatch.setattr(F, "get_provider", lambda cfg, name: Spy())
+    monkeypatch.setattr(F, "make_provider", lambda conf: Spy())
     for kind, body in [("summary3", None), ("summary", None), ("highlights", None),
                        ("explain", {"text": "x", "page": 1}), ("translate", {"text": "x", "page": 1})]:
         assert tc.post(f"/api/papers/{pid}/ai/{kind}", json=body or {}).status_code == 200
@@ -143,15 +143,15 @@ def test_bib_files_carry_the_notice(tmp_path):
 def test_chat_says_when_the_router_could_not_be_asked(app, monkeypatch):
     tc, server = app
     from snowlit import config
-    from snowlit.ai import jev
+    from snowlit.ai import decisions
     c = config.load()
     c["jev"].update(enabled=True, route_chat=True)
     config.save(c)
     server._state.clear()
 
     async def down(*a, **k):
-        raise jev.JevError("Jev 503: unavailable")
-    monkeypatch.setattr(jev, "route", down)
+        raise decisions.DecisionError("Jev 503: unavailable")
+    monkeypatch.setattr(decisions, "route", down)
     pid = server.lib().create_paper({"title": "T"}, make_pdf())["id"]
     cid = tc.post(f"/api/papers/{pid}/chats").json()["id"]
     lines = tc.post(f"/api/papers/{pid}/chats/{cid}/stream", json={"message": "What is this paper about?"}).text

@@ -46,6 +46,23 @@ def test_library_text_bibtex_and_card(snowlit):
     assert run(M.get_ai_results(f, pid))["summary3"]["provider"] == "echo"
 
 
+def test_card_and_results_show_kept_explanations(snowlit):
+    f, server = snowlit
+    pid = server.lib().create_paper({"title": "T"}, make_pdf())["id"]
+    assert "Reader's explanations" not in run(M.paper_card(f, pid))
+    async def explain():
+        await f.c.post(f"/api/papers/{pid}/ai/explain", json={"text": "A promptable model.", "page": 2})
+        await f.c.post(f"/api/papers/{pid}/ai/explain", json={"text": "(region)", "page": 3, "image": "aGk=",
+                                                               "rect": [0.1, 0.1, 0.5, 0.2]})
+    run(explain())
+    card = run(M.paper_card(f, pid))
+    assert '## Reader\'s explanations' in card and '### p. 2: "A promptable model."' in card
+    assert "### p. 3: a captured region" in card and card.index("p. 3:") < card.index("p. 2:")  # newest first
+    assert "explanations" not in card.split("Missing:")[-1]
+    items = run(M.get_ai_results(f, pid))["explanations"]["items"]
+    assert [e["page"] for e in items] == [2, 3] and items[0]["provider"] == "echo"
+
+
 def test_ask_keeps_one_conversation(snowlit):
     f, server = snowlit
     pid = server.lib().create_paper({"title": "T"}, make_pdf())["id"]

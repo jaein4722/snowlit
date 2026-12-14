@@ -2,7 +2,7 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayou
 import { Document, Outline, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
 import "react-pdf/dist/Page/AnnotationLayer.css";
-import type { EqRegion, Highlight, PageBlocks } from "./api";
+import type { Answered, EqRegion, Highlight, PageBlocks } from "./api";
 import Markdown from "./Markdown";
 import { t } from "./i18n";
 
@@ -188,7 +188,7 @@ const PdfView = forwardRef<PdfHandle, {
    * paragraph shows its translation next to it */
   /** translation view: off, the translated PDF (overlay: `url` is then the translated file and pages being read get
    * translated), or one paragraph at a time on hover */
-  transMode?: "off" | "overlay" | "hover"; paraWho?: (provider?: string) => string;
+  transMode?: "off" | "overlay" | "hover"; paraWho?: (stored?: Answered) => string;
   /** a page's paragraphs were just translated (the translated PDF can be reloaded) */
   onPageTranslated?: (n: number) => void;
   /** the page's paragraph boxes (and translation if cached): no AI */
@@ -387,7 +387,10 @@ const PdfView = forwardRef<PdfHandle, {
           const marks = p.querySelectorAll<HTMLElement>("mark.hl");
           for (const m of Array.from(marks)) {
             if (key.startsWith(squash(m.textContent || "").slice(0, 10)) && m.textContent!.length > 3) {
-              m.scrollIntoView({ block: "center", behavior: "smooth" });
+              // Scroll the PDF box only: scrollIntoView would also scroll the page's text layer (overflow
+              // hidden is still scrollable), which leaves every mark on the page off its printed line.
+              const top = m.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+              el.scrollTo({ top: top - el.clientHeight / 2, behavior: "smooth" });
               m.classList.add("flash"); setTimeout(() => m.classList.remove("flash"), 1500);
               break;
             }
@@ -642,7 +645,7 @@ const PdfView = forwardRef<PdfHandle, {
   return (
     <div className="pdf-box" ref={box} onMouseUp={handleMouseUp}
       onClick={(e) => {
-        const m = (e.target as HTMLElement).closest<HTMLElement>("mark.hl-tr");
+        const m = (e.target as HTMLElement).closest<HTMLElement>("mark.hl-tr, mark.hl-ex");
         if (m && onNote && !String(window.getSelection() || "").trim()) onNote(m.dataset.hl!, m.getBoundingClientRect());
       }}
       onPointerDownCapture={(e) => { pointer.current = { x: e.clientX, y: e.clientY }; }}
@@ -692,7 +695,7 @@ const PdfView = forwardRef<PdfHandle, {
               : !d || !d.items || st === "busy" ? <p className="muted"><span className="spin" /> {t("reader.paraLoading")}</p>
               : text ? <Markdown text={text} /> : <p className="muted">{t("reader.paraMissing")}</p>}
             <div className="row between">
-              {d?.items && paraWho ? <div className="who">{paraWho(d.provider)}</div> : <span />}
+              {d?.items && paraWho ? <div className="who">{paraWho(d)}</div> : <span />}
               {(st === "failed" || (d?.items && st !== "busy")) &&
                 <button className="link" onClick={() => translatePage(para.n, true)}>{t("reader.paraRetry")}</button>}
             </div>

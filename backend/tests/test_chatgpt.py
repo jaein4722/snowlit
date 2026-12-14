@@ -231,7 +231,7 @@ def test_sign_in_moves_from_the_old_token_file(fake):
     old.parent.mkdir(parents=True, exist_ok=True)
     old.write_text(json.dumps({"client_id": ISSUED, "host_id": "urn:uuid:x"}), encoding="utf-8")
     assert G.auth().status()["registered"]
-    assert json.loads(_SignIn().read_text())["client_id"] == ISSUED and not old.exists()
+    assert json.loads(_SignIn().read_text(encoding="utf-8"))["client_id"] == ISSUED and not old.exists()
 
 
 def test_clock_skew_and_earliest_refresh(fake):
@@ -405,3 +405,15 @@ def test_saved_settings_from_before_codex_light_still_run_equations(tmp_path, mo
     path.write_text(json.dumps({"providers": {"codex": {"type": "chatgpt"}}, "features": {"equation": "codex"}}), encoding="utf-8")
     cfg = config.load()
     assert cfg["features"]["equation"] == "codex" and "codex-light" not in cfg["providers"]  # a choice is kept
+
+
+def test_completed_event_reports_usage_and_the_model(fake):
+    asyncio.run(sign_in(fake))
+    fake.responses.append((200, sse(
+        {"type": "response.output_text.delta", "delta": "Hi"},
+        {"type": "response.completed", "response": {"status": "completed", "model": "gpt-6.1-sol-2026",
+                                                    "usage": {"input_tokens": 120, "output_tokens": 9}}})))
+    evs = collect(make_provider({"type": "chatgpt", "model": "@light"}))
+    assert [e for e in evs if e["t"] == "usage"] == [{"t": "usage", "input": 120, "output": 9, "model": "gpt-6.1-sol-2026"}]
+    evs = collect(make_provider({"type": "chatgpt", "model": "gpt-6-luna"}))  # no usage in the event: unknown
+    assert [e for e in evs if e["t"] == "usage"] == [{"t": "usage", "input": None, "output": None, "model": "gpt-6-luna"}]

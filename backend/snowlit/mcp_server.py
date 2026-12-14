@@ -24,7 +24,7 @@ from . import config
 CARD_TEMPLATE = Path(__file__).parent / "templates" / "paper_card.md"
 TOOLS = ["search_papers", "list_folders", "get_paper", "import_paper", "read_text", "get_bibtex",
          "export_bibtex", "resolve_bibliography", "list_references", "lookup_reference", "add_reference",
-         "get_ai_results", "summarize", "generate_highlights", "ask_paper", "paper_card"]
+         "get_ai_results", "summarize", "generate_highlights", "ask_paper", "paper_card", "get_usage"]
 
 
 class SnowlitUnavailable(RuntimeError):
@@ -135,7 +135,7 @@ async def add_reference(f: Snowlit, paper_id: str, index: int) -> dict:
 def _ai(x: dict | None) -> dict | None:
     if not x:
         return None
-    return {k: x.get(k) for k in ("text", "items", "provider") if x.get(k) is not None}
+    return {k: x.get(k) for k in ("text", "items", "provider", "model", "effort") if x.get(k) is not None}
 
 
 async def get_ai_results(f: Snowlit, paper_id: str) -> dict:
@@ -157,11 +157,28 @@ async def ask_paper(f: Snowlit, paper_id: str, question: str, chat_id: str = "")
         chat_id = (await f.call("POST", f"/api/papers/{paper_id}/chats"))["id"]
     chat = await f.call("POST", f"/api/papers/{paper_id}/chats/{chat_id}", json={"message": question})
     last = (chat.get("messages") or [{}])[-1]
-    return {"chat_id": chat_id, "answer": last.get("content", ""), "provider": last.get("provider")}
+    return {"chat_id": chat_id, "answer": last.get("content", ""),
+            **{k: last.get(k) for k in ("provider", "model", "effort") if last.get(k)}}
+
+
+def _explanations(ai: dict, limit: int = 10) -> str:
+    """Passages the reader asked the AI to explain in Snowlit, newest first (kept with the paper)."""
+    items = ((ai.get("explanations") or {}).get("items") or [])[::-1][:limit]
+    if not items:
+        return ""
+    def one(e: dict) -> str:
+        where = f"p. {e['page']}" if e.get("page") else "page ?"
+        quote = (e.get("source") or "").strip().replace("\n", " ")
+        what = f"\"{quote[:300]}{'…' if len(quote) > 300 else ''}\"" if quote else "a captured region (figure/table/equation)"
+        answer = (e.get("text") or "").strip()
+        return (f"### {where}: {what}\n\n{answer[:1500]}{' …' if len(answer) > 1500 else ''}"
+                f"\n\n(explained by {e.get('provider') or '?'})")
+    return "## Reader's explanations\n\n" + "\n\n".join(one(e) for e in items) + "\n\n"
 
 
 async def paper_card(f: Snowlit, paper_id: str, generate: bool = False) -> str:
-    """The paper as one Markdown card: metadata, BibTeX, 3-line summary, summary, highlights."""
+    """The paper as one Markdown card: metadata, BibTeX, 3-line summary, summary, highlights, and the
+    explanations the reader kept (if any)."""
     p = await get_paper(f, paper_id)
     bib = await get_bibtex(f, paper_id) if p["bib"]["status"] != "unresolved" else ""
     ai = (await f.call("GET", f"/api/papers/{paper_id}/ai"))
@@ -185,9 +202,19 @@ async def paper_card(f: Snowlit, paper_id: str, generate: bool = False) -> str:
         summary3=s3 or "(not generated)", summary=s or "(not generated)",
         highlights="\n".join(f"- [{h.get('category', '')}] {h.get('text', '')}" + (f" (p. {h['page']})" if h.get("page") else "")
                              for h in items[:20]) or "(not generated)",
+        explanations=_explanations(ai),
         notes=("Missing: " + ", ".join(missing) + ". `paper_card(generate=true)` or `summarize` creates them "
                "with the user's AI connection.") if missing else ("Generated now: " + ", ".join(made) if made else ""),
     ).rstrip() + "\n"
+
+
+async def get_usage(f: Snowlit, period: str = "") -> dict:
+    u = await f.call("GET", "/api/usage")
+    if period:
+        if period not in ("this_month", "last_month", "all_time"):
+            raise ValueError("period is this_month, last_month or all_time (empty = all three)")
+        return {"month": u["months"].get(period), **u[period]}
+    return {k: u[k] for k in ("months", "this_month", "last_month", "all_time")}
 
 
 # ---------------- MCP wiring ----------------
@@ -205,23 +232,32 @@ _DESCRIPTIONS = {
                   "(preset: compact | standard | extended | custom; empty = the user's setting).",
     "export_bibtex": "A .bib file for the whole library or one folder.",
     "resolve_bibliography": "Look the paper up again in dblp/Crossref/arXiv (deterministic code; keeps the "
-                            "citation key). Use when the BibTeX is missing or marked unresolved.",
+                            "citation key, and keeps a record the user chose, only offering a different find to "
+                            "them). Follows the user's decision-model settings: if they turned on checking every "
+                            "match or choosing among candidates, this call may ask their decision model (logged "
+                            "and billed to them). Use when the BibTeX is missing or marked unresolved.",
     "list_references": "The paper's own bibliography as printed in its PDF (index, number, page, text).",
     "lookup_reference": "Identify one bibliography entry (by index from list_references) in dblp/Crossref/arXiv.",
     "add_reference": "Add one bibliography entry (by index) to the user's library, if it can be verified; the "
                      "record comes from dblp/Crossref/arXiv, never from the caller.",
-    "get_ai_results": "Cached AI results for a paper (3-line summary, detailed summary, highlights). Never runs AI.",
+    "get_ai_results": "Cached AI results for a paper (3-line summary, detailed summary, highlights, translated "
+                      "selections, and explanations of passages or regions the reader asked for, with page). "
+                      "Never runs AI.",
     "summarize": "Make (or return the cached) summary with the user's own AI connection: kind='summary3' "
                  "(three lines) or 'summary' (detailed). Uses the user's AI quota; refresh=true regenerates.",
     "generate_highlights": "Make (or return the cached) AI highlights: key sentences tagged contribution/method/"
                            "result/limitation, each found verbatim in the paper. Uses the user's AI quota.",
     "ask_paper": "Ask a question about a paper; the user's AI answers from the whole paper with page citations. "
                  "Pass the returned chat_id to continue the same conversation instead of starting new ones.",
-    "paper_card": "One Markdown card for a paper: metadata, BibTeX, 3-line summary, detailed summary, highlights. "
-                  "Shows cached parts only unless generate=true, which makes the missing ones with the user's AI.",
+    "paper_card": "One Markdown card for a paper: metadata, BibTeX, 3-line summary, detailed summary, highlights, "
+                  "and the explanations the reader kept. Shows cached parts only unless generate=true, which makes the missing ones with the user's AI.",
+    "get_usage": "Token usage of the user's AI connections on this machine (period: this_month | last_month | "
+                 "all_time; empty = all three): calls, input and output tokens and seconds, by connection and model "
+                 "and by feature. input/output are null when the provider reported no tokens; `unknown` counts "
+                 "such calls. The log never leaves the machine.",
 }
 _READ_ONLY = {"search_papers", "list_folders", "get_paper", "read_text", "get_bibtex", "export_bibtex",
-              "list_references", "get_ai_results"}
+              "list_references", "get_ai_results", "get_usage"}
 
 
 def build(snowlit: Snowlit):

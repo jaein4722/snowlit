@@ -2,12 +2,116 @@
 
 ## Unreleased
 
+- Decision APIs as a pluggable verifier: the check of near-matching dblp records and the chat router can use
+  OpenRouter's Decisions API (Jev, Gemini Decision 1 and the other decision models it lists) or OpenAI's
+  Decisions API (`gpt-6-luna`), still off by default. A refused or missing answer is no longer counted as a
+  "no" score: the record is left for you with the reason. Existing Jev settings keep working.
+- AI settings have a "Decision API" part: off, OpenRouter or OpenAI, with a model list and where the key comes
+  from, chosen separately for checking dblp matches and for routing chat questions. It replaces the Jev settings
+  under Advanced; the chat panel says which model routes.
+- A close dblp title that the decision model accepts must still have matching authors (and identifiers); the
+  model is not asked when the authors already disagree. With a Decision API on, a possible published version
+  whose record matches the paper's title and first author can be confirmed by the model ("is the published
+  version of"); its answer is kept with the other evidence and never written into the entry.
+- "Check for a published version" now asks arXiv (the authors' DOI, journal reference, "accepted at …") and
+  Crossref (publishers' preprint links) as well as dblp. The BibTeX panel says whether a published version is
+  confirmed, possible, not found in the sources asked, or could not be checked, whether it is the version of
+  record or an accepted manuscript, and what each source said and when. A version found by DOI can be used too.
+- Settings is redesigned: a sidebar of sections with a search box, one section at a time, every setting a row with
+  a one-line description, and advanced options folded inside their section. Each change saves as you make it
+  (text fields when you leave them, the library folder after a confirmation); the Save button is gone.
+- Renaming an AI connection keeps its saved API key (it used to be dropped).
+- A saved API key goes only to the address it was saved for. Changing a connection's address or kind clears its
+  saved key unless a new one is typed with it (the row says so), and Test and the model list never send the
+  saved key to an address still being typed. A failed connection test is logged as failed in token usage.
+- The library moves to format 3 (`bib.json` version 3) when this version first opens it; every changed file is
+  backed up to `backups/` first. Update Snowlit on every device that shares the library: older versions open
+  it read-only.
+- A library, or a paper, written by a newer Snowlit opens read-only with a banner saying why, instead of losing
+  what this version doesn't know when it writes. AI features whose answer would be kept say so before asking the
+  model, so no usage is spent on it.
+- Import a `.bib` you already cite from (library toolbar, "Import .bib"): a preview lists what each entry
+  would become — a new paper with a record from dblp/Crossref/arXiv, a new paper kept as you wrote it, already in
+  the library under the same or another key, or a conflict — and you choose per entry. Your citation keys are
+  kept; a paper already in the library keeps its key unless you choose to rename it. Entries are looked up one
+  at a time, paced; arXiv PDFs are fetched only if you ask.
+- The same dialog checks a `.tex` file: it lists the citation keys missing from the library, and those whose
+  paper is there under another key.
+- The BibTeX panel has a folded "How this was matched" section: how the record was found (DOI, arXiv id, title
+  search, author list, or your own choice), its title similarity and author check, the decision model's answer
+  when one was asked, and the other dblp records looked at with why each was not taken.
+- With a Decision API set for checking matches, the BibTeX panel's "How this was matched" and the library list
+  (a "Check needed" badge that opens under the row) ask you about a lookup: a match code settled on by title can be
+  checked with the decision model ("Check with <model>", or "Keep as is"); below the threshold the entry stays,
+  marked, with the other records and a way back. When several dblp records could be the paper (the GAN preprint:
+  its CACM 2020 article and the NIPS 2014 "Generative Adversarial Nets"), they are listed with title, venue, year,
+  similarity, author check and how each was found, to "Use", or to "Let <model> decide" with a choice question
+  that includes "none of these". Two settings, off by default, check every match and choose among several
+  automatically. A pick is taken only if its authors and identifiers check out and its probability clears the
+  threshold; a match by the paper's own DOI or arXiv id is never asked about, and the bulk .bib import asks no
+  model. Every call is in the usage log as "verify". When a source couldn't be reached (dblp timing out) and the
+  entry is only a fallback, the panel and the row say so with the reason and "Look up again", rather than
+  showing it as settled by the paper's own id. A record the model picked at your request says so.
+- A record you chose (Use, Keep as is, a pick you asked the decision model for, or the published version you
+  switched to) is kept like the citation key: looking the paper up again offers a different find in the list
+  instead of writing it, and "Look up again from scratch" drops the choice.
+- A DOI that came from a record Snowlit matched (or you picked) is no longer taken for the paper's own DOI, so
+  "Look up again" starts from the paper itself instead of going back to that record. Libraries from 0.2 are
+  read the same way without being rewritten.
+- "Look up again" searches with the paper's own title (from arXiv, the PDF or what you entered), not the title
+  of the record matched or picked before, so an earlier choice no longer wins the next lookup. "How this was
+  matched" says which title was searched with. Papers added before this version use their arXiv title.
+- A record found by its title alone (dblp or Crossref) is taken only when its authors agree with the paper's and
+  it doesn't contradict a DOI or arXiv id the paper already has. A decision model can't override a DOI mismatch.
+- "Check for a published version" also looks at a published record with a changed title when dblp's copy of the
+  preprint matches exactly. A close record nobody confirmed is shown as a possible published version, and a source
+  that couldn't be asked is shown as such instead of "not found".
+- Changing a paper's arXiv id, DOI or title drops the published version and candidates found for the old ones.
+- A library that turns read-only mid-session no longer makes reading text or references fail, and a paper
+  written by a newer Snowlit (also in the trash) is never migrated. Papers the format 3 migration had to skip
+  are listed by `/api/health`, and their 0.2 published-version answer is still shown.
+- Looking a paper up by its arXiv id alone compares author lists again, so a same-title paper by other people is
+  no longer offered. A re-lookup never replaces a published entry with the preprint.
+- With the decision API on, Snowlit also looks at the dblp records by the paper's own authors, so a published
+  version whose title changed is seen.
+- Snowlit asks arXiv at most once every 3 seconds, Crossref one request at a time and dblp once a second;
+  checking every preprint asks arXiv once for all of them. A dblp request that takes more than 10 seconds is
+  given up with a note, so a lookup moves on instead of hanging.
+- Library bulk actions: check papers (Shift+click for a range, Cmd/Ctrl+A or the header box for all, Esc to
+  clear), then move them to the trash with one undo, add them to a folder or remove them from the current one,
+  or export or copy their BibTeX. Dragging a checked paper onto a folder takes all checked papers. In the trash,
+  restore them or delete them forever.
+- Delete and other destructive buttons in lists show their label again instead of a blank filled block.
+- In the library, a paper's title is a link, so papers open from the keyboard; row actions appear when the row has
+  focus, and each row's checkbox is always shown.
+- Explanations are kept with the paper (`ai/explanations.json`): the Highlights panel lists them with page,
+  quote and answer (click to jump, delete), explained text gets a light dotted underline (can be hidden), and
+  explaining the same passage again shows the saved answer without asking the AI, with "explain again" to
+  replace it. A captured region is kept by its rectangle, not the image. The MCP paper card shows them too.
+- Restoring papers from the trash says when a paper came back with a new citation key because another paper
+  took its old one, naming both keys.
 - Concurrent edits survive slow lookups and AI requests. Citation keys stay reserved in the trash, and replacing a PDF clears results derived from its previous contents.
 - Automatic trash expiry waits for a readable deletion timestamp. Replacing a PDF keeps corrected LaTeX for matching equation regions, and a failed PDF write preserves the previous paper and its corrections.
 - Snowlit opens incompatible or incomplete synced libraries read-only and keeps papers readable while settings are saved. Launch overrides stay local to the running server, and the local API checks browser origins.
 - PDFs open even when the system associates `.mjs` files with plain text, which can prevent the PDF viewer
   from starting on Windows. The reader now explains common loading failures and hides the page counter until
   it knows the page count.
+- Each AI feature can pick its own model and reasoning effort from its connection's model list, on top of the
+  connection's own settings; Settings shows which connection, model and effort answer each feature.
+- Connections list their models: the Claude CLI's models with their effort levels, the Anthropic and
+  OpenAI-compatible APIs' model lists, and the ChatGPT account's models. The Claude CLI and the Anthropic API
+  get a reasoning effort setting.
+- Settings lists the command-line programs on this computer, installed and not installed (with an install link),
+  and whether the Claude CLI is signed in. Programs are also found in the usual install folders when they are
+  not on PATH.
+- The Claude CLI no longer leaves a saved session behind for each request, also outside lean mode.
+- Token usage log: every AI call is counted on this computer (feature, connection, model, effort, input and output
+  tokens as the provider reports them, time taken), in `usage.jsonl` next to the settings, never in the library
+  and never sent anywhere. AI settings show this month, last month and all time by connection and model and by
+  feature; calls without a token report show as unknown, not 0. A cost column appears when a provider reports
+  cost (OpenRouter's Decisions API does). MCP agents can read it with `get_usage`.
+- Summaries, chat answers, highlights, translations and selection translations keep the model and effort that
+  answered, and the reader's "who answered" line shows them from the saved answer instead of today's settings.
 
 ## 0.2.1 - 2026-12-11
 

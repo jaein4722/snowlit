@@ -1,0 +1,164 @@
+{
+ "about": "Made-up answers in the documented response shape, not a live recording.",
+ "api": "openrouter",
+ "model": "~typesafe/jev-latest",
+ "set": "choices",
+ "responses": {
+  "sam-vs-sam2": {
+   "which_record": {
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c2",
+      "confidence": 0.9,
+      "probabilities": {
+       "c2": 0.95,
+       "c1": 0.025,
+       "none": 0.025
+      }
+     }
+    },
+    "usage": {
+     "input_tokens": 520,
+     "output_tokens": 21,
+     "cost": 2.2e-05
+    }
+   }
+  },
+  "gan-vs-same-title": {
+   "which_record": {
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c2",
+      "confidence": 0.9,
+      "probabilities": {
+       "c2": 0.93,
+       "c1": 0.035,
+       "none": 0.035
+      }
+     }
+    },
+    "usage": {
+     "input_tokens": 520,
+     "output_tokens": 21,
+     "cost": 2.2e-05
+    }
+   }
+  },
+  "attention-vs-not": {
+   "which_record": {
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c2",
+      "confidence": 0.9,
+      "probabilities": {
+       "c2": 0.97,
+       "c1": 0.015,
+       "none": 0.015
+      }
+     }
+    },
+    "usage": {
+     "input_tokens": 520,
+     "output_tokens": 21,
+     "cost": 2.2e-05
+    }
+   }
+  },
+  "ddpm-vs-improved": {
+   "which_record": {
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c1",
+      "confidence": 0.9,
+      "probabilities": {
+       "c1": 0.62,
+       "c2": 0.19,
+       "none": 0.19
+      }
+     }
+    },
+    "usage": {
+     "input_tokens": 520,
+     "output_tokens": 21,
+     "cost": 2.2e-05
+    }
+   }
+  },
+  "faster-none": {
+   "which_record": {
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "none",
+      "confidence": 0.9,
+      "probabilities": {
+       "none": 0.81,
+       "c1": 0.095,
+       "c2": 0.095
+      }
+     }
+    },
+    "usage": {
+     "input_tokens": 520,
+     "output_tokens": 21,
+     "cost": 2.2e-05
+    }
+   }
+  },
+  "deeplab-none": {
+   "which_record": {
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c1",
+      "confidence": 0.9,
+      "probabilities": {
+       "c1": 0.55,
+       "none": 0.45
+      }
+     }
+    },
+    "usage": {
+     "input_tokens": 520,
+     "output_tokens": 21,
+     "cost": 2.2e-05
+    }
+   }
+  },
+  "dropout-none": {
+   "which_record": {
+    "answers": {
+     "which_record": {
+      "type": "refusal"
+     }
+    },
+    "usage": {
+     "input_tokens": 500,
+     "output_tokens": 0,
+     "cost": 2e-05
+    }
+   }
+  },
+  "wgan-renamed": {
+   "which_record": {
+    "answers": {
+     "which_record": {
+      "type": "choice",
+      "choice": "c1",
+      "confidence": 0.9
+     }
+    },
+    "usage": {
+     "input_tokens": 520,
+     "output_tokens": 21,
+     "cost": 2.2e-05
+    }
+   }
+  }
+ },
+ "errors": {}
+}

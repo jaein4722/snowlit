@@ -1,0 +1,361 @@
+{
+ "_about": "Recorded 2026-12-11 from export.arxiv.org and api.crossref.org (reference lists and long author lists trimmed).",
+ "arxiv": {
+  "1207.7214": "<?xml version='1.0' encoding='UTF-8'?>\n<feed xmlns:opensearch=\"http://a9.com/-/spec/opensearch/1.1/\" xmlns:arxiv=\"http://arxiv.org/schemas/atom\" xmlns=\"http://www.w3.org/2005/Atom\">\n  <id>https://arxiv.org/api/RQeRvxh356dStAoRSsLA7ohlNO4</id>\n  <title>arXiv Query: search_query=&amp;id_list=1207.7214&amp;start=0&amp;max_results=10</title>\n  <updated>2026-12-11T05:47:02Z</updated>\n  <link href=\"https://arxiv.org/api/query?search_query=&amp;start=0&amp;max_results=10&amp;id_list=1207.7214\" type=\"application/atom+xml\"/>\n  <opensearch:itemsPerPage>10</opensearch:itemsPerPage>\n  <opensearch:totalResults>1</opensearch:totalResults>\n  <opensearch:startIndex>0</opensearch:startIndex>\n  <entry>\n    <id>http://arxiv.org/abs/1207.7214v2</id>\n    <title>Observation of a new particle in the search for the Standard Model Higgs boson with the ATLAS detector at the LHC</title>\n    <updated>2012-08-31T19:29:54Z</updated>\n    <link href=\"https://arxiv.org/abs/1207.7214v2\" rel=\"alternate\" type=\"text/html\"/>\n    <link href=\"https://arxiv.org/pdf/1207.7214v2\" rel=\"related\" type=\"application/pdf\" title=\"pdf\"/>\n    <summary>A search for the Standard Model Higgs boson in proton-proton collisions with the ATLAS detector at the LHC is presented. The datasets used correspond to integrated luminosities of approximately 4.8 fb^-1 collected at sqrt(s) = 7 TeV in 2011 and 5.8 fb^-1 at sqrt(s) = 8 TeV in 2012. Individual searches in the channels H-&gt;ZZ^(*)-&gt;llll, H-&gt;gamma gamma and H-&gt;WW-&gt;e nu mu nu in the 8 TeV data are combined with previously published results of searches for H-&gt;ZZ^(*), WW^(*), bbbar and tau^+tau^- in the 7 TeV data and results from improved analyses of the H-&gt;ZZ^(*)-&gt;llll and H-&gt;gamma gamma channels in the 7 TeV data. Clear evidence for the production of a neutral boson with a measured mass of 126.0 +/- 0.4(stat) +/- 0.4(sys) GeV is presented. This observation, which has a significance of 5.9 standard deviations, corresponding to a background fluctuation probability of 1.7x10^-9, is compatible with the production and decay of the Standard Model Higgs boson.</summary>\n    <category term=\"hep-ex\" scheme=\"http://arxiv.org/schemas/atom\"/>\n    <published>2012-07-31T11:59:59Z</published>\n    <arxiv:comment>24 pages plus author list (38 pages total), 12 figures, 7 tables, revised author list, matches version to appear in Physics Letters B</arxiv:comment>\n    <arxiv:primary_category term=\"hep-ex\"/>\n    <arxiv:journal_ref>Phys.Lett. B716 (2012) 1-29</arxiv:journal_ref>\n    <author>\n      <name> The ATLAS Collaboration</name>\n    </author>\n    <arxiv:doi>10.1016/j.physletb.2012.08.020</arxiv:doi>\n    <link rel=\"related\" href=\"https://doi.org/10.1016/j.physletb.2012.08.020\" title=\"doi\"/>\n  </entry>\n</feed>\n",
+  "2410.23858": "<?xml version='1.0' encoding='UTF-8'?>\n<feed xmlns:opensearch=\"http://a9.com/-/spec/opensearch/1.1/\" xmlns:arxiv=\"http://arxiv.org/schemas/atom\" xmlns=\"http://www.w3.org/2005/Atom\">\n  <id>https://arxiv.org/api/MddQK6h/nYx5EBwIzqPf+aTxRP0</id>\n  <title>arXiv Query: search_query=&amp;id_list=2410.23858&amp;start=0&amp;max_results=10</title>\n  <updated>2026-12-11T05:47:37Z</updated>\n  <link href=\"https://arxiv.org/api/query?search_query=&amp;start=0&amp;max_results=10&amp;id_list=2410.23858\" type=\"application/atom+xml\"/>\n  <opensearch:itemsPerPage>10</opensearch:itemsPerPage>\n  <opensearch:totalResults>1</opensearch:totalResults>\n  <opensearch:startIndex>0</opensearch:startIndex>\n  <entry>\n    <id>http://arxiv.org/abs/2410.23858v3</id>\n    <title>Neural Network Matrix Product Operator: A Multi-Dimensionally Integrable Machine Learning Potential</title>\n    <updated>2025-05-05T20:17:58Z</updated>\n    <link href=\"https://arxiv.org/abs/2410.23858v3\" rel=\"alternate\" type=\"text/html\"/>\n    <link href=\"https://arxiv.org/pdf/2410.23858v3\" rel=\"related\" type=\"application/pdf\" title=\"pdf\"/>\n    <summary>A neural network-based machine learning potential energy surface (PES) expressed in a matrix product operator (NN-MPO) is proposed. The MPO form enables efficient evaluation of high-dimensional integrals that arise in solving the time-dependent and time-independent Schrödinger equation and effectively overcomes the so-called curse of dimensionality. This starkly contrasts with other neural network-based machine learning PES methods, such as multi-layer perceptrons (MLPs), where evaluating high-dimensional integrals is not straightforward due to the fully connected topology in their backbone architecture. Nevertheless, the NN-MPO retains the high representational capacity of neural networks. NN-MPO can achieve spectroscopic accuracy with a test mean absolute error (MAE) of 3.03 cm$^{-1}$ for a fully coupled six-dimensional ab initio PES, using only 625 training points distributed across a 0 to 17,000 cm$^{-1}$ energy range. Our Python implementation is available at https://github.com/KenHino/Pompon.</summary>\n    <category term=\"cs.LG\" scheme=\"http://arxiv.org/schemas/atom\"/>\n    <category term=\"cond-mat.dis-nn\" scheme=\"http://arxiv.org/schemas/atom\"/>\n    <category term=\"cond-mat.stat-mech\" scheme=\"http://arxiv.org/schemas/atom\"/>\n    <category term=\"physics.chem-ph\" scheme=\"http://arxiv.org/schemas/atom\"/>\n    <category term=\"quant-ph\" scheme=\"http://arxiv.org/schemas/atom\"/>\n    <published>2024-10-31T12:07:52Z</published>\n    <arxiv:comment>36 pages, 11 figures</arxiv:comment>\n    <arxiv:primary_category term=\"cs.LG\"/>\n    <author>\n      <name>Kentaro Hino</name>\n    </author>\n    <author>\n      <name>Yuki Kurashige</name>\n    </author>\n  </entry>\n</feed>\n",
+  "1606.00915": "<?xml version='1.0' encoding='UTF-8'?>\n<feed xmlns:opensearch=\"http://a9.com/-/spec/opensearch/1.1/\" xmlns:arxiv=\"http://arxiv.org/schemas/atom\" xmlns=\"http://www.w3.org/2005/Atom\">\n  <id>https://arxiv.org/api/ROdZkRqtHco7/Ol9+eVqCZ/GuwI</id>\n  <title>arXiv Query: search_query=&amp;id_list=1606.00915&amp;start=0&amp;max_results=10</title>\n  <updated>2026-12-11T05:00:58Z</updated>\n  <link href=\"https://arxiv.org/api/query?search_query=&amp;start=0&amp;max_results=10&amp;id_list=1606.00915\" type=\"application/atom+xml\"/>\n  <opensearch:itemsPerPage>10</opensearch:itemsPerPage>\n  <opensearch:totalResults>1</opensearch:totalResults>\n  <opensearch:startIndex>0</opensearch:startIndex>\n  <entry>\n    <id>http://arxiv.org/abs/1606.00915v2</id>\n    <title>DeepLab: Semantic Image Segmentation with Deep Convolutional Nets, Atrous Convolution, and Fully Connected CRFs</title>\n    <updated>2017-05-12T03:25:47Z</updated>\n    <link href=\"https://arxiv.org/abs/1606.00915v2\" rel=\"alternate\" type=\"text/html\"/>\n    <link href=\"https://arxiv.org/pdf/1606.00915v2\" rel=\"related\" type=\"application/pdf\" title=\"pdf\"/>\n    <summary>In this work we address the task of semantic image segmentation with Deep Learning and make three main contributions that are experimentally shown to have substantial practical merit. First, we highlight convolution with upsampled filters, or 'atrous convolution', as a powerful tool in dense prediction tasks. Atrous convolution allows us to explicitly control the resolution at which feature responses are computed within Deep Convolutional Neural Networks. It also allows us to effectively enlarge the field of view of filters to incorporate larger context without increasing the number of parameters or the amount of computation. Second, we propose atrous spatial pyramid pooling (ASPP) to robustly segment objects at multiple scales. ASPP probes an incoming convolutional feature layer with filters at multiple sampling rates and effective fields-of-views, thus capturing objects as well as image context at multiple scales. Third, we improve the localization of object boundaries by combining methods from DCNNs and probabilistic graphical models. The commonly deployed combination of max-pooling and downsampling in DCNNs achieves invariance but has a toll on localization accuracy. We overcome this by combining the responses at the final DCNN layer with a fully connected Conditional Random Field (CRF), which is shown both qualitatively and quantitatively to improve localization performance. Our proposed \"DeepLab\" system sets the new state-of-art at the PASCAL VOC-2012 semantic image segmentation task, reaching 79.7% mIOU in the test set, and advances the results on three other datasets: PASCAL-Context, PASCAL-Person-Part, and Cityscapes. All of our code is made publicly available online.</summary>\n    <category term=\"cs.CV\" scheme=\"http://arxiv.org/schemas/atom\"/>\n    <published>2016-06-02T21:52:21Z</published>\n    <arxiv:comment>Accepted by TPAMI</arxiv:comment>\n    <arxiv:primary_category term=\"cs.CV\"/>\n    <author>\n      <name>Liang-Chieh Chen</name>\n    </author>\n    <author>\n      <name>George Papandreou</name>\n    </author>\n    <author>\n      <name>Iasonas Kokkinos</name>\n    </author>\n    <author>\n      <name>Kevin Murphy</name>\n    </author>\n    <author>\n      <name>Alan L. Yuille</name>\n    </author>\n  </entry>\n</feed>\n",
+  "2304.02643": "<?xml version='1.0' encoding='UTF-8'?>\n<feed xmlns:opensearch=\"http://a9.com/-/spec/opensearch/1.1/\" xmlns:arxiv=\"http://arxiv.org/schemas/atom\" xmlns=\"http://www.w3.org/2005/Atom\">\n  <id>https://arxiv.org/api/0Iar/bR5kN8lP+Y5gl49oLPhP2g</id>\n  <title>arXiv Query: search_query=&amp;id_list=2304.02643&amp;start=0&amp;max_results=10</title>\n  <updated>2026-12-11T05:46:50Z</updated>\n  <link href=\"https://arxiv.org/api/query?search_query=&amp;start=0&amp;max_results=10&amp;id_list=2304.02643\" type=\"application/atom+xml\"/>\n  <opensearch:itemsPerPage>10</opensearch:itemsPerPage>\n  <opensearch:totalResults>1</opensearch:totalResults>\n  <opensearch:startIndex>0</opensearch:startIndex>\n  <entry>\n    <id>http://arxiv.org/abs/2304.02643v1</id>\n    <title>Segment Anything</title>\n    <updated>2023-04-05T17:59:46Z</updated>\n    <link href=\"https://arxiv.org/abs/2304.02643v1\" rel=\"alternate\" type=\"text/html\"/>\n    <link href=\"https://arxiv.org/pdf/2304.02643v1\" rel=\"related\" type=\"application/pdf\" title=\"pdf\"/>\n    <summary>We introduce the Segment Anything (SA) project: a new task, model, and dataset for image segmentation. Using our efficient model in a data collection loop, we built the largest segmentation dataset to date (by far), with over 1 billion masks on 11M licensed and privacy respecting images. The model is designed and trained to be promptable, so it can transfer zero-shot to new image distributions and tasks. We evaluate its capabilities on numerous tasks and find that its zero-shot performance is impressive -- often competitive with or even superior to prior fully supervised results. We are releasing the Segment Anything Model (SAM) and corresponding dataset (SA-1B) of 1B masks and 11M images at https://segment-anything.com to foster research into foundation models for computer vision.</summary>\n    <category term=\"cs.CV\" scheme=\"http://arxiv.org/schemas/atom\"/>\n    <category term=\"cs.AI\" scheme=\"http://arxiv.org/schemas/atom\"/>\n    <category term=\"cs.LG\" scheme=\"http://arxiv.org/schemas/atom\"/>\n    <published>2023-04-05T17:59:46Z</published>\n    <arxiv:comment>Project web-page: https://segment-anything.com</arxiv:comment>\n    <arxiv:primary_category term=\"cs.CV\"/>\n    <author>\n      <name>Alexander Kirillov</name>\n    </author>\n    <author>\n      <name>Eric Mintun</name>\n    </author>\n    <author>\n      <name>Nikhila Ravi</name>\n    </author>\n    <author>\n      <name>Hanzi Mao</name>\n    </author>\n    <author>\n      <name>Chloe Rolland</name>\n    </author>\n    <author>\n      <name>Laura Gustafson</name>\n    </author>\n    <author>\n      <name>Tete Xiao</name>\n    </author>\n    <author>\n      <name>Spencer Whitehead</name>\n    </author>\n    <author>\n      <name>Alexander C. Berg</name>\n    </author>\n    <author>\n      <name>Wan-Yen Lo</name>\n    </author>\n    <author>\n      <name>Piotr Dollár</name>\n    </author>\n    <author>\n      <name>Ross Girshick</name>\n    </author>\n  </entry>\n</feed>\n",
+  "1505.04597": "<?xml version='1.0' encoding='UTF-8'?>\n<feed xmlns:opensearch=\"http://a9.com/-/spec/opensearch/1.1/\" xmlns:arxiv=\"http://arxiv.org/schemas/atom\" xmlns=\"http://www.w3.org/2005/Atom\">\n  <id>https://arxiv.org/api/NrsdA8MNaHcGcAGeRLaghpIUpgE</id>\n  <title>arXiv Query: search_query=&amp;id_list=1505.04597&amp;start=0&amp;max_results=10</title>\n  <updated>2026-12-11T05:05:40Z</updated>\n  <link href=\"https://arxiv.org/api/query?search_query=&amp;start=0&amp;max_results=10&amp;id_list=1505.04597\" type=\"application/atom+xml\"/>\n  <opensearch:itemsPerPage>10</opensearch:itemsPerPage>\n  <opensearch:totalResults>1</opensearch:totalResults>\n  <opensearch:startIndex>0</opensearch:startIndex>\n  <entry>\n    <id>http://arxiv.org/abs/1505.04597v1</id>\n    <title>U-Net: Convolutional Networks for Biomedical Image Segmentation</title>\n    <updated>2015-05-18T11:28:37Z</updated>\n    <link href=\"https://arxiv.org/abs/1505.04597v1\" rel=\"alternate\" type=\"text/html\"/>\n    <link href=\"https://arxiv.org/pdf/1505.04597v1\" rel=\"related\" type=\"application/pdf\" title=\"pdf\"/>\n    <summary>There is large consent that successful training of deep networks requires many thousand annotated training samples. In this paper, we present a network and training strategy that relies on the strong use of data augmentation to use the available annotated samples more efficiently. The architecture consists of a contracting path to capture context and a symmetric expanding path that enables precise localization. We show that such a network can be trained end-to-end from very few images and outperforms the prior best method (a sliding-window convolutional network) on the ISBI challenge for segmentation of neuronal structures in electron microscopic stacks. Using the same network trained on transmitted light microscopy images (phase contrast and DIC) we won the ISBI cell tracking challenge 2015 in these categories by a large margin. Moreover, the network is fast. Segmentation of a 512x512 image takes less than a second on a recent GPU. The full implementation (based on Caffe) and the trained networks are available at http://lmb.informatik.uni-freiburg.de/people/ronneber/u-net .</summary>\n    <category term=\"cs.CV\" scheme=\"http://arxiv.org/schemas/atom\"/>\n    <published>2015-05-18T11:28:37Z</published>\n    <arxiv:comment>conditionally accepted at MICCAI 2015</arxiv:comment>\n    <arxiv:primary_category term=\"cs.CV\"/>\n    <author>\n      <name>Olaf Ronneberger</name>\n    </author>\n    <author>\n      <name>Philipp Fischer</name>\n    </author>\n    <author>\n      <name>Thomas Brox</name>\n    </author>\n  </entry>\n</feed>\n"
+ },
+ "crossref": {
+  "10.1016/j.physletb.2012.08.020": {
+   "status": "ok",
+   "message-type": "work",
+   "message-version": "1.0.0",
+   "message": {
+    "publisher": "Elsevier BV",
+    "issue": "1",
+    "published-print": {
+     "date-parts": [
+      [
+       2012,
+       9
+      ]
+     ]
+    },
+    "DOI": "10.1016/j.physletb.2012.08.020",
+    "type": "journal-article",
+    "page": "1-29",
+    "title": [
+     "Observation of a new particle in the search for the Standard Model Higgs boson with the ATLAS detector at the LHC"
+    ],
+    "volume": "716",
+    "author": [
+     {
+      "given": "G.",
+      "family": "Aad",
+      "sequence": "first",
+      "affiliation": [],
+      "role": [
+       {
+        "vocabulary": "crossref",
+        "role": "author"
+       }
+      ]
+     },
+     {
+      "given": "T.",
+      "family": "Abajyan",
+      "sequence": "additional",
+      "affiliation": [],
+      "role": [
+       {
+        "vocabulary": "crossref",
+        "role": "author"
+       }
+      ]
+     },
+     {
+      "given": "B.",
+      "family": "Abbott",
+      "sequence": "additional",
+      "affiliation": [],
+      "role": [
+       {
+        "vocabulary": "crossref",
+        "role": "author"
+       }
+      ]
+     },
+     {
+      "given": "J.",
+      "family": "Abdallah",
+      "sequence": "additional",
+      "affiliation": [],
+      "role": [
+       {
+        "vocabulary": "crossref",
+        "role": "author"
+       }
+      ]
+     },
+     {
+      "given": "S.",
+      "family": "Abdel Khalek",
+      "sequence": "additional",
+      "affiliation": [],
+      "role": [
+       {
+        "vocabulary": "crossref",
+        "role": "author"
+       }
+      ]
+     },
+     {
+      "given": "A.A.",
+      "family": "Abdelalim",
+      "sequence": "additional",
+      "affiliation": [],
+      "role": [
+       {
+        "vocabulary": "crossref",
+        "role": "author"
+       }
+      ]
+     }
+    ],
+    "container-title": [
+     "Physics Letters B"
+    ],
+    "original-title": [],
+    "subtitle": [],
+    "short-title": [],
+    "issued": {
+     "date-parts": [
+      [
+       2012,
+       9
+      ]
+     ]
+    },
+    "URL": "https://doi.org/10.1016/j.physletb.2012.08.020",
+    "relation": {},
+    "published": {
+     "date-parts": [
+      [
+       2012,
+       9
+      ]
+     ]
+    }
+   }
+  },
+  "10.1103/physrevresearch.7.023217": {
+   "status": "ok",
+   "message-type": "work",
+   "message-version": "1.0.0",
+   "message": {
+    "update-to": [
+     {
+      "DOI": "10.1103/physrevresearch.7.023217",
+      "type": "correction",
+      "label": "Correction",
+      "source": "publisher",
+      "updated": {
+       "date-parts": [
+        [
+         2025,
+         6,
+         27
+        ]
+       ],
+       "date-time": "2025-06-27T00:00:00Z",
+       "timestamp": 1750982400000
+      }
+     }
+    ],
+    "publisher": "American Physical Society (APS)",
+    "issue": "2",
+    "accepted": {
+     "date-parts": [
+      [
+       2025,
+       5,
+       6
+      ]
+     ]
+    },
+    "abstract": "<jats:p>\n                    A neural network-based machine learning potential energy surface (PES) expressed in a matrix product operator (NN-MPO) is proposed. The MPO form enables efficient evaluation of high-dimensional integrals that arise in solving the time-dependent and time-independent Schrödinger equation, and effectively overcomes the so-called curse of dimensionality. This starkly contrasts with other neural network-based machine learning PES methods, such as multilayer perceptrons (MLPs), where evaluating high-dimensional integrals is not straightforward due to the fully connected topology in their backbone architecture. Nevertheless, the NN-MPO retains the high representational capacity of neural networks. NN-MPO can achieve spectroscopic accuracy with a test mean absolute error (MAE) of 3.03\n                    <a:math xmlns:a=\"http://www.w3.org/1998/Math/MathML\">\n                      <a:msup>\n                        <a:mrow>\n                          <a:mi>cm</a:mi>\n                        </a:mrow>\n                        <a:mrow>\n                          <a:mo>−</a:mo>\n                          <a:mn>1</a:mn>\n                        </a:mrow>\n                      </a:msup>\n                    </a:math>\n                    for a fully coupled six-dimensional  PES, using only 625 training points distributed across a 0 to 17 000\n                    <b:math xmlns:b=\"http://www.w3.org/1998/Math/MathML\">\n                      <b:msup>\n                        <b:mrow>\n                          <b:mi>cm</b:mi>\n                        </b:mrow>\n                        <b:mrow>\n                          <b:mo>−</b:mo>\n                          <b:mn>1</b:mn>\n                        </b:mrow>\n                      </b:msup>\n                    </b:math>\n                    energy range.\n                  </jats:p>",
+    "DOI": "10.1103/physrevresearch.7.023217",
+    "type": "journal-article",
+    "title": [
+     "Neural network matrix product operator: A multi-dimensionally integrable machine learning potential"
+    ],
+    "volume": "7",
+    "author": [
+     {
+      "ORCID": "https://orcid.org/0009-0009-1818-4008",
+      "authenticated-orcid": true,
+      "given": "Kentaro",
+      "family": "Hino",
+      "sequence": "first",
+      "affiliation": [
+       {
+        "id": [
+         {
+          "id": "https://ror.org/02kpeqv85",
+          "id-type": "ROR",
+          "asserted-by": "publisher"
+         }
+        ],
+        "name": "Kyoto University"
+       }
+      ],
+      "role": [
+       {
+        "vocabulary": "crossref",
+        "role": "author"
+       }
+      ]
+     },
+     {
+      "ORCID": "https://orcid.org/0000-0003-4652-8153",
+      "authenticated-orcid": true,
+      "given": "Yuki",
+      "family": "Kurashige",
+      "sequence": "additional",
+      "affiliation": [
+       {
+        "id": [
+         {
+          "id": "https://ror.org/02kpeqv85",
+          "id-type": "ROR",
+          "asserted-by": "publisher"
+         }
+        ],
+        "name": "Kyoto University"
+       },
+       {
+        "id": [
+         {
+          "id": "https://ror.org/00097mb19",
+          "id-type": "ROR",
+          "asserted-by": "publisher"
+         }
+        ],
+        "name": "JST"
+       },
+       {
+        "id": [
+         {
+          "id": "https://ror.org/00097mb19",
+          "id-type": "ROR",
+          "asserted-by": "publisher"
+         }
+        ],
+        "name": "JST"
+       }
+      ],
+      "role": [
+       {
+        "vocabulary": "crossref",
+        "role": "author"
+       }
+      ]
+     }
+    ],
+    "published-online": {
+     "date-parts": [
+      [
+       2025,
+       6,
+       2
+      ]
+     ]
+    },
+    "updated-by": [
+     {
+      "DOI": "10.1103/physrevresearch.7.023217",
+      "type": "correction",
+      "label": "Correction",
+      "source": "publisher",
+      "updated": {
+       "date-parts": [
+        [
+         2025,
+         6,
+         27
+        ]
+       ],
+       "date-time": "2025-06-27T00:00:00Z",
+       "timestamp": 1750982400000
+      }
+     }
+    ],
+    "container-title": [
+     "Physical Review Research"
+    ],
+    "original-title": [],
+    "subtitle": [],
+    "short-title": [],
+    "issued": {
+     "date-parts": [
+      [
+       2025,
+       6,
+       2
+      ]
+     ]
+    },
+    "URL": "https://doi.org/10.1103/physrevresearch.7.023217",
+    "relation": {
+     "has-preprint": [
+      {
+       "id-type": "doi",
+       "id": "10.48550/arXiv.2410.23858",
+       "asserted-by": "subject"
+      }
+     ]
+    },
+    "published": {
+     "date-parts": [
+      [
+       2025,
+       6,
+       2
+      ]
+     ]
+    }
+   }
+  }
+ },
+ "crossref_relation": {
+  "2410.23858": {
+   "status": "ok",
+   "message-type": "work-list",
+   "message-version": "1.0.0",
+   "message": {
+    "facets": {},
+    "total-results": 1,
+    "items": [
+     {
+      "DOI": "10.1103/physrevresearch.7.023217",
+      "title": [
+       "Neural network matrix product operator: A multi-dimensionally integrable machine learning potential"
+      ],
+      "type": "journal-article",
+      "relation": {
+       "has-preprint": [
+        {
+         "id-type": "doi",
+         "id": "10.48550/arXiv.2410.23858",
+         "asserted-by": "subject"
+        }
+       ]
+      }
+     }
+    ],
+    "items-per-page": 5,
+    "query": {
+     "start-index": 0,
+     "search-terms": null
+    }
+   }
+  },
+  "2304.02643": {
+   "status": "ok",
+   "message-type": "work-list",
+   "message-version": "1.0.0",
+   "message": {
+    "facets": {},
+    "total-results": 0,
+    "items": [],
+    "items-per-page": 5,
+    "query": {
+     "start-index": 0,
+     "search-terms": null
+    }
+   }
+  }
+ }
+}

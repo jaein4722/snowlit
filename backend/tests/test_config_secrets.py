@@ -103,3 +103,25 @@ def test_os_store_splits_long_values_and_falls_back_to_the_file(tmp_path, monkey
     monkeypatch.setattr(secret_store, "_backend", FakeKeyring(broken=True))
     secret_store.set("config:server.token", "tok")  # the store refused: kept in the file instead of lost
     assert json.loads((tmp_path / "secrets.json").read_text(encoding="utf-8")) == {"config:server.token": "tok"}
+
+
+def test_saving_settings_writes_the_os_store_only_when_a_secret_changes(tmp_path, monkeypatch):
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "config.json"))
+    monkeypatch.setenv("SNOWLIT_SECRET_STORE", "auto")
+    kr = FakeKeyring()
+    writes = []
+    real_set = kr.set_password
+    kr.set_password = lambda service, name, value: (writes.append(name), real_set(service, name, value))
+    monkeypatch.setattr(secret_store, "_backend", kr)
+    cfg = config.load()
+    cfg["providers"]["mine"] = {"type": "anthropic", "api_key": "sk-ant-abcdefgh1234"}
+    config.save(cfg)
+    assert writes == ["config:providers.mine.api_key"]
+    cfg = config.load()
+    cfg["bib_authors"] = "last_first"  # another setting changes: the key is not written again
+    config.save(cfg)
+    assert writes == ["config:providers.mine.api_key"]
+    cfg["providers"]["mine"]["api_key"] = "sk-ant-new-56789012"
+    config.save(cfg)
+    assert writes[-1] == "config:providers.mine.api_key" and len(writes) == 2
+    assert config.load()["providers"]["mine"]["api_key"] == "sk-ant-new-56789012"

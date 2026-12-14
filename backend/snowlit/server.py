@@ -17,12 +17,13 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, service
+from . import config, review, service, usage
 from .ai import features as ai
-from .ai import chatgpt
+from .ai import chatgpt, decisions
+from .ai import catalog
 from .ai.providers import Msg, ProviderError, make_provider, preview
 from .bib.bibtex import parse_entry
-from .storage import Library, LibraryReadOnly
+from .storage import Library, LibraryReadOnly, check_id
 from . import i18n
 from .i18n import t as tr
 
@@ -153,7 +154,9 @@ def _err(e: Exception):
 def health():
     library = lib()
     return {"ok": True, "version": app.version, "library": str(library.root),
-            "read_only": library.read_only, "read_only_reason": library.read_only_reason}
+            "read_only": library.read_only, "read_only_reason": library.read_only_reason,
+            # papers the format 3 migration could not bring over (bib.json and identity.json missing)
+            "unmigrated": list(library.unmigrated)}
 
 
 @app.get("/api/settings")
@@ -165,7 +168,10 @@ def get_settings():
 async def put_settings(request: Request):
     upd = await request.json()
     old = cfg()
-    new = config.apply_update(old, upd)
+    try:
+        new = config.apply_update(old, upd)
+    except ValueError as e:
+        _err(e)
     overrides = _state.get("overrides", {})
     config.save(new, **overrides)
     new = config.runtime(new, **overrides)
@@ -231,10 +237,27 @@ def _summary(p: dict) -> dict:
     return {k: p.get(k) for k in ("id", "title", "authors", "year", "venue", "arxiv_id", "doi", "folders",
                                  "tags", "added_at", "has_pdf")} | {
         "bib_status": b.get("status", "unresolved"), "bib_key": b.get("key", ""),
-        "is_preprint": b.get("is_preprint", False), "has_upgrade": bool(b.get("upgrade")),
+        "is_preprint": b.get("is_preprint", False), "has_upgrade": _has_upgrade(b),
         "has_candidate": bool(b.get("candidate")),
+        "imported": bool(b.get("imported")),  # kept as written from the user's .bib, not yet found in a source
+        "review": _review_summary(b.get("review")),
         # short venue for lists ("ICML", "NeurIPS"), from the dblp record; the full name stays in "venue"
         "venue_short": ((b.get("record") or {}).get("venue_short") or ("arXiv" if b.get("is_preprint") else ""))}
+
+
+def _has_upgrade(b: dict) -> bool:
+    """A preprint whose published version was found (confirmed or a candidate with something to switch to)."""
+    pub = b.get("published") or {}
+    return bool(b.get("is_preprint") and pub.get("status") in ("confirmed", "candidate") and pub.get("target"))
+
+
+def _review_summary(rv: dict | None) -> dict | None:
+    """What the library row shows of the decision-API review (review.py): its state, and the counts it needs."""
+    if not rv:
+        return None
+    return {"state": rv.get("state"), "found_by": rv.get("found_by", ""), "score": rv.get("score"),
+            "candidates": len(rv.get("candidates") or [])} | (
+        {"lookup_error": rv["lookup_error"]} if rv.get("lookup_error") else {})  # why a source couldn't be asked
 
 
 @app.get("/api/papers")
@@ -271,13 +294,19 @@ async def patch_paper(pid: str, request: Request):
             meta = L.get(pid)
         except Exception as e:
             _err(e)
+        # a title the user enters is the paper's own (lookups search with it); the editor sends the paper's own
+        # title back unchanged, which neither takes over its source nor replaces the title shown (that follows
+        # the entry)
+        own = meta.get("id_title") or meta.get("title")
+        title = body.get("title") if "title" in body and body.get("title") != own else None
         for k in ("folders", "tags", "title", "authors", "year"):
-            if k in body:
+            if k in body and (k != "title" or title is not None):
                 meta[k] = body[k]
         L.save_meta(meta)
-        if "arxiv_id" in body or "doi" in body:  # identifiers are bibliographic data: through bib_store only
+        if "arxiv_id" in body or "doi" in body or title is not None:  # identifiers: through bib_store only
             from .bib import bib_store
-            bib_store.set_identifiers(L, meta, arxiv_id=body.get("arxiv_id"), doi=body.get("doi"))
+            bib_store.set_identifiers(L, meta, source="user", arxiv_id=body.get("arxiv_id"), doi=body.get("doi"),
+                                      title=title)
         return meta
 
 
@@ -289,6 +318,69 @@ def delete_paper(pid: str):
     except Exception as e:
         _err(e)
     return {"ok": True}
+
+
+class BatchIn(BaseModel):
+    action: str  # trash | restore | purge | add_folder | remove_folder
+    ids: list[str]
+    folder: str | None = None
+
+
+def _batch_dir(L, action: str, pid: str):
+    return L.root / "trash" / pid if action in ("restore", "purge") else L.pdir(pid)
+
+
+def _batch_one(L, action: str, pid: str, folder: str | None) -> dict | None:
+    """One paper, read and changed under its lock. KeyError: it is gone (trashed, deleted or never there).
+    Returns the {from, to} pair when a restore had to give the paper a new citation key."""
+    check_id(pid)  # never an empty or odd id: purge_trash("") would empty the old trash
+    if action == "trash":
+        with L.locked(pid):
+            L.delete_paper(pid)  # a missing paper raises KeyError; its folder is never recreated
+    elif action == "restore":
+        return L.restore_paper(pid).get("key_renamed")
+    elif action == "purge":
+        if not L.purge_trash(pid):
+            raise KeyError(pid)
+    else:
+        with L.locked(pid):  # fresh data, so a concurrent edit of the same paper is not lost
+            meta = L.get(pid)
+            old = meta.get("folders", [])
+            fs = (old if folder in old else [*old, folder]) if action == "add_folder" else [f for f in old if f != folder]
+            if fs != old:  # unchanged papers are not rewritten
+                meta["folders"] = fs
+                L.save_meta(meta)
+
+
+@app.post("/api/papers/batch")
+def papers_batch(body: BatchIn):
+    """One action on several papers: each is tried; papers gone meanwhile are skipped, failures listed, and
+    neither stops the rest. A read-only library (or paper) refuses the whole action before anything is written."""
+    L = lib()
+    if body.action not in ("trash", "restore", "purge", "add_folder", "remove_folder"):
+        raise HTTPException(400, tr("server.badAction", action=body.action))
+    if body.action in ("add_folder", "remove_folder") and not any(f["id"] == body.folder for f in L.folders()):
+        raise HTTPException(404, tr("server.notFound"))
+    ids = list(dict.fromkeys(body.ids))
+    L.check_writable()  # LibraryReadOnly: 409 with the reason
+    for pid in ids:  # preflight every paper's files, so a newer one refuses the action before the first write
+        try:
+            d = _batch_dir(L, body.action, check_id(pid))
+            if d.is_dir():
+                L.check_writable(d)
+        except KeyError:
+            pass  # gone: skipped below
+    ok, skipped, failed, renamed = [], [], [], []
+    for pid in ids:
+        try:
+            if rk := _batch_one(L, body.action, pid, body.folder):
+                renamed.append({"id": pid} | rk)  # a cited key changed: the reader must be told
+            ok.append(pid)
+        except KeyError:
+            skipped.append(pid)
+        except Exception as e:  # noqa: BLE001 - reported per paper
+            failed.append({"id": pid, "message": str(e) or type(e).__name__})
+    return {"ok": ok, "skipped": skipped, "failed": failed, "renamed": renamed}
 
 
 @app.get("/api/trash")
@@ -361,9 +453,9 @@ async def import_upload(file: UploadFile = File(...), folder: str | None = Form(
 
 # ---------------- bibtex ----------------
 @app.post("/api/papers/{pid}/bib/resolve")
-async def bib_resolve(pid: str):
-    try:
-        return await service.resolve_bib(lib(), cfg(), pid)
+async def bib_resolve(pid: str, fresh: bool = False):
+    try:  # fresh: "Look up again from scratch", dropping a record the user chose
+        return await service.resolve_bib(lib(), cfg(), pid, fresh=fresh)
     except Exception as e:
         _err(e)
 
@@ -422,6 +514,14 @@ async def bib_check(pid: str):
         _err(e)
 
 
+@app.post("/api/papers/{pid}/bib/accept-published")
+async def bib_accept_published(pid: str):
+    try:
+        return await service.apply_published(lib(), cfg(), pid)
+    except Exception as e:
+        _err(e)
+
+
 class DblpIn(BaseModel):
     key: str
 
@@ -434,9 +534,52 @@ async def bib_accept(pid: str, body: DblpIn):
         _err(e)
 
 
+# ---------------- the decision API over a lookup (review.py): one state, used by the BibTeX panel and the library
+@app.post("/api/papers/{pid}/bib/review/check")
+async def review_check(pid: str):
+    try:
+        return await review.check(lib(), cfg(), pid)
+    except Exception as e:
+        _err(e)
+
+
+@app.post("/api/papers/{pid}/bib/review/keep")
+def review_keep(pid: str):
+    try:
+        return review.keep(lib(), pid)
+    except Exception as e:
+        _err(e)
+
+
+@app.post("/api/papers/{pid}/bib/review/decide")
+async def review_decide(pid: str):
+    try:
+        return await review.let_model_decide(lib(), cfg(), pid)
+    except Exception as e:
+        _err(e)
+
+
+@app.post("/api/papers/{pid}/bib/review/use")
+async def review_use(pid: str, body: DblpIn):
+    try:
+        return await review.use(lib(), cfg(), pid, body.key)
+    except Exception as e:
+        _err(e)
+
+
+@app.post("/api/papers/{pid}/bib/review/revert")
+async def review_revert(pid: str):
+    try:
+        return await review.revert(lib(), cfg(), pid)
+    except Exception as e:
+        _err(e)
+
+
 @app.get("/api/export.bib")
-def export(folder: str | None = None, include_sub: bool = True):
-    txt = service.export_bib(lib(), folder, include_sub)
+def export(folder: str | None = None, include_sub: bool = True, ids: str | None = None):
+    """The library's, a folder's or (ids=a,b,c) the chosen papers' BibTeX."""
+    pids = {i for i in ids.split(",") if i} if ids is not None else None
+    txt = service.export_bib(lib(), folder, include_sub, pids)
     name = "snowlit.bib"
     if folder:
         f = next((x for x in lib().folders() if x["id"] == folder), None)
@@ -446,17 +589,50 @@ def export(folder: str | None = None, include_sub: bool = True):
                              headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
+class BibImportIn(BaseModel):
+    text: str           # the .bib file's content (read by the browser)
+    name: str = ""      # its file name, for the report
+
+
+class BibApplyIn(BaseModel):
+    id: str                                   # the preview's id
+    choices: dict[str, dict] = {}             # entry index -> {"action": ..., "keep_key": bool}
+    keep_keys: bool = True                    # new papers keep the file's citation keys
+    folder: str | None = None
+    fetch_pdfs: bool = False                  # arXiv PDFs for the new papers (paced; off by default)
+
+
+@app.post("/api/bib/import/preview")
+async def bib_import_preview(body: BibImportIn):
+    """What importing a .bib would do, entry by entry (NDJSON progress, then the plan). Writes nothing."""
+    L, C = lib(), cfg()
+    try:
+        L.check_writable()
+    except Exception as e:
+        _err(e)
+    return _ndjson(lambda: service.preview_bib_import(L, C, body.text, body.name))
+
+
+@app.post("/api/bib/import/apply")
+async def bib_import_apply(body: BibApplyIn):
+    L, C = lib(), cfg()
+    return _ndjson(lambda: service.apply_bib_import(L, C, body.id, body.choices, body.keep_keys, body.folder,
+                                                    body.fetch_pdfs))
+
+
+class TexIn(BaseModel):
+    text: str
+
+
+@app.post("/api/bib/cited-keys")
+def bib_cited_keys(body: TexIn):
+    """The citation keys a .tex file uses, against the library (missing, or there under another key)."""
+    return service.cited_keys_report(lib(), body.text)
+
+
 @app.post("/api/bib/check-upgrades")
 async def check_all_upgrades():
-    L, n = lib(), 0
-    for p in L.papers():
-        if p.get("bib", {}).get("is_preprint"):
-            try:
-                await service.check_upgrade(L, cfg(), p["id"])
-                n += 1
-            except Exception:
-                pass
-    return {"checked": n}
+    return {"checked": await service.check_all_upgrades(lib(), cfg())}
 
 
 # ---------------- annotations ----------------
@@ -476,7 +652,8 @@ async def put_ann(pid: str, request: Request):
 @app.get("/api/papers/{pid}/ai")
 def ai_cached(pid: str):
     L = lib()
-    return {n: L.read_blob(pid, f"ai/{n}") for n in ("summary3", "summary", "highlights", "translation_notes")}
+    return {n: L.read_blob(pid, f"ai/{n}") for n in ("summary3", "summary", "highlights", "translation_notes",
+                                             "explanations")}
 
 
 @app.get("/api/papers/{pid}/blocks/{page}")
@@ -535,6 +712,17 @@ def translation_note_delete(pid: str, nid: str):
         _err(e)
 
 
+@app.delete("/api/papers/{pid}/explanations/{eid}")
+def explanation_delete(pid: str, eid: str):
+    L = lib()
+    try:
+        L.get(pid)
+        ai.delete_explanation(L, pid, eid)
+        return {"ok": True}
+    except Exception as e:
+        _err(e)
+
+
 @app.post("/api/papers/{pid}/ai/{kind}")
 async def ai_run(pid: str, kind: str, request: Request, force: bool = False):
     body = {}
@@ -550,7 +738,8 @@ async def ai_run(pid: str, kind: str, request: Request, force: bool = False):
             return await ai.highlights(L, C, pid, force)
         if kind == "explain":
             img = base64.b64decode(body["image"]) if body.get("image") else None
-            return await ai.explain(L, C, pid, body.get("text", ""), body.get("page"), img)
+            return await ai.explain(L, C, pid, body.get("text", ""), body.get("page"), img, body.get("rect"),
+                                    body.get("replace"))
         if kind == "translate":
             return await ai.translate(L, C, pid, body.get("text", ""), body.get("page"))
         if kind == "equation":
@@ -604,7 +793,8 @@ async def ai_stream(pid: str, kind: str, request: Request, force: bool = False):
             job = (ai.job_summary3 if kind == "summary3" else ai.job_summary)(L, C, pid)
         elif kind == "explain":
             img = base64.b64decode(body["image"]) if body.get("image") else None
-            job = ai.job_explain(L, C, pid, body.get("text", ""), body.get("page"), img)
+            job = ai.job_explain(L, C, pid, body.get("text", ""), body.get("page"), img, body.get("rect"),
+                                 body.get("replace"))
         elif kind == "translate":
             job = ai.job_translate(L, C, pid, body.get("text", ""), body.get("page"))
         elif kind == "translate-note":
@@ -652,13 +842,13 @@ async def provider_preview(request: Request):
 async def provider_test(request: Request):
     """Send a tiny prompt with the given (possibly unsaved) provider config and time it."""
     conf = await request.json()
-    name = conf.pop("_name", None)
-    if name and name in cfg()["providers"]:  # masked secrets -> use the stored ones
-        stored = cfg()["providers"][name]
-        conf = {**stored, **{k: v for k, v in conf.items() if not (isinstance(v, str) and v.startswith("••••"))}}
+    name = conf.get("_name")
+    conf = _with_stored_secrets(conf)  # masked secrets -> the stored ones, at their saved address only
     t0 = time.monotonic()
     first = None
     out = []
+    report: dict = {}
+    done = False
     try:
         # room for a reasoning model to think before it answers (50 tokens could end before any text)
         async for ev in make_provider(conf).stream("Reply with exactly: OK", [Msg("user", "ping")], None, 300):
@@ -666,14 +856,28 @@ async def provider_test(request: Request):
                 if first is None:  # 0.0 is a time too (Windows' clock is coarse)
                     first = time.monotonic() - t0
                 out.append(ev["text"])
+            elif ev.get("t") == "usage":
+                report = ev
+        done = True
     except Exception as e:
         return {"ok": False, "error": str(e)[:600], "seconds": round(time.monotonic() - t0, 2)}
+    finally:  # a test is a model call too: it goes into the usage log as feature "test", with its real outcome
+        usage.record(feature="test", connection=name or "", kind=conf.get("type", ""),
+                     model=report.get("model") or conf.get("model"), effort=conf.get("effort"),
+                     input=report.get("input"), output=report.get("output"), seconds=time.monotonic() - t0,
+                     ok=done and bool("".join(out).strip()))
     reply = "".join(out).strip()
     if not reply:  # an empty answer is a failure, as it is for every feature
         return {"ok": False, "error": tr("ai.empty", provider=name or conf.get("type", "")),
                 "seconds": round(time.monotonic() - t0, 2)}
     return {"ok": True, "reply": reply[:200], "seconds": round(time.monotonic() - t0, 2),
             "first_token_seconds": round(first, 2) if first is not None else None}
+
+
+@app.get("/api/usage")
+def usage_totals():
+    """Token usage on this machine: this month, last month, all time; by connection+model and by feature."""
+    return usage.totals()
 
 
 @app.post("/api/providers/status")
@@ -688,6 +892,62 @@ async def provider_status(request: Request):
             ok, note = False, str(e)[:80]
         out[name] = {"ready": ok, "note": note}
     return out
+
+
+def _with_stored_secrets(conf: dict) -> dict:
+    """A (possibly unsaved) connection from the settings screen, with masked secrets taken from the saved one,
+    but only while it still points at the saved address: a saved key never goes to an address being typed."""
+    conf = dict(conf)
+    name = conf.pop("_name", None)
+    stored = cfg()["providers"].get(name) if name else None
+    if not isinstance(stored, dict):
+        return conf
+    res = {**stored, **{k: v for k, v in conf.items() if not (isinstance(v, str) and v.startswith("••••"))}}
+    if not config.same_place(res, stored):
+        for k in config.SECRET_KEYS:
+            if k in stored and not config.fresh_secret(conf.get(k), stored[k]):
+                res[k] = ""
+    return res
+
+
+@app.get("/api/ai/catalog")
+def ai_catalog():
+    """Connection kinds (effort support, program, install link) and the templates "add connection" offers."""
+    return catalog.describe()
+
+
+@app.post("/api/ai/clis")
+async def ai_clis(request: Request):
+    """Command-line programs: installed or not, where, signed in. Run when Settings opens or on refresh only."""
+    body = await request.json()
+    return await catalog.detect(body.get("providers") or {})
+
+
+@app.post("/api/providers/models")
+async def provider_models(request: Request):
+    """The model list of a (possibly unsaved) connection, each model with its effort levels."""
+    conf = _with_stored_secrets(await request.json())
+    try:
+        return await catalog.list_models(conf)
+    except Exception as e:
+        return {"models": [], "source": "none", "error": str(e)[:300]}
+
+
+# ---------------- Decision APIs (settings screen) ----------------
+@app.get("/api/decisions")
+def decisions_info():
+    """The Decision APIs, where each takes its key from (never the key) and the effective choice per use.
+    The choices themselves are saved through /api/settings ("decisions")."""
+    return decisions.describe(cfg())
+
+
+@app.get("/api/decisions/models")
+async def decisions_models(api: str):
+    """The decision models an API offers now (asks OpenRouter's public model list; on request only)."""
+    try:
+        return {"models": await decisions.list_models(cfg(), api)}
+    except decisions.DecisionError as e:
+        raise HTTPException(502, str(e))
 
 
 # ---------------- ChatGPT sign-in (server-wide, tokens in the secret store) ----------------
