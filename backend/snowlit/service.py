@@ -121,7 +121,7 @@ async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClie
     client = client or _client()
     try:
         r = make_resolver(cfg, client)
-        title, title_from, arx = await paper_title(meta, r)
+        title, title_from, arx = await paper_title(meta, r, lib=lib)
         res: Resolved | None = await r.resolve(title=title, doi=paper_doi(lib, meta),
                                                arxiv_id=meta.get("arxiv_id", ""), authors=meta.get("authors"),
                                                year=meta.get("year", ""), arxiv=arx, title_from=title_from)
@@ -444,12 +444,14 @@ async def _own_doi(doi: str, title: str, page1: str, client=None) -> str:
 
 
 async def paper_title(meta: dict, r: Resolver, arxiv: dict | None = None,
-                      arxiv_error=None) -> tuple[str, str, dict | None]:
+                      arxiv_error=None, lib: Library | None = None) -> tuple[str, str, dict | None]:
     """The title a lookup searches with, where it came from, and arXiv's metadata if it was fetched for it.
     The paper's own title (identity.json, with its source) when there is one; the displayed title follows the entry
     we took, so searching with it would favour our own earlier choice. A paper from before 0.3.0 has none: its arXiv
-    title when it has an arXiv id and arXiv answers (`arxiv`: already fetched, e.g. for "check all"), otherwise the
-    stored title, as before ("stored")."""
+    title when it has an arXiv id and arXiv answers (`arxiv`: already fetched, e.g. for "check all"); for one still
+    unresolved, the title read from its PDF now (with `lib`) when the stored title is an older reading of it that
+    lost letters or words (every stored word is in the new one: "RIORS IN IME" in "PRIORS IN TIME"), so a title the
+    user typed stays; otherwise the stored title, as before ("stored")."""
     if meta.get("id_title"):
         return meta["id_title"], (meta.get("id_from") or {}).get("title") or "stored", None
     if meta.get("arxiv_id") and arxiv_error is None:
@@ -459,6 +461,15 @@ async def paper_title(meta: dict, r: Resolver, arxiv: dict | None = None,
                 return m["title"], "arxiv", m
         except (SourceUnavailable, ValueError):
             pass
+    if lib is not None and meta.get("has_pdf") and (meta.get("bib") or {}).get("status", "unresolved") == "unresolved":
+        try:
+            t = sniff(lib.pdf_path(meta["id"])).get("title") or ""
+        except Exception:  # an unreadable PDF: the stored title, as before
+            t = ""
+        words = lambda x: re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKC", x).lower())
+        stored, now = words(meta.get("title", "")), "".join(words(t))
+        if stored and words(t) != stored and all(w in now for w in stored):
+            return t, "pdf", None
     return meta.get("title", ""), "stored", None
 
 
