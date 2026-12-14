@@ -545,3 +545,4 @@ button.badge.review-badge::before { content: ""; position: absolute; inset: 5px 
   .set-row .seg { flex-direction: column; width: 100%; }
   .set-row .seg > * + * { border-left: 0; border-top: 1px solid var(--line); }
 }
+.list-head .sort { flex: none; width: auto; }

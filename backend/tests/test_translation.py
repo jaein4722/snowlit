@@ -480,3 +480,39 @@ def test_an_up_to_date_translated_pdf_does_no_page_work(client, monkeypatch):
         raise AssertionError("paragraphs were read for an up-to-date file")
     monkeypatch.setattr(features, "page_paragraphs", no)
     assert features.translated_pdf(server.lib(), server.cfg(), pid)[0] == path
+
+
+def test_a_page_translation_cut_at_the_output_limit_is_an_error_not_a_done_page(tmp_path, monkeypatch):
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
+    import httpx
+    from fastapi.testclient import TestClient
+    from snowlit import config, server
+    from snowlit.ai import providers as P
+    sent, stop = [], ["max_tokens"]
+
+    def handler(req):
+        sent.append(json.loads(req.content)["max_tokens"])
+        events = [{"type": "content_block_delta", "delta": {"type": "text_delta", "text": "[b0] 문제 소개\n[b1] 프롬프트"}},
+                  {"type": "message_delta", "delta": {"stop_reason": stop[0]}, "usage": {"output_tokens": 8000}}]
+        return httpx.Response(200, headers={"content-type": "text/event-stream"},
+                              text="".join(f"data: {json.dumps(e)}\n\n" for e in events))
+    real = httpx.AsyncClient
+    monkeypatch.setattr(P.httpx, "AsyncClient", lambda *a, **k: real(transport=httpx.MockTransport(handler)))
+    server._state.clear()
+    c = config.load()
+    c["providers"]["api"] = {"type": "anthropic", "api_key": "k", "model": "m"}
+    c["features"]["translate"] = "api"
+    config.save(c)
+    server._state.clear()
+    tc = TestClient(server.app, base_url="http://localhost")
+    pid = server.lib().create_paper({"title": "Segment Anything"}, two_paragraph_pdf())["id"]
+    url = f"/api/papers/{pid}/stream/translate-blocks"
+    last = json.loads(tc.post(url, json={"page": 1}).text.splitlines()[-1])
+    assert last["t"] == "error" and "8000" in last["message"]   # said, not kept as a done page
+    assert "items" not in tc.get(f"/api/papers/{pid}/blocks/1").json()
+    assert tc.get(f"/api/papers/{pid}/translation").json()["done"] == []
+    stop[0] = "end_turn"
+    assert stream(tc, url, {"page": 1})["items"]["b1"] == "프롬프트"
+    assert sent == [8000, 8000]
+    server._state.clear()
