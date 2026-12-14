@@ -336,8 +336,7 @@ def references(lib: Library, pid: str) -> dict:
             return cached
         path = lib.pdf_path(pid)
         data = refs.extract(path) if path.exists() else {"version": refs.VERSION, "entries": []}
-        if lib.can_cache(pid):
-            lib.write_blob(pid, "references", data)
+        lib.cache_blob(pid, "references", data)
         return data
 
 
@@ -350,8 +349,7 @@ def equations(lib: Library, pid: str) -> dict:
             return cached
         path = lib.pdf_path(pid)
         data = eq.detect(path) if path.exists() else {"version": eq.VERSION, "pages": {}}
-        if lib.can_cache(pid):
-            lib.write_blob(pid, "equations", data)
+        lib.cache_blob(pid, "equations", data)
         return data
 
 

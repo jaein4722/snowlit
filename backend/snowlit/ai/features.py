@@ -36,8 +36,7 @@ def pages(lib: Library, pid: str) -> list[str]:
         if not p.exists():
             return cached["pages"] if cached and cached.get("pages") else []
         pg = extract_pages(p)
-        if lib.can_cache(pid):
-            lib.write_blob(pid, "text", {"pages": pg, "v": TEXT_VERSION, "at": time.time()})
+        lib.cache_blob(pid, "text", {"pages": pg, "v": TEXT_VERSION, "at": time.time()})
         return pg
 
 
@@ -625,11 +624,9 @@ def translated_pdf(lib, cfg, pid):
             # made the file no smaller
             pdf = doc.tobytes(garbage=1, deflate=True)
         meta = {"v": TR_PDF_VERSION, "style": style, "pages": {str(k): v for k, v in built.items()}, "kept": kept}
-        if not lib.can_cache(pid):
-            return pdf, meta
-        lib.write_bytes(pid, "translation.pdf", pdf)
-        lib.write_blob(pid, "ai/translated_pdf", meta)
-        return path, meta
+        if lib.cache_derived_file(pid, "translation.pdf", pdf, "ai/translated_pdf", meta):
+            return path, meta
+        return pdf, meta
 
 
 # ---- selection translations are kept as notes on the paper (shown in the margin and in the panel)

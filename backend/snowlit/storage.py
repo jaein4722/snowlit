@@ -24,7 +24,7 @@ import threading
 import time
 import uuid
 import weakref
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -231,7 +231,7 @@ class Library:
         """A derived result can still be served when its cache cannot be written."""
         try:
             self.check_writable(self.pdir(pid))
-        except LibraryReadOnly:
+        except (LibraryReadOnly, OSError):
             return False
         return True
 
@@ -528,6 +528,21 @@ class Library:
                 parent = parent / part
                 parent.mkdir(exist_ok=True)  # never recreate a missing paper root
             atomic_write_json(path, data, mkdir=False)
+
+    def cache_blob(self, pid: str, name: str, data: Any) -> None:
+        """A read has its result already. Losing the optional cache only costs a future recomputation."""
+        with suppress(LibraryReadOnly, OSError):
+            self.write_blob(pid, name, data)
+
+    def cache_derived_file(self, pid: str, name: str, data: bytes, index: str, meta: dict) -> bool:
+        """Publish the cache index last, so it can never describe a partially updated pair."""
+        with self.locked(pid), suppress(LibraryReadOnly, OSError):
+            self.check_writable(self.pdir(pid))
+            self._blob_path(pid, index).unlink(missing_ok=True)
+            self.write_bytes(pid, name, data)
+            self.write_blob(pid, index, meta)
+            return True
+        return False
 
     def _blob_path(self, pid: str, name: str) -> Path:
         if not re.fullmatch(r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*", name) or len(name) > 80 or name in RESERVED_BLOBS:

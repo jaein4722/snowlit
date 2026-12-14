@@ -68,3 +68,26 @@ def test_rerender_only_replaces_changed_text(client, monkeypatch):
     assert replaced == []
     assert bib_store.rerender_all(lib, {"bib_preset": "custom", "bib_fields": []}) == 1
     assert replaced == ["bib.json"]
+
+
+@pytest.mark.parametrize(("route", "writer"), [
+    ("references", "write_blob"), ("equations", "write_blob"), ("text", "write_blob"),
+    ("translated.pdf", "write_bytes"), ("translated.pdf", "write_blob"),
+])
+def test_cache_write_failure_still_serves_result(client, monkeypatch, route, writer):
+    lib = server.lib()
+    pid = lib.create_paper({}, make_pdf())["id"]
+    attempts = []
+    def denied(*args):
+        attempts.append(args)
+        raise PermissionError("cache is read-only")
+    monkeypatch.setattr(lib, writer, denied)
+    result = client.get(f"/api/papers/{pid}/{route}")
+    assert attempts
+    assert result.status_code == 200
+    if route == "translated.pdf":
+        assert result.content.startswith(b"%PDF")
+    elif route == "text":
+        assert result.json()["pages"]
+    else:
+        assert "version" in result.json()
