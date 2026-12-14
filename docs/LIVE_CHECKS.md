@@ -12,6 +12,12 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 | --- | --- | --- |
 | Interrupted translation | A page request dropped after 2 s and retried at once (curl); full translation stopped after 1.5 s, then continued; one page failing; every page failing; translated-PDF view after the AI failed and came back | fixed: Stop kept waiting for the pages in progress and the translated-PDF view never tried a failed page again (no way to retry); now Stop ends the AI calls at once (no command left running), a failed page is skipped and named, three failures in a row stop the run, and a failed page in the translated-PDF view has Try again. The server side was already fine (dropped request: command ended, lock released) |
 
+## 2026-12-14 (macOS, Chrome, isolated server: temporary HOME, file secret store, scratch library of five papers)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Library sort and search | Each sort order (newest year, title, first author, venue, recently added) on papers with and without a year or authors; the choice kept after a reload; Shift+click range in year order; searches `scholkopf` (stored with ö), `image 2016` (two fields), `zzz` (no match message) | verified: empty fields last, range follows the order on screen, search ignores accents and needs every word |
+
 ## 2026-12-14 (Chrome for Testing on macOS, disposable profile and local test server)
 
 | Area | How it was checked | Result |
@@ -102,6 +108,7 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 | Windows desktop (WebView2 158) | Opened a generated three-page PDF in the 0.2.1 portable shell. Compared the original and patched readers and servers with the default MIME mapping and with Python mapping `.mjs` to `text/plain` in the server process only. | fixed: both worked with system defaults. With the override, 0.2.1 showed a load error and zero pages. The patch served JavaScript, reported three pages and rendered the first page's canvas and text. The reporting PC's mapping is unknown. |
 | PDF viewer startup (Chromium on macOS) | Set Python's `.mjs` mapping to `text/plain` before the server started. Opened a 13-page PDF in the built reader. | fixed: reproduced the load failure, then verified the worker arrived as `text/javascript` and the first and last pages rendered. |
 | PDF errors (Chromium on macOS) | Blocked the worker, returned HTTP 404 and 503, served invalid PDF bytes and interrupted the PDF request in separate browser sessions. | verified in Korean and English: distinct messages, no token in the message and no zero page count. |
+| `.bib` import with LaTeX accents (macOS, isolated server and empty library) | Previewed and applied a CRLF `.bib` with `@string`, a dblp-matched entry and an unmatched `@misc` written with `{\"U}ber`, `K{\"o}ln` and `M{\"u}ller, J{\"u}rgen`, then listed the library | fixed: the preview and the library showed "Uber eine kleine Arbeit in Koln" by "Muller, Jurgen" (first seen in the Windows app); now "Über eine kleine Arbeit in Köln" by "Jürgen Müller". The two dblp entries were added from their records as before |
 
 ## 2026-12-11 (macOS, Chrome, an isolated server and scratch library; .bib import)
 

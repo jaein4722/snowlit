@@ -6,7 +6,7 @@ import { BibBadge } from "./BibPanel";
 import BibImport from "./BibImport";
 import MatchReview, { ReviewBadge } from "./MatchReview";
 import { copyText } from "./clipboard";
-import { t } from "./i18n";
+import { Key, t } from "./i18n";
 import { isDark, setTheme } from "./theme";
 import { ChevronDown, ChevronRight, FileText, FolderPlus, Inbox, Library as LibraryIcon, Moon, Pencil, Plus, Settings as SettingsIcon, Sun, Trash2, Upload, X } from "lucide-react";
 
@@ -85,12 +85,39 @@ function venueLine(p: PaperSummary) {
   return v && p.year && !v.includes(p.year) ? `${v} ${p.year}` : v || p.year;
 }
 
+type SortBy = "added" | "title" | "year" | "author" | "venue" | "key";
+const SORTS: [SortBy, Key][] = [["added", "lib.sortAdded"], ["title", "lib.sortTitle"], ["year", "lib.sortYear"],
+  ["author", "lib.sortAuthor"], ["venue", "lib.sortVenue"], ["key", "lib.sortKey"]];
+const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+/** "Vaswani" from "Ashish Vaswani" or "Vaswani, Ashish". */
+const familyName = (a = "") => (a.includes(",") ? a.split(",")[0] : a.trim().split(/\s+/).pop() || "").trim();
+
+/** The list in the chosen order; papers without the field go last, ties keep the newest-added-first order. */
+function sortPapers(ps: PaperSummary[], by: SortBy): PaperSummary[] {
+  if (by === "added") return ps;  // the server's order
+  if (by === "year") return [...ps].sort((a, b) => (parseInt(b.year) || 0) - (parseInt(a.year) || 0));
+  const field = (p: PaperSummary) => by === "title" ? p.title : by === "author" ? familyName(p.authors[0])
+    : by === "venue" ? (p.venue_short || "").replace(/\s*\([^)]*\)\s*$/, "") || p.venue : p.bib_key;
+  return [...ps].sort((a, b) => {
+    const x = field(a) || "", y = field(b) || "";
+    return !x !== !y ? (x ? -1 : 1) : collator.compare(x, y);
+  });
+}
+
 export default function Library({ onSettings }: { onSettings: (section?: string) => void }) {
   const [folders, setFolders] = useState<Folder[]>([]);
-  const [papers, setPapers] = useState<PaperSummary[]>([]);
+  const [listed, setListed] = useState<PaperSummary[]>([]);  // as the server sent them
   const [sel, setSelRaw] = useState<Sel>(() => { try { return JSON.parse(sessionStorage.getItem("snowlit.sel") || "") } catch { return { kind: "all" } } });
   const setSel = (s: Sel) => { sessionStorage.setItem("snowlit.sel", JSON.stringify(s)); setSelRaw(s); };
+  const [qInput, setQInput] = useState("");  // the search box; the list follows it once typing pauses
   const [q, setQ] = useState("");
+  useEffect(() => { const h = setTimeout(() => setQ(qInput.trim()), 200); return () => clearTimeout(h); }, [qInput]);
+  const [sortBy, setSortByRaw] = useState<SortBy>(() => {
+    try { const v = localStorage.getItem("snowlit.sort"); return SORTS.some(([k]) => k === v) ? v as SortBy : "added"; } catch { return "added"; }
+  });
+  const setSortBy = (v: SortBy) => { setSortByRaw(v); try { localStorage.setItem("snowlit.sort", v); } catch { /* private window */ } };
+  // Selection, Shift-ranges and "in list order" all index this, so it is the list as shown (the trash keeps its own order).
+  const papers = useMemo(() => sel.kind === "trash" ? listed : sortPapers(listed, sortBy), [listed, sortBy, sel.kind]);
   const [imp, setImp] = useState("");
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
@@ -138,7 +165,7 @@ export default function Library({ onSettings }: { onSettings: (section?: string)
       });
     }).catch(() => {});
     const req = v.sel.kind === "trash" ? api.trash() : api.papers({ folder: v.curFolder, q: v.q, unfiled: v.sel.kind === "unfiled" });
-    return req.then((ps) => { if (n === loadSeq.current) setPapers(ps); });
+    return req.then((ps) => { if (n === loadSeq.current) setListed(ps); });
   };
   const reload = () => { loadFolders(); loadPapers(); };
 
@@ -360,7 +387,12 @@ export default function Library({ onSettings }: { onSettings: (section?: string)
             title={t("lib.selectAll")} aria-label={t("lib.selectAll")}
             onChange={() => setPicked(allPicked ? new Set() : new Set(papers.map((p) => p.id)))} />}
           <h2>{title} <small>{t("lib.count", { count: papers.length })}</small></h2>
-          {!inTrash && <input className="search" placeholder={t("lib.searchPlaceholder")} aria-label={t("lib.searchPlaceholder")} value={q} onChange={(e) => setQ(e.target.value)} />}
+          {!inTrash && <input type="search" className="search" placeholder={t("lib.searchPlaceholder")} aria-label={t("lib.searchPlaceholder")} value={qInput}
+            onChange={(e) => setQInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && qInput) { e.stopPropagation(); setQInput(""); } }} />}
+          {!inTrash && <select className="sort" value={sortBy} title={t("lib.sortLabel")} aria-label={t("lib.sortLabel")}
+            onChange={(e) => setSortBy(e.target.value as SortBy)}>
+            {SORTS.map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}
+          </select>}
           {picked.size > 0 ? (
             <div className="selbar" role="toolbar" aria-label={t("lib.selectionActions")}>
               <span className="selcount" aria-live="polite">{t("lib.selectedCount", { count: picked.size })}</span>
@@ -469,8 +501,8 @@ export default function Library({ onSettings }: { onSettings: (section?: string)
             </ol>
           </div>}
           {!papers.length && !firstRun && <div className="empty">
-            <p>{t(inTrash ? "lib.trashEmpty" : "lib.empty")}</p>
-            {!inTrash && <p className="hint">{t("lib.emptyHint")}</p>}
+            <p>{inTrash ? t("lib.trashEmpty") : q ? t("lib.noMatch", { q }) : t("lib.empty")}</p>
+            {!inTrash && !q && <p className="hint">{t("lib.emptyHint")}</p>}
           </div>}
         </div>
       </main>

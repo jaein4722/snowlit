@@ -443,7 +443,7 @@ class AnthropicAPI(Provider):
             async with c.stream("POST", f"{base}/v1/messages", headers=headers, json=body) as r:
                 if r.status_code >= 400:
                     raise ProviderError(f"Anthropic API {r.status_code}: {(await r.aread()).decode()[:500]}")
-                model, inp, out = None, None, None
+                model, inp, out, cut = None, None, None, False
                 async for ev in _sse(r):
                     if ev.get("type") == "content_block_delta" and (ev.get("delta") or {}).get("type") == "text_delta":
                         yield {"t": "delta", "text": ev["delta"]["text"]}
@@ -453,8 +453,11 @@ class AnthropicAPI(Provider):
                         inp, out = _anthropic_usage(msg.get("usage"), inp, out)
                     elif ev.get("type") == "message_delta":  # the output count so far (cumulative)
                         inp, out = _anthropic_usage(ev.get("usage"), inp, out)
+                        cut = cut or (ev.get("delta") or {}).get("stop_reason") == "max_tokens"
                     elif ev.get("type") == "error":
                         raise ProviderError(tr("ai.anthropicError", error=ev.get("error")))
+                if cut:  # stopped at max_tokens; internal like "usage": the feature decides if a part is usable
+                    yield {"t": "cut"}
                 yield usage_event(inp, out, model or body["model"])
 
 
@@ -501,7 +504,7 @@ class OpenAICompat(Provider):
             async with c.stream("POST", f"{base}/chat/completions", headers=headers, json=body) as r:
                 if r.status_code >= 400:
                     raise ProviderError(f"API {r.status_code}: {(await r.aread()).decode()[:500]}")
-                model, inp, out = None, None, None
+                model, inp, out, cut = None, None, None, False
                 async for ev in _sse(r):
                     if ev.get("error"):
                         raise ProviderError(tr("ai.apiError", error=ev["error"]))
@@ -514,6 +517,9 @@ class OpenAICompat(Provider):
                         t = (ch.get("delta") or {}).get("content")
                         if t:
                             yield {"t": "delta", "text": t}
+                        cut = cut or ch.get("finish_reason") == "length"
+                if cut:  # stopped at max_tokens; internal like "usage": the feature decides if a part is usable
+                    yield {"t": "cut"}
                 yield usage_event(inp, out, model or self.conf.get("model"))
 
 
