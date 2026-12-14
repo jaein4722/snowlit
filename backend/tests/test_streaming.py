@@ -16,14 +16,16 @@ FAKE_CLAUDE = r'''#!PYTHON
 import json, os, sys
 args = sys.argv[1:]
 sys.stdin.read()
-open(os.environ["ARGS_LOG"], "w").write(json.dumps(args))
+with open(os.environ["ARGS_LOG"], "w", encoding="utf-8") as log:
+    log.write(json.dumps(args))
 def ev(o): print(json.dumps(o), flush=True)
 ev({"type": "system", "subtype": "init"})
 if os.environ.get("FAKE_MODE") == "error":
     ev({"type": "result", "is_error": True, "result": "Not logged in"}); sys.exit(1)
 if os.environ.get("FAKE_MODE") == "linger":  # an error, then the program keeps running
     import time
-    open(os.environ["ARGS_LOG"] + ".pid", "w").write(str(os.getpid()))
+    with open(os.environ["ARGS_LOG"] + ".pid", "w", encoding="utf-8") as log:
+        log.write(str(os.getpid()))
     ev({"type": "result", "is_error": True, "result": "Not logged in"}); time.sleep(60)
 ev({"type": "stream_event", "event": {"type": "content_block_start", "content_block": {"type": "thinking"}}})
 for t in ["안녕", "하세요", " [p.2]"]:
