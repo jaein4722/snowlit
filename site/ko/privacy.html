@@ -15,8 +15,8 @@
   </nav></header>
   <main class="shell page">
     <h1>개인정보 안내</h1>
-    <p>Snowlit은 내 컴퓨터에서 돌아가는 프로그램이에요. Snowlit 계정도 Snowlit 서버도 없고, 나나 내 사용에 대해 아무것도
-    수집하지 않아요.</p>
+    <p>Snowlit은 내 컴퓨터나 내가 직접 운영하는 서버에서 돌아가는 프로그램이에요. Snowlit 계정도 개발자가 운영하는 서버도
+    없고, 나나 내 사용에 대해 아무것도 수집하지 않아요.</p>
     <h2>논문과 메모</h2>
     <p>내가 고른 라이브러리 폴더에 PDF와 JSON 파일로 있어요. 그 폴더가 Google Drive·Dropbox 같은 서비스 안에 있으면, 그
     서비스가 자기 약관에 따라 동기화해요.</p>
@@ -33,17 +33,26 @@
     </ul>
     <h2>키와 로그인 정보</h2>
     <p>API 키와 ChatGPT 로그인 정보는 OS 보안 저장소(macOS 키체인, Windows 자격 증명 관리자, Linux Secret Service)에, 보안
-    저장소가 없으면 나만 읽을 수 있는 파일에 저장돼요. 라이브러리 폴더에는 절대 쓰지 않아요.</p>
-    <h2>브라우저 확장 프로그램</h2>
-    <p>쓸 때 보고 있는 페이지 주소(내 로그인으로 받은 PDF가 있으면 그 PDF도)를 내 Snowlit(내 컴퓨터나 내가 정한 서버)으로만
-    보내요. 다른 곳으로는 아무것도 보내지 않아요.</p>
+    저장소가 없으면 나만 읽을 수 있는 파일에 저장돼요. 라이브러리 폴더에는 절대 쓰지 않아요. 브라우저에서 서버 토큰으로
+    Snowlit을 열면, 그 브라우저가 사이트 데이터를 지울 때까지 토큰을 보관해요.</p>
+    <h2>Chrome 확장 프로그램</h2>
+    <p>팝업을 열면 확장 프로그램이 현재 탭의 주소를 읽고 내 Snowlit 서버에서 폴더 목록을 불러와요.
+    팝업이나 단축키, 우클릭 메뉴로 논문을 가져오면 선택한 폴더 정보와 함께 arXiv 주소나 DOI를 내 서버로 보내요.</p>
+    <p>PDF를 직접 가져올 때는 Chrome이 해당 사이트에서 파일을 내려받고, 확장 프로그램이 PDF 파일과 선택한 폴더 정보를
+    내 Snowlit 서버로 보내요. Chrome은 파일을 받을 때 해당 사이트의 로그인 상태를 사용할 수 있어요.
+    확장 프로그램은 그 사이트의 쿠키를 Snowlit 서버로 보내지 않아요.</p>
+    <p>확장 프로그램은 방문 기록을 추적하거나 광고를 띄우거나 사용 분석 데이터를 보내지 않아요. 기본 접근 권한은
+    이 컴퓨터의 localhost와 127.0.0.1에만 있어요. 원격 Snowlit 서버나 PDF를 제공하는 사이트에 연결할 때는
+    해당 HTTPS 사이트에 대한 접근 권한을 요청해요. Chrome의 확장 프로그램 설정에서 언제든 취소할 수 있어요.</p>
+    <p>서버 주소와 마지막으로 선택한 폴더는 이 브라우저에 저장해요. 서버 토큰은 브라우저 세션 동안만 기억하고
+    설정한 서버로만 보내요. 0.3.0으로 업데이트하면 이전 버전에서 Chrome 동기화에 저장한 토큰을 삭제해요.</p>
     <h2>이 웹사이트</h2>
     <p>GitHub Pages에서 호스팅해요. 서버 기록은
     <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub 개인정보 처리방침</a>에
     따라 GitHub이 보관해요. 이 사이트는 쿠키를 쓰지 않고, 방문 분석도 하지 않고, 다른 사이트에서 아무것도 불러오지 않아요.</p>
     <h2>문의</h2>
     <p><a href="https://github.com/jaein4722/snowlit/issues">GitHub</a>에 이슈를 남겨 주세요.</p>
-    <p class="meta">2026-12-01 갱신</p>
+    <p class="meta">2026-12-14 갱신</p>
   </main>
   <footer><div class="shell"><span>Snowlit</span><a href="./">처음으로</a><div class="end"><a href="https://github.com/jaein4722/snowlit/blob/main/LICENSE">AGPL-3.0</a><a href="https://github.com/jaein4722/snowlit">GitHub</a></div></div></footer>
 </body>
