@@ -32,7 +32,8 @@ export type Selection = { text: string; page: number; rect: DOMRect };
 /** frac = [x, y, w, h] as fractions of the page: a stable key for the same region at any zoom. */
 export type Capture = { image: string; page: number; rect: DOMRect; frac: number[]; label?: string };
 
-const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+// NFKC as in the backend's anchoring (features._squash): a ligature "ﬁ" matches "fi", full-width letters their own
+const squash = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^a-z0-9]/g, "");
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 
 type Range = { a: number; b: number; cls: string; id: string };
@@ -45,8 +46,7 @@ function computeRanges(items: string[], hls: Highlight[]): Map<number, Range[]> 
   const sq: string[] = [];
   const idx: number[] = [];
   for (let i = 0; i < S.length; i++) {
-    const c = S[i].toLowerCase();
-    if (/[a-z0-9]/.test(c)) { sq.push(c); idx.push(i); }
+    for (const c of squash(S[i])) { sq.push(c); idx.push(i); }  // "ﬁ" gives two letters at the same place
   }
   const sqs = sq.join("");
   const out = new Map<number, Range[]>();
@@ -69,8 +69,11 @@ function computeRanges(items: string[], hls: Highlight[]): Map<number, Range[]> 
   return out;
 }
 
-function renderItem(str: string, ranges: Range[] | undefined) {
-  if (!ranges?.length) return esc(str);
+/** A text item's HTML in the text layer: its highlights as <mark>s, inside a <data> element that names the PDF font
+ * the item is set in (fitTextLayer reads it; not a span, which pdf.js's text-layer CSS would position on its own). */
+function renderItem(str: string, ranges: Range[] | undefined, font: string) {
+  const open = `<data value="${esc(font)}">`;
+  if (!ranges?.length) return open + esc(str) + "</data>";
   const rs = [...ranges].sort((x, y) => x.a - y.a);
   let out = "", cur = 0;
   for (const r of rs) {
@@ -78,7 +81,31 @@ function renderItem(str: string, ranges: Range[] | undefined) {
     out += esc(str.slice(cur, r.a)) + `<mark class="${r.cls}" data-hl="${r.id}">` + esc(str.slice(r.a, r.b)) + "</mark>";
     cur = r.b;
   }
-  return out + esc(str.slice(cur));
+  return open + out + esc(str.slice(cur)) + "</data>";
+}
+
+/** pdf.js sets each run of the text layer in a generic font (often sans-serif for a serif paper) and stretches it to
+ * the run's width on the page. Only the run's ends then sit right: inside it the letters drift from the canvas, by
+ * up to a letter mid-line, so highlights and the selection miss the words. Once the PDF's own fonts are loaded (the
+ * canvas uses them), set each run in its own font and stretch that instead. Rotated runs are left as they are. */
+function fitTextLayer(page: HTMLElement | null) {
+  if (!page) return;
+  const loaded = new Set<string>();
+  document.fonts.forEach((f) => { if (f.status === "loaded") loaded.add(f.family); });
+  const runs: { el: HTMLElement; font: string }[] = [];
+  page.querySelectorAll<HTMLElement>(".textLayer span[role=presentation]").forEach((el) => {
+    const font = (el.firstElementChild as HTMLDataElement | null)?.value;
+    if (font && loaded.has(font) && !el.dataset.fit && /^(scaleX\([\d.e+-]+\))?$/.test(el.style.transform)) runs.push({ el, font });
+  });
+  // all reads, then all writes (twice): two layouts for the page, not one per run
+  const was = runs.map(({ el }) => [el.style.fontFamily, el.style.transform]);
+  const want = runs.map(({ el }) => el.getBoundingClientRect().width);
+  runs.forEach(({ el, font }) => { el.style.fontFamily = `"${font}", ${el.style.fontFamily}`; el.style.transform = ""; });
+  const has = runs.map(({ el }) => el.getBoundingClientRect().width);
+  runs.forEach(({ el }, i) => {
+    if (has[i] > 0 && want[i] > 0) { el.style.transform = `scaleX(${want[i] / has[i]})`; el.dataset.fit = "1"; }
+    else [el.style.fontFamily, el.style.transform] = was[i];  // not laid out (yet): leave it to pdf.js
+  });
 }
 
 /** The display equation under the pointer (page fractions), with room on the left for its fx button
@@ -117,7 +144,11 @@ const PdfPage = memo(function PdfPage({ n, width, visible, highlights, aspect, o
   const [items, setItems] = useState<string[]>([]);
   const [hoverEq, setHoverEq] = useState(-1);
   const ranges = useMemo(() => computeRanges(items, highlights), [items, highlights]);
-  const renderer = useCallback(({ str, itemIndex }: { str: string; itemIndex: number }) => renderItem(str, ranges.get(itemIndex)), [ranges]);
+  const renderer = useCallback(({ str, itemIndex, fontName }: { str: string; itemIndex: number; fontName?: string }) =>
+    renderItem(str, ranges.get(itemIndex), fontName || ""), [ranges]);
+  const box = useRef<HTMLDivElement>(null);
+  // after the text layer (its runs) and after the canvas (the fonts are loaded by then), whichever comes last
+  const fit = useCallback(() => fitTextLayer(box.current), []);
   useEffect(() => setHoverEq(-1), [equations]);
   const eq = equations?.[hoverEq];
   // The rendered page (canvas + text layer) is kept apart from hover state: re-rendering <Page> with new
@@ -135,11 +166,13 @@ const PdfPage = memo(function PdfPage({ n, width, visible, highlights, aspect, o
       customTextRenderer={renderer}
       onLoadSuccess={onLoad}
       onGetTextSuccess={onText}
+      onRenderTextLayerSuccess={fit}
+      onRenderSuccess={fit}
       loading={<div className="page-loading" style={{ height: Math.round(width * aspect) }} />}
     />
-  ), [n, width, dpr, renderer, onLoad, onText]);
+  ), [n, width, dpr, renderer, onLoad, onText, fit]);
   return (
-    <div className="pdf-page" data-page={n} style={{ width, minHeight: Math.round(width * aspect) }}
+    <div ref={box} className="pdf-page" data-page={n} style={{ width, minHeight: Math.round(width * aspect) }}
       onPointerMove={equations?.length || blocks ? (e) => {
         if (equations?.length) { const i = eqUnder(equations, e.currentTarget, e); if (i !== hoverEq) setHoverEq(i); }
         // not while dragging a selection or with text selected (the selection menu is up)
