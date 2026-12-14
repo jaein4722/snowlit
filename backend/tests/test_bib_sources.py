@@ -309,7 +309,21 @@ def test_latex_mode_keeps_display_fields_key_and_reresolve(tmp_path):
     m2 = run(service.resolve_bib(L, CFG, p["id"], client=client(f)))  # authors now come from the stored meta
     assert m2["bib"]["status"] == "dblp" and m2["bib"]["key"] == "garcia2023lodz" and not m2["bib"].get("candidate")
     from snowlit.bib.bibtex import strip_latex
-    assert strip_latex(r"Garc{\'{\i}}a Wei{\ss} {\L}ukasz Bj{\o}rn") == "García Weiss Lukasz Bjorn".replace("í", "i")
+    assert strip_latex(r"Garc{\'{\i}}a Wei{\ss} {\L}ukasz Bj{\o}rn") == "García Weiß Łukasz Bjørn"
+
+
+def test_latex_text_is_shown_as_unicode():
+    """A pasted or imported entry's title and authors are shown with their accents, not folded to ASCII."""
+    from snowlit.bib.bibtex import norm_title, strip_latex
+    cases = {r'{\"U}ber eine kleine Arbeit in {K}{\"o}ln': "Über eine kleine Arbeit in Köln",
+             r'M{\"u}ller, J\"urgen': "Müller, Jürgen", r"Erd\H{o}s and Garc\'\i a": "Erdős and García",
+             r"Nguy\~{\^{e}}n Vi{\d{\^{e}}}t": "Nguyễn Việt", r"\c{C}a\u{g}lar \v{S}koda \aa{}ngstr\"om": "Çağlar Škoda ångström",
+             r"Vision \& Language: 50\% of \emph{All}": "Vision & Language: 50% of All", "J.~Smith": "J. Smith",
+             r"{BERT}: Pre-training \url{x}": "BERT: Pre-training x"}
+    for tex, text in cases.items():
+        assert strip_latex(tex) == text, tex
+    assert norm_title(r'{\"U}ber K{\"o}ln Wei{\ss}') == "uberkolnweiss"  # lookups still compare folded text
+    assert norm_title(r"{\j}ournal of {\L}{\'o}d{\'z}") == "journaloflodz"
 
 
 def test_repeated_surnames_still_agree():

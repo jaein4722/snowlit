@@ -355,7 +355,7 @@ def _apply(lib: Library, cfg: dict, meta: dict, raw: str, status: str, source_ur
     else:
         meta["title"] = strip_latex(f.get("title", "")) or meta.get("title", "")
         if f.get("author"):
-            meta["authors"] = [strip_latex(a).strip() for a in re.split(r"\s+and\s+", f["author"]) if a.strip()]
+            meta["authors"] = [_first_last(strip_latex(a)) for a in re.split(r"\s+and\s+", f["author"]) if a.strip()]
         meta["year"] = f.get("year", meta.get("year", ""))
         venue = f.get("booktitle") or f.get("journal") or ("arXiv" if is_preprint else "")
         meta["venue"] = strip_latex(venue)
@@ -550,6 +550,17 @@ def apply_paste(lib: Library, cfg: dict, meta: dict, paste: UserPaste) -> dict:
 
 
 _KEY_RE = re.compile(r"^[A-Za-z0-9_:\-./+]+$")
+
+
+def _first_last(name: str) -> str:
+    """"Müller, Jürgen" -> "Jürgen Müller", the order records from dblp, Crossref and arXiv use. "von Last, Jr, First"
+    keeps its Jr at the end, as dblp writes it: "First von Last Jr"."""
+    parts = [p.strip() for p in name.split(",")]
+    if len(parts) == 2 and parts[1]:
+        return f"{parts[1]} {parts[0]}"
+    if len(parts) == 3 and parts[2]:
+        return f"{parts[2]} {parts[0]} {parts[1]}"
+    return name.strip()
 
 
 def apply_import(lib: Library, cfg: dict, meta: dict, imp: ImportedEntry, res: Resolved | None) -> dict:
