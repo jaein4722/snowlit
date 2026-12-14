@@ -80,9 +80,12 @@ path in `git worktree list`), read it as well: it holds maintainer-only notes an
 
 ### Push and pull request approval
 
-Never push a branch or tag, or open, update or merge a pull request, without explicit approval for that action
-from the person directing the work. Instructions to work on a change, commit it, follow this workflow or
-prepare a release are not approval. This also applies to draft pull requests.
+When a change on its branch is finished, push the branch and open a pull request without waiting to be asked;
+what matters is a carefully written description (see "Pull requests"). Pushing more commits to your own open pull
+request, rewriting its description or force-pushing its branch with `--force-with-lease` needs no approval either.
+Merging is the owner's call: the owner checks each pull request and merges it. Never merge a pull request, push
+to `main` or push a tag without explicit approval for that action. Instructions to work on a change, follow this
+workflow or prepare a release are not approval to merge.
 
 ### Pull requests
 
@@ -113,7 +116,8 @@ Closes #N.
 1. Check the current branch and working tree; preserve any uncommitted work, yours or anyone else's.
 2. `git fetch origin`, then create a branch (in its own worktree if another branch has work in progress)
    from `origin/main`.
-3. Commit focused changes on that branch. After explicit approval, push it and open a pull request.
+3. Commit focused changes on that branch. When the change is finished, push it and open a pull request; the
+   owner reviews and merges it.
 4. Before merging: the tests pass (`cd backend && python -m pytest -q`); after a change in `frontend/src`,
    `npm run build` and the rebuilt `backend/snowlit/web` are committed; `README.md` / `CHANGELOG.md` are
    updated when user-facing behavior or setup changed; a new user-facing feature was run live once
