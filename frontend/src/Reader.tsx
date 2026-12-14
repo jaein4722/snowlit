@@ -145,6 +145,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
   const [full, setFull] = useState<TranslationStatus | null>(null);
   const [fullBusy, setFullBusy] = useState(false);
   const fullRun = useRef(false);
+  const fullAbort = useRef<AbortController | null>(null);  // Stop cancels the pages being translated
   const [s3, setS3] = useState<AIText | null>(null);
   const [sum, setSum] = useState<AIText | null>(null);
   const [aiHl, setAiHl] = useState<Highlight[]>([]);
@@ -166,7 +167,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
     api.paper(id).then(setPaper).catch((e) => setErr(e.message));
     api.folders().then(setFolders);
     api.aiCached(id).then((c) => { setS3(c.summary3); setSum(c.summary); setAiHl(c.highlights?.items || []); setHlBy(c.highlights || undefined); setNotes(c.translation_notes?.items || []); setExpls(c.explanations?.items || []); });
-    blocksCache.current.clear(); fullRun.current = false; setFull(null);
+    blocksCache.current.clear(); fullRun.current = false; fullAbort.current?.abort(); setFull(null);
     api.translationStatus(id).then(setFull).catch(() => {});
     api.annotations(id).then((a) => setMyHl(a.items || []));
     setEqs({});
@@ -327,14 +328,14 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
     s.n++;
     try { return await fn(); } finally { s.n--; s.q.shift()?.(); }
   };
-  const loadBlocks = (n: number, force = false): Promise<PageBlocks> => {
+  const loadBlocks = (n: number, force = false, signal?: AbortSignal): Promise<PageBlocks> => {
     if (force) blocksCache.current.delete(n);
     let p = blocksCache.current.get(n);
     if (!p) {
       p = (async () => {
         const b = force ? null : await api.blocks(id, n);
         if (b?.items) return b;
-        return withSlot(() => api.stream<PageBlocks>(id, "translate-blocks", { page: n }, {}, force));
+        return withSlot(() => api.stream<PageBlocks>(id, "translate-blocks", { page: n }, { signal }, force));
       })();
       p.catch(() => blocksCache.current.delete(n));
       blocksCache.current.set(n, p);
@@ -344,23 +345,40 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
   const loadBlocksRef = useRef(loadBlocks);
   loadBlocksRef.current = loadBlocks;
   const getBlocks = useMemo(() => (n: number) => api.blocks(id, n), [id]);
+  // A page translated after a failure takes down the failure's notice (not any other notice shown meanwhile).
+  const trErr = useRef("");
   const translateBlocks = useMemo(() => (n: number, force?: boolean) =>
-    loadBlocksRef.current(n, force).catch((e: any) => { setErr(e.message || String(e)); throw e; }), []);
-  useEffect(() => () => { fullRun.current = false; }, []);  // leaving the paper stops a running full translation
+    loadBlocksRef.current(n, force).then((d) => { setErr((e) => (e && e === trErr.current ? "" : e)); return d; },
+      (e: any) => { if (e?.name !== "AbortError") { trErr.current = e.message || String(e); setErr(trErr.current); } throw e; }), []);
+  const stopFull = () => { fullRun.current = false; fullAbort.current?.abort(); };
+  useEffect(() => stopFull, []);  // leaving the paper stops a running full translation
+  /** Translate the pages not done yet, two at a time. A page that fails is skipped (and tried again on the next
+   *  run); three failures in a row stop the run, as the AI itself is then most likely unreachable. */
   const runFull = async () => {
     const st = await api.translationStatus(id);
     const done = new Set(st.done);
     const todo = Array.from({ length: st.total }, (_, i) => i + 1).filter((n) => !done.has(n));
+    const ctl = new AbortController();
+    fullAbort.current = ctl;
     fullRun.current = true; setFullBusy(true); setErr(""); setFull(st);
+    const failed: number[] = [];
+    let streak = 0, why = "";
     const worker = async () => {
       while (fullRun.current && todo.length) {
         const n = todo.shift()!;
-        try { await loadBlocks(n); done.add(n); setFull((f) => f && { ...f, done: [...done].sort((a, b) => a - b) }); }
-        catch (e: any) { setErr(e.message || String(e)); fullRun.current = false; }
+        try {
+          await loadBlocks(n, false, ctl.signal); done.add(n); streak = 0;
+          setFull((f) => f && { ...f, done: [...done].sort((a, b) => a - b) });
+        } catch (e: any) {
+          if (ctl.signal.aborted) return;
+          failed.push(n); why = e.message || String(e);
+          if (++streak >= 3) fullRun.current = false;
+        }
       }
     };
     await Promise.all([worker(), worker()]);
     fullRun.current = false; setFullBusy(false);
+    if (failed.length) setErr(t("reader.fullFailedPages", { pages: failed.sort((a, b) => a - b).join(", "), message: why }));
     try { setFull(await api.exportTranslation(id)); } catch (e: any) { setErr(e.message || String(e)); }
     setTrVersion(Date.now());
   };
@@ -638,7 +656,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
                   <p className="hint">{t("reader.fullHint")}</p>
                   {full && full.total > 0 && <div className="progress"><span style={{ width: `${(full.done.length / full.total) * 100}%` }} /></div>}
                   <div className="row wrap">
-                    {fullBusy ? <button className="ghost" onClick={() => { fullRun.current = false; }}><Square size={13} aria-hidden />{t("reader.fullStop")}</button>
+                    {fullBusy ? <button className="ghost" onClick={stopFull}><Square size={13} aria-hidden />{t("reader.fullStop")}</button>
                       : full && full.total > 0 && full.done.length >= full.total ? null
                       : <button className="ai" onClick={runFull}><Sparkles size={15} aria-hidden />{t(full?.done.length ? "reader.fullResume" : "reader.fullStart")}</button>}
                     {fullBusy && <span className="muted"><span className="spin" /></span>}

@@ -6,6 +6,12 @@ this file records the runs that did not. Update it when a check is run again or 
 Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then verified live), **not verified**
 (with the reason). Translation is not covered here (it is being reworked separately).
 
+## 2026-12-14 (macOS, Chrome, isolated server: temporary HOME, file secret store, a six-page scratch paper, a fake translator command that can be slowed or made to fail)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Interrupted translation | A page request dropped after 2 s and retried at once (curl); full translation stopped after 1.5 s, then continued; one page failing; every page failing; translated-PDF view after the AI failed and came back | fixed: Stop kept waiting for the pages in progress and the translated-PDF view never tried a failed page again (no way to retry); now Stop ends the AI calls at once (no command left running), a failed page is skipped and named, three failures in a row stop the run, and a failed page in the translated-PDF view has Try again. The server side was already fine (dropped request: command ended, lock released) |
+
 ## 2026-12-14 (Chrome for Testing on macOS, disposable profile and local test server)
 
 | Area | How it was checked | Result |
