@@ -7,6 +7,7 @@ import pytest
 
 from snowlit.bib.bibtex import make_key, parse_entry, protect_title, set_key
 from snowlit.bib.resolver import Resolver, find_arxiv_id, find_doi, pretty
+from snowlit.pdftext import sniff
 from snowlit.storage import Library
 from snowlit.bib import bib_store
 from snowlit import service
@@ -654,3 +655,46 @@ def test_a_pasted_entry_shows_its_authors_and_title_like_a_fetched_record(tmp_pa
     m = L.get(p["id"])
     assert m["title"] == "Über eine kleine Arbeit in Köln"
     assert m["authors"] == ["Jürgen Müller", "Anna van der Berg Jr", "Jan Weiß"]
+
+
+def small_caps_title_pdf() -> bytes:
+    """Page 1 of an ICLR-style paper: the title in small caps, each word's initial at 17.2pt and the rest at
+    13.8pt, one word per line where it wraps; a 10pt header above and the authors below."""
+    doc = pymupdf.open()
+    p = doc.new_page()
+
+    def line(y, parts):
+        x = 150
+        for t, s in parts:
+            p.insert_text((x, y), t, fontsize=s)
+            x += pymupdf.get_text_length(t, fontsize=s)
+    line(90, [("Published as a conference paper at ICLR 2026", 10)])
+    line(120, [("D", 17.2), ("ECOMPOSING", 13.8)])
+    line(138, [("MULTIMODAL", 13.8)])
+    line(156, [("WITH ", 13.8), ("G", 17.2), ("ROUP", 13.8), ("-", 17.2), ("SPARSE", 13.8)])
+    line(190, [("Ada Lovelace", 10)])
+    p.insert_text((72, 300), "We decompose embedding spaces. " * 40, fontsize=10)
+    return doc.tobytes()
+
+
+def test_a_small_caps_title_is_read_whole(tmp_path):
+    f = tmp_path / "p.pdf"
+    f.write_bytes(small_caps_title_pdf())
+    assert sniff(f)["title"] == "DECOMPOSING MULTIMODAL WITH GROUP-SPARSE"
+
+
+def test_an_unresolved_paper_from_before_0_3_searches_with_the_title_its_pdf_shows_now(tmp_path):
+    # its stored title came from an older reading of the PDF that lost the small-caps initials
+    L = Library(tmp_path)
+    p = L.create_paper({"title": "ECOMPOSING MULTIMODAL"}, small_caps_title_pdf())
+    p["bib"] = {"status": "unresolved"}
+    L.save_meta(p)
+    r = Resolver(httpx.AsyncClient(transport=httpx.MockTransport(lambda req: httpx.Response(404))))
+    assert run(service.paper_title(L.get(p["id"]), r, lib=L)) == ("DECOMPOSING MULTIMODAL WITH GROUP-SPARSE", "pdf", None)
+    assert run(service.paper_title(L.get(p["id"]), r))[1] == "stored"  # without the library, as before
+    p = L.get(p["id"])
+    p["title"] = "Multimodal SAE decomposition"  # a title the user typed is not an older reading of the PDF
+    assert run(service.paper_title(p, r, lib=L)) == ("Multimodal SAE decomposition", "stored", None)
+    p["title"] = "ECOMPOSING MULTIMODAL"
+    p["bib"] = {"status": "dblp"}  # a resolved paper keeps searching with its stored title
+    assert run(service.paper_title(p, r, lib=L))[1] == "stored"
