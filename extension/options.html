@@ -14,11 +14,11 @@
 </style></head>
 <body>
   <h2 data-i18n="optionsHeading"></h2>
-  <label><span data-i18n="optionsServer"></span> <small data-i18n="optionsServerHint"></small></label>
+  <label for="server"><span data-i18n="optionsServer"></span> <small data-i18n="optionsServerHint"></small></label>
   <input id="server" />
-  <label><span data-i18n="optionsToken"></span> <small data-i18n="optionsTokenHint"></small></label>
-  <input id="token" type="password" />
-  <button id="save" data-i18n="optionsSave"></button> <span id="msg"></span>
+  <label for="token"><span data-i18n="optionsToken"></span> <small data-i18n="optionsTokenHint"></small></label>
+  <input id="token" type="password" autocomplete="off" />
+  <button id="save" data-i18n="optionsSave"></button> <span id="msg" role="status"></span>
   <script src="i18n.js"></script>
-  <script src="options.js"></script>
+  <script type="module" src="options.js"></script>
 </body></html>

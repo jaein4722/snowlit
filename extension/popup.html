@@ -9,8 +9,6 @@
   body { font: 13px -apple-system, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", "Noto Sans KR", sans-serif; width: 320px; margin: 0;
     padding: 14px; color: var(--ink); background: var(--bg); }
   h1 { font: 400 17px/1 Georgia, "Times New Roman", serif; margin: 0 0 12px; display: flex; gap: 8px; align-items: center; }
-  .logo { width: 22px; height: 22px; border-radius: 6px; background: var(--primary); color: var(--on); display: inline-flex;
-    align-items: center; justify-content: center; font: 400 13px/1 Georgia, serif; }
   .url { font-size: 11.5px; color: var(--ink2); word-break: break-all; background: var(--panel); border: 1px solid var(--line);
     padding: 6px 8px; border-radius: 7px; margin-bottom: 10px; max-height: 48px; overflow: hidden; }
   select, button { width: 100%; font: inherit; padding: 7px; border-radius: 7px; border: 1px solid var(--line); margin-bottom: 8px;
@@ -18,16 +16,18 @@
   button { background: var(--primary); color: var(--on); border-color: var(--primary); cursor: pointer; }
   button.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
   button:disabled { opacity: .6; cursor: default; }
+  .hint { font-size: 12px; color: var(--ink2); line-height: 1.5; margin: 0 0 10px; }
   .msg { font-size: 12px; margin: 2px 0 8px; } .err { color: var(--err); }
   a { color: var(--acc); font-size: 12px; }
 </style></head>
 <body>
-  <h1><span class="logo">S</span> Snowlit</h1>
+  <h1><img src="icons/icon48.png" width="28" height="28" alt=""> Snowlit</h1>
   <div class="url" id="url"></div>
+  <p class="hint" data-i18n="popupHint"></p>
   <select id="folder"><option value="" data-i18n="popupNoFolder"></option></select>
   <button id="go" data-i18n="popupImport"></button>
   <button id="lib" class="ghost" data-i18n="popupLibrary"></button>
-  <div class="msg" id="msg"></div>
+  <div class="msg" id="msg" role="status"></div>
   <a href="options.html" target="_blank" data-i18n="popupSettings"></a>
   <script src="i18n.js"></script>
   <script type="module" src="popup.js"></script>

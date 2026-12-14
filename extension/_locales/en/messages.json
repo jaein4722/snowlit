@@ -4,7 +4,7 @@
     "description": "Extension name"
   },
   "extDescription": {
-    "message": "Imports the paper you're looking at (arXiv, DOI, PDF) into your Snowlit library and opens it.",
+    "message": "Import an arXiv paper, DOI or PDF into your library. Requires the Snowlit app or a running Snowlit server.",
     "description": "Store description"
   },
   "actionTitle": {
@@ -85,7 +85,7 @@
     "description": "Server address label"
   },
   "optionsServerHint": {
-    "message": "http://localhost:8765 on this computer, or your home server's address",
+    "message": "Use http://localhost:8765 on this computer or HTTPS for a remote server.",
     "description": "Server address hint"
   },
   "optionsToken": {
@@ -93,7 +93,7 @@
     "description": "Token label"
   },
   "optionsTokenHint": {
-    "message": "The same value, if the server is protected by a token",
+    "message": "Only for a protected server. The extension keeps it for this browser session.",
     "description": "Token hint"
   },
   "optionsSave": {
@@ -116,5 +116,39 @@
   "optionsSavedOffline": {
     "message": "Saved · can't reach the server",
     "description": "Saved, server unreachable"
+  },
+  "popupHint": {
+    "message": "Sends the selected paper’s address or PDF to your Snowlit server."
+  },
+  "invalidServer": {
+    "message": "Check the server address. HTTP is only available for localhost and 127.0.0.1. Use HTTPS for remote servers."
+  },
+  "unsupportedPage": {
+    "message": "Open a paper or PDF on the web and try again. Upload local files in Snowlit."
+  },
+  "insecurePdf": {
+    "message": "Open the PDF over HTTPS or download it and upload the file in Snowlit."
+  },
+  "serverPermission": {
+    "message": "Open Server settings and click Save to allow access to your Snowlit server."
+  },
+  "hostDenied": {
+    "message": "Access to $HOST$ was declined. The request was cancelled.",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadFailed": {
+    "message": "PDF download failed (HTTP $STATUS$). Open the PDF in your browser and try again.",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "openFinalPdf": {
+    "message": "Open the final PDF and try again. The link redirected or the download failed."
   }
 }

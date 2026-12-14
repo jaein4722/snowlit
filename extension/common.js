@@ -1,16 +1,14 @@
-// Shared helpers for popup + background.
-export async function getConf() {
-  const c = await chrome.storage.sync.get({ server: "http://localhost:8765", token: "", folder: "" });
-  c.server = c.server.replace(/\/$/, "");
-  return c;
-}
+import { getConf, paperSource, requestHost } from "./access.js";
 
 async function call(conf, method, path, body) {
-  const headers = { "x-snowlit-lang": chrome.i18n.getUILanguage() };  // server messages in the browser's language
+  const headers = { "x-snowlit-lang": chrome.i18n.getUILanguage() };
   if (conf.token) headers["x-snowlit-token"] = conf.token;
-  let b = body;
-  if (body && !(body instanceof FormData)) { headers["content-type"] = "application/json"; b = JSON.stringify(body); }
-  const r = await fetch(conf.server + path, { method, headers, body: b });
+  if (body && !(body instanceof FormData)) {
+    headers["content-type"] = "application/json";
+    body = JSON.stringify(body);
+  }
+  // Never forward the token or uploaded paper through a server redirect.
+  const r = await fetch(conf.server + path, { method, headers, body, redirect: "error" });
   if (!r.ok) {
     let msg = r.status + "";
     try { msg = (await r.json()).detail || msg; } catch {}
@@ -21,37 +19,35 @@ async function call(conf, method, path, body) {
 
 export const folders = (conf) => call(conf, "GET", "/api/folders");
 
-const isQueryable = (u) => /arxiv\.org\/(abs|pdf)\//i.test(u) || /(doi\.org\/|\b10\.\d{4,9}\/)/i.test(u);
+async function importPaper(conf, source, folder) {
+  if (source.query) return call(conf, "POST", "/api/import", { query: source.query, folder: folder || null });
 
-/**
- * Import a URL. arXiv / DOI links are resolved by the server. Anything else is
- * downloaded *here, in your browser* (so institutional logins / proxies work)
- * and uploaded as a PDF.
- */
-export async function importUrl(url, folder) {
-  const conf = await getConf();
-  folder = folder ?? conf.folder ?? "";
-  if (isQueryable(url)) {
-    return call(conf, "POST", "/api/import", { query: url, folder: folder || null });
+  // Use the browser's existing institutional login. Never send cookies to Snowlit.
+  let r;
+  try {
+    // Ask the user to open the final PDF rather than follow an unapproved host or HTTP redirect.
+    r = await fetch(source.pdf.href, { credentials: "include", redirect: "error" });
+  } catch {
+    throw new Error(chrome.i18n.getMessage("openFinalPdf"));
   }
-  const r = await fetch(url, { credentials: "include" });
+  if (!r.ok) throw new Error(chrome.i18n.getMessage("downloadFailed", [String(r.status)]));
   const blob = await r.blob();
-  const head = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
-  if (String.fromCharCode(...head) !== "%PDF") {
-    throw new Error(chrome.i18n.getMessage("notPdf"));
-  }
+  if (await blob.slice(0, 4).text() !== "%PDF") throw new Error(chrome.i18n.getMessage("notPdf"));
   const fd = new FormData();
-  const name = decodeURIComponent((new URL(url).pathname.split("/").pop() || "paper")).replace(/[^\w.\-]/g, "_");
-  fd.append("file", new File([blob], name.endsWith(".pdf") ? name : name + ".pdf", { type: "application/pdf" }));
+  fd.append("file", blob, "paper.pdf");
   if (folder) fd.append("folder", folder);
   return call(conf, "POST", "/api/import/upload", fd);
 }
 
-export async function openPaper(id) {
+// Keep one server/token pair throughout the import even if Settings changes in another tab.
+export async function importUrl(url, folder) {
+  const source = paperSource(realUrl(url));
+  if (source.pdf) await requestHost(source.pdf);
   const conf = await getConf();
-  const t = conf.token ? `?token=${encodeURIComponent(conf.token)}` : "";
-  // token in the URL hash is not sent to the server; the web app reads it on first load
-  await chrome.tabs.create({ url: `${conf.server}/#/paper/${id}${t}` });
+  const paper = await importPaper(conf, source, folder ?? conf.folder);
+  // Keep the extension token out of tab URLs, synced history and the web reader's local storage.
+  await chrome.tabs.create({ url: `${conf.server}/#/paper/${encodeURIComponent(paper.id)}` });
+  return { duplicate: !!paper.duplicate };
 }
 
 /** Chrome's built-in PDF viewer wraps file URLs; unwrap to the real PDF URL. */
