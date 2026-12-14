@@ -1,0 +1,53 @@
+# Install the app built in desktop/src-tauri/target/release/bundle like a user would, run it and check that it
+# works (desktop/scripts/smoke_app.py): the server starts, imports and reads a paper, the window draws, and the
+# server ends with the app. ci.yml runs it on the unsigned build, release.yml on the files it publishes.
+name: Desktop app smoke test
+description: Install the built desktop app and check that it runs
+runs:
+  using: composite
+  steps:
+    - name: Run dependencies (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y xvfb libfuse2 fonts-noto-cjk  # the UI is Korean by default; a desktop has CJK fonts, the runner doesn't
+    - name: Install
+      shell: bash
+      env:
+        BUNDLE: desktop/src-tauri/target/release/bundle
+      run: |
+        case "$RUNNER_OS" in
+          macOS)   echo "APP=$BUNDLE/macos/Snowlit.app/Contents/MacOS/snowlit-desktop" >> "$GITHUB_ENV" ;;
+          Windows) installer=$(ls $BUNDLE/nsis/*-setup.exe)
+                   "$installer" //S
+                   sleep 5
+                   app=$(find "$LOCALAPPDATA/Snowlit" -maxdepth 1 -iname '*.exe' ! -iname 'uninstall*' | head -1)
+                   echo "APP=$app" >> "$GITHUB_ENV" ;;
+          Linux)   sudo apt-get install -y ./$BUNDLE/deb/*.deb
+                   echo "APP=$(dpkg -L snowlit | grep '^/usr/bin/' | head -1)" >> "$GITHUB_ENV" ;;
+        esac
+    - name: Bundle size
+      shell: bash
+      run: du -sh desktop/src-tauri/target/release/bundle/*/* | grep -v '\.sig$'
+    - name: The installed app works
+      shell: bash
+      env:
+        BUNDLE: desktop/src-tauri/target/release/bundle
+      run: |
+        python -m pip install --quiet mss psutil
+        echo "running $APP"
+        if [ "$RUNNER_OS" = Linux ]; then
+          export NO_AT_BRIDGE=1  # no accessibility bus on the runner: GTK would wait for it
+          WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a -s "-screen 0 1440x900x24" \
+            python desktop/scripts/smoke_app.py "$APP" --screenshot shot-linux-deb.png
+          APPIMAGE_EXTRACT_AND_RUN=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a -s "-screen 0 1440x900x24" \
+            python desktop/scripts/smoke_app.py "$(ls $BUNDLE/appimage/*.AppImage)" --offline --screenshot shot-linux-appimage.png
+        elif [ "$RUNNER_OS" = Windows ]; then
+          python desktop/scripts/smoke_app.py "$APP" --screenshot shot-windows.png
+          [ -f $BUNDLE/portable/*.zip ] || python desktop/scripts/release_files.py portable
+          mkdir -p "$RUNNER_TEMP/portable" && python -m zipfile -e "$BUNDLE"/portable/*.zip "$RUNNER_TEMP/portable"
+          python desktop/scripts/smoke_app.py "$RUNNER_TEMP/portable/Snowlit/snowlit-desktop.exe" --offline --screenshot shot-windows-portable.png
+        else
+          python desktop/scripts/smoke_app.py "$APP"  # no screen capture permission on the macOS runner
+        fi

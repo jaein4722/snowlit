@@ -64,7 +64,9 @@ A tag is a release.
 2. Add a `## <version> - <YYYY-MM-DD>` section to [CHANGELOG.md](../CHANGELOG.md).
 3. Push a `v<version>` tag.
 
-`.github/workflows/release.yml` runs the tests, builds the wheel, the sdist and the extension zip, and
+`.github/workflows/release.yml` runs the tests, builds the wheel, the sdist and the extension zip, builds the
+desktop apps once and installs and runs those same files (`.github/actions/desktop-smoke`, which pull requests
+use on their unsigned build), and
 publishes a GitHub release with the changelog section as notes (marked Latest, never a pre-release: `releases/latest` skips them). Running the
 workflow by hand is a dry run: the files are uploaded as a workflow artifact and nothing is published.
 

@@ -203,7 +203,8 @@ imports and reads a paper, and ends with the app; screenshots are kept as artifa
 `desktop/src-tauri/Cargo.toml` must agree.
 A tag is a release, cut from `main` by the maintainer: bump those six versions, add a
 `## <version> - <YYYY-MM-DD>` section to `CHANGELOG.md`, push a `v<version>` tag; `release.yml` runs the tests,
-builds the wheel/sdist, the extension zip and the desktop apps (macOS signed and notarized; update files signed
+builds the wheel/sdist, the extension zip and the desktop apps (once: those same files are installed and run, and the
+tests skip their own app build; macOS signed and notarized; update files signed
 with the updater key; `latest.json` for the app's updater; `SHA256SUMS`), and publishes a GitHub release
 marked Latest (never a pre-release, even below 1.0: `releases/latest` skips pre-releases). App and extension files have fixed names, so `releases/latest/download/<file>` links
 stay valid. Running `release.yml` by hand is a dry run (files as an artifact, nothing published). Before a
