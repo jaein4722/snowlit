@@ -418,7 +418,8 @@ class Library:
         d = self.pdir(pid)
         with self.locked(pid), tempfile.TemporaryDirectory(prefix=".import-", dir=d.parent) as work:
             # A crash can leave a staging directory, but never an incomplete canonical paper.
-            stage = Path(work)
+            stage = Path(work) / pid
+            stage.mkdir()  # the published paper inherits the usual library directory permissions
             if pdf is not None:
                 atomic_write_bytes(stage / "paper.pdf", pdf)
             from .bib import bib_store  # the one writer of bib.json / identity.json (imports this module)
