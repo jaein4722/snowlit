@@ -23,7 +23,7 @@ from .bib.render import render, render_full
 from .bib.resolver import UA, Resolved, Resolver, find_arxiv_id, find_doi, title_match
 from .pdftext import first_page_text, sniff
 from .netfetch import fetch_pdf
-from .storage import Library
+from .storage import Library, LibraryReadOnly
 from . import i18n
 from .i18n import t as tr
 
@@ -82,6 +82,7 @@ def render_entry(cfg: dict, meta: dict, preset: str | None = None) -> str:
 
 
 async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClient | None = None) -> dict:
+    pending = lib.pending(pid)
     meta = lib.get(pid)
     own = client is None
     client = client or _client()
@@ -90,35 +91,39 @@ async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClie
         res: Resolved | None = await r.resolve(title=meta.get("title", ""), doi=meta.get("doi", ""),
                                                arxiv_id=meta.get("arxiv_id", ""), authors=meta.get("authors"),
                                                year=meta.get("year", ""))
+        diff = await _crossref_diff(res, client) if res else None
     finally:
         if own:
             await client.aclose()
-    old = meta.get("bib") or {}
-    if res and old.get("raw") and old.get("status") != "manual" and r.notes and \
-            _trust(res.status, res.is_preprint) < _trust(old.get("status", ""), old.get("is_preprint", False)):
-        # a better source was unreachable: don't replace a published entry with a preprint
-        old.update({"checked_at": time.time(), "lookup_error": i18n.stored(tr("bib.keptExisting", notes=r.notes))})
-        meta["bib"] = old
-        return lib.save_meta(meta)
-    if res:
-        try:
-            apply_resolved(lib, cfg, meta, res, r.notes)
-            meta["bib"]["source_diff"] = await _crossref_diff(res, None if own else client)  # ours is closed
-        except ValueError as e:  # incomplete record (e.g. no authors): keep what we had, say why
-            old.update({"checked_at": time.time(), "lookup_error": i18n.stored(tr("bib.incomplete", error=e))})
+    with pending:
+        meta = lib.get(pid)
+        old = meta.get("bib") or {}
+        if res and old.get("raw") and old.get("status") != "manual" and r.notes and \
+                _trust(res.status, res.is_preprint) < _trust(old.get("status", ""), old.get("is_preprint", False)):
+            # a better source was unreachable: don't replace a published entry with a preprint
+            old.update({"checked_at": time.time(), "lookup_error": i18n.stored(tr("bib.keptExisting", notes=r.notes))})
             meta["bib"] = old
             return lib.save_meta(meta)
-        if r.candidate and res.is_preprint:
-            meta["bib"]["candidate"] = r.candidate
-    else:
-        meta.setdefault("bib", {})
-        meta["bib"].update({"checked_at": time.time(), "candidate": r.candidate,
-                            "lookup_error": i18n.stored(r.notes or tr("bib.notFound"))})
-        meta["bib"].setdefault("status", "unresolved")
-    return lib.save_meta(meta)
+        if res:
+            try:
+                apply_resolved(lib, cfg, meta, res, r.notes)
+                meta["bib"]["source_diff"] = diff
+            except ValueError as e:  # incomplete record (e.g. no authors): keep what we had, say why
+                old.update({"checked_at": time.time(), "lookup_error": i18n.stored(tr("bib.incomplete", error=e))})
+                meta["bib"] = old
+                return lib.save_meta(meta)
+            if r.candidate and res.is_preprint:
+                meta["bib"]["candidate"] = r.candidate
+        else:
+            meta.setdefault("bib", {})
+            meta["bib"].update({"checked_at": time.time(), "candidate": r.candidate,
+                                "lookup_error": i18n.stored(r.notes or tr("bib.notFound"))})
+            meta["bib"].setdefault("status", "unresolved")
+        return lib.save_meta(meta)
 
 
 async def check_upgrade(lib: Library, cfg: dict, pid: str, client=None) -> dict:
+    pending = lib.pending(pid)
     meta = lib.get(pid)
     if not meta.get("bib", {}).get("is_preprint"):
         return meta
@@ -126,20 +131,24 @@ async def check_upgrade(lib: Library, cfg: dict, pid: str, client=None) -> dict:
     client = client or _client()
     try:
         hit = await make_resolver(cfg, client).find_published(meta.get("title", ""))
-        meta["bib"]["upgrade"] = hit
-        meta["bib"]["upgrade_error"] = None
+        update = {"upgrade": hit, "upgrade_error": None}
     except SourceUnavailable as e:  # "couldn't ask" is not "no published version"
-        meta["bib"]["upgrade_error"] = i18n.stored(e)  # shown in the reader's language (server.py)
+        update = {"upgrade_error": i18n.stored(e)}
     finally:
         if own:
             await client.aclose()
-    meta["bib"]["upgrade_checked_at"] = time.time()
-    return lib.save_meta(meta)
+    with pending:
+        meta = lib.get(pid)
+        if meta["bib"].get("is_preprint"):
+            meta["bib"].update(update, upgrade_checked_at=time.time())
+            lib.save_meta(meta)
+        return meta
 
 
 async def apply_dblp_key(lib: Library, cfg: dict, pid: str, dblp_key: str, client=None) -> dict:
     """Accept a DBLP record (an upgrade or a reviewed candidate)."""
-    meta = lib.get(pid)
+    pending = lib.pending(pid)
+    lib.get(pid)
     own = client is None
     client = client or _client()
     try:
@@ -147,15 +156,17 @@ async def apply_dblp_key(lib: Library, cfg: dict, pid: str, dblp_key: str, clien
     finally:
         if own:
             await client.aclose()
-    old = meta.get("bib") or {}
-    old_alts = [a for a in old.get("alternates") or [] if a.get("key") != dblp_key]
-    prev = old.get("record") or {}
-    if prev.get("dblp_key") and prev["dblp_key"] != dblp_key and not prev["dblp_key"].startswith("journals/corr/"):
-        old_alts.insert(0, {"key": prev["dblp_key"], "title": prev.get("title", ""), "year": prev.get("year", ""),
-                            "venue": prev.get("venue_short", ""), "type": prev.get("type", "")})
-    apply_resolved(lib, cfg, meta, res)
-    meta["bib"]["alternates"] = old_alts
-    return lib.save_meta(meta)
+    with pending:
+        meta = lib.get(pid)
+        old = meta.get("bib") or {}
+        old_alts = [a for a in old.get("alternates") or [] if a.get("key") != dblp_key]
+        prev = old.get("record") or {}
+        if prev.get("dblp_key") and prev["dblp_key"] != dblp_key and not prev["dblp_key"].startswith("journals/corr/"):
+            old_alts.insert(0, {"key": prev["dblp_key"], "title": prev.get("title", ""), "year": prev.get("year", ""),
+                                "venue": prev.get("venue_short", ""), "type": prev.get("type", "")})
+        apply_resolved(lib, cfg, meta, res)
+        meta["bib"]["alternates"] = old_alts
+        return lib.save_meta(meta)
 
 
 # ---------------- import ----------------
@@ -193,10 +204,16 @@ async def import_query(lib: Library, cfg: dict, query: str, folder: str | None =
         meta = _merge_same_work(lib, meta, folder) or meta
         if arx and (meta.get("bib") or {}).get("record") and not meta["bib"].get("is_preprint"):
             # published: the arXiv record fetched above stays next to it (roadmap 7), no extra request
+            pending = lib.pending(meta["id"])
             arec = await r.arxiv_record(arx, m)
-            keep_version(lib, meta, Resolved(arec, "arxiv", f"https://arxiv.org/abs/{arx}", True))
-            rerender(lib, cfg, lib.get(meta["id"]))  # the arXiv option, if on, now has the arXiv category
-            meta = lib.get(meta["id"]) | {k: v for k, v in meta.items() if k == "duplicate"}
+            duplicate = meta.get("duplicate")
+            with pending:
+                meta = lib.get(meta["id"])
+                keep_version(lib, meta, Resolved(arec, "arxiv", f"https://arxiv.org/abs/{arx}", True))
+                rerender(lib, cfg, lib.get(meta["id"]))  # the arXiv option, if on, now has the arXiv category
+                meta = lib.get(meta["id"])
+                if duplicate:
+                    meta["duplicate"] = True
         return meta
     finally:
         if own:
@@ -208,23 +225,30 @@ async def import_pdf(lib: Library, cfg: dict, pdf: bytes, folder: str | None = N
     if pdf[:4] != b"%PDF":
         raise ValueError(tr("import.notPdf"))
     meta = lib.create_paper({"url": url, "folders": [folder] if folder else []}, pdf)
+    pending = lib.pending(meta["id"])
     s = sniff(lib.pdf_path(meta["id"]))
     if s.get("doi"):  # before anything uses it: a DOI on page 1 may belong to a cited or related work
         s["doi"] = await _own_doi(s["doi"], s.get("title", ""), first_page_text(lib.pdf_path(meta["id"])), client)
     dup = lib.find_duplicate(arxiv_id=s["arxiv_id"], doi=s["doi"], norm=norm_title(s["title"]))
     if dup and dup["id"] != meta["id"]:
-        lib.delete_paper(meta["id"], permanent=True)  # the copy we just made, not the user's paper
-        if not dup.get("has_pdf"):
-            lib.attach_pdf(dup["id"], pdf)
-        return _file_into(lib, lib.get(dup["id"]), folder) | {"duplicate": True}
-    meta.update({k: v for k, v in s.items() if v and k not in ("arxiv_id", "doi")})
-    lib.save_meta(meta)
-    if s.get("arxiv_id") or s.get("doi"):  # identifiers found by code in the PDF
-        set_identifiers(lib, meta, arxiv_id=s.get("arxiv_id") or None, doi=s.get("doi") or None)
+        with pending:
+            lib.delete_paper(meta["id"], permanent=True)  # the copy we just made, not the user's paper
+        with lib.locked(dup["id"]):
+            if not lib.get(dup["id"]).get("has_pdf"):
+                lib.attach_pdf(dup["id"], pdf)
+            return _file_into(lib, dup, folder) | {"duplicate": True}
+    with pending:
+        meta = lib.get(meta["id"])
+        meta.update({k: v for k, v in s.items() if v and k not in ("arxiv_id", "doi")})
+        lib.save_meta(meta)
+        if s.get("arxiv_id") or s.get("doi"):  # identifiers found by code in the PDF
+            set_identifiers(lib, meta, arxiv_id=s.get("arxiv_id") or None, doi=s.get("doi") or None)
     try:
         meta = await resolve_bib(lib, cfg, meta["id"], client)
+    except (KeyError, LibraryReadOnly):
+        raise
     except Exception:
-        return meta
+        return lib.get(meta["id"])
     return _merge_same_work(lib, meta, folder) or meta
 
 
@@ -266,19 +290,26 @@ def _merge_same_work(lib: Library, meta: dict, folder: str | None) -> dict | Non
     dup = next((p for p in lib.papers() if p["id"] != meta["id"] and _same_work(p, meta)), None)
     if not dup:
         return None
-    if meta.get("arxiv_id") and not dup.get("arxiv_id"):
-        dup = set_identifiers(lib, dup, arxiv_id=meta["arxiv_id"])
-    if meta.get("has_pdf") and not dup.get("has_pdf"):
-        lib.attach_pdf(dup["id"], lib.pdf_path(meta["id"]).read_bytes())
-    lib.delete_paper(meta["id"], permanent=True)  # the copy this import just made, not the user's paper
-    return _file_into(lib, lib.get(dup["id"]), folder) | {"duplicate": True}
+    first, second = sorted((meta["id"], dup["id"]))
+    with lib.locked(first), lib.locked(second):
+        meta, dup = lib.get(meta["id"]), lib.get(dup["id"])
+        if not _same_work(meta, dup):
+            return None
+        if meta.get("arxiv_id") and not dup.get("arxiv_id"):
+            dup = set_identifiers(lib, dup, arxiv_id=meta["arxiv_id"])
+        if meta.get("has_pdf") and not dup.get("has_pdf"):
+            lib.attach_pdf(dup["id"], lib.pdf_path(meta["id"]).read_bytes())
+        lib.delete_paper(meta["id"], permanent=True)  # the copy this import just made, not the user's paper
+        return _file_into(lib, lib.get(dup["id"]), folder) | {"duplicate": True}
 
 
 def _file_into(lib: Library, meta: dict, folder: str | None) -> dict:
-    if folder and folder not in meta.get("folders", []):
-        meta["folders"] = meta.get("folders", []) + [folder]
-        lib.save_meta(meta)
-    return meta
+    with lib.locked(meta["id"]):
+        meta = lib.get(meta["id"])
+        if folder and folder not in meta.get("folders", []):
+            meta["folders"] = meta.get("folders", []) + [folder]
+            lib.save_meta(meta)
+        return meta
 
 
 def export_bib(lib: Library, folder: str | None = None, include_sub: bool = True) -> str:
@@ -299,25 +330,27 @@ def export_bib(lib: Library, folder: str | None = None, include_sub: bool = True
 def references(lib: Library, pid: str) -> dict:
     """Entries of the paper's bibliography, read from its PDF once and cached."""
     from . import references as refs
-    cached = lib.read_blob(pid, "references")
-    if cached and cached.get("version") == refs.VERSION:
-        return cached
-    path = lib.pdf_path(pid)
-    data = refs.extract(path) if path.exists() else {"version": refs.VERSION, "entries": []}
-    lib.write_blob(pid, "references", data)
-    return data
+    with lib.locked(pid):
+        cached = lib.read_blob(pid, "references")
+        if cached and cached.get("version") == refs.VERSION:
+            return cached
+        path = lib.pdf_path(pid)
+        data = refs.extract(path) if path.exists() else {"version": refs.VERSION, "entries": []}
+        lib.cache_blob(pid, "references", data)
+        return data
 
 
 def equations(lib: Library, pid: str) -> dict:
     """Where the display equations are (for the reader's fx buttons), found from the PDF's fonts once and cached."""
     from . import equations as eq
-    cached = lib.read_blob(pid, "equations")
-    if cached and cached.get("version") == eq.VERSION:
-        return cached
-    path = lib.pdf_path(pid)
-    data = eq.detect(path) if path.exists() else {"version": eq.VERSION, "pages": {}}
-    lib.write_blob(pid, "equations", data)
-    return data
+    with lib.locked(pid):
+        cached = lib.read_blob(pid, "equations")
+        if cached and cached.get("version") == eq.VERSION:
+            return cached
+        path = lib.pdf_path(pid)
+        data = eq.detect(path) if path.exists() else {"version": eq.VERSION, "pages": {}}
+        lib.cache_blob(pid, "equations", data)
+        return data
 
 
 def _in_library(lib: Library, record: dict | None, ids: dict, title: str | None) -> str | None:
@@ -374,12 +407,19 @@ async def add_reference(lib: Library, cfg: dict, pid: str, i: int, client=None) 
     if arxiv or doi:
         meta = await import_query(lib, cfg, arxiv or doi, folders[0] if folders else None, client)
         if len(folders) > 1:
-            meta["folders"] = sorted(set(meta.get("folders") or []) | set(folders))
-            lib.save_meta(meta)
+            with lib.locked(meta["id"]):
+                duplicate = meta.get("duplicate")
+                meta = lib.get(meta["id"])
+                meta["folders"] = sorted(set(meta.get("folders") or []) | set(folders))
+                lib.save_meta(meta)
+                if duplicate:
+                    meta["duplicate"] = True
         return meta
     if not look["found"]:
         raise ValueError(tr("refs.notVerified"))
     meta = lib.create_paper({"title": rec.get("title", ""), "authors": rec.get("authors", []), "year": rec.get("year", ""),
                              "folders": folders}, None)
-    apply_resolved(lib, cfg, meta, res)
-    return lib.save_meta(meta)
+    with lib.locked(meta["id"]):
+        meta = lib.get(meta["id"])
+        apply_resolved(lib, cfg, meta, res)
+        return lib.save_meta(meta)

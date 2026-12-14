@@ -191,8 +191,8 @@ def test_a_newer_library_format_opens_read_only(tmp_path):
             write()
 
 
-def test_read_only_bits_are_optional(tmp_path, monkeypatch):
-    monkeypatch.setattr(bib_store, "READ_ONLY", False)
+def test_read_only_bits_are_optional(tmp_path):
     L = Library(tmp_path)
+    L.bib_readonly_files = False
     pid = L.create_paper({"title": "x"}, None)["id"]
     assert os.stat(L.pdir(pid) / "bib.json").st_mode & stat.S_IWUSR

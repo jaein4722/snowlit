@@ -160,6 +160,62 @@ def _figure_or_table(r: pymupdf.Rect, drawings: list, images: list, lh: float) -
     return shapes >= 3
 
 
+def region_key(page: int, rect: list[float]) -> str:
+    return f"{page}:" + ":".join(str(round(float(v) * 10000)) for v in rect)
+
+
+def _capture_clip(page, coords):
+    x, y, w, h = coords
+    bounds = page.rect
+    clip = pymupdf.Rect(x * bounds.width, y * bounds.height,
+                        (x + w) * bounds.width, (y + h) * bounds.height) & bounds
+    if clip.is_empty:
+        raise ValueError("empty region")
+    return clip
+
+
+def _capture_image(page, clip):
+    # Bound raster work even for a capture covering an unusually large page.
+    zoom = min(2, 1024 / max(clip.width, clip.height))
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=clip, colorspace=pymupdf.csGRAY)
+    return pix.width, pix.height, pix.digest
+
+
+def _same_capture(before, after, coords):
+    a, b = _capture_clip(before, coords), _capture_clip(after, coords)
+    text = before.get_text("text", clip=a * before.derotation_matrix).split()
+    if text and text == after.get_text("text", clip=b * after.derotation_matrix).split():
+        return True
+    return _capture_image(before, a) == _capture_image(after, b)
+
+
+def retained_edits(store: dict, previous: Path, replacement: bytes) -> list[dict]:
+    """Keep manual LaTeX if its page region still shows the same text or image.
+    An unreadable PDF or an unrecognised saved region is insufficient evidence to erase an edit."""
+    edits = [item for item in store.get("items", []) if item.get("provider") == "edited"]
+    if not edits:
+        return []
+    kept = []
+    try:
+        with pymupdf.open(previous) as old, pymupdf.open(stream=replacement, filetype="pdf") as new:
+            for item in edits:
+                try:
+                    page, x, y, w, h = map(int, item["key"].split(":"))
+                    if not 1 <= page <= len(old):
+                        kept.append(item)
+                        continue
+                    if page > len(new):
+                        continue
+                    coords = [v / 10000 for v in (x, y, w, h)]
+                    if _same_capture(old[page - 1], new[page - 1], coords):
+                        kept.append(item)
+                except (KeyError, AttributeError, ArithmeticError, ValueError, RuntimeError):
+                    kept.append(item)
+    except (OSError, ValueError, RuntimeError):
+        return edits
+    return kept
+
+
 def detect(pdf_path: str | Path) -> dict:
     with pymupdf.open(str(pdf_path)) as doc:
         return _detect(doc)

@@ -144,7 +144,7 @@ def _migrate(cfg: dict) -> dict:
     return cfg
 
 
-def load() -> dict:
+def load_stored() -> dict:
     saved = read_json(config_path(), {}) or {}
     if _plain_secrets(saved):  # from an older version: move them into the secret store now
         _write(saved)
@@ -158,15 +158,29 @@ def load() -> dict:
     # Before presets existed, bib_fields alone chose the fields. A customised list means "custom".
     if "bib_fields" in saved and "bib_preset" not in saved and saved["bib_fields"] != ["pages", "volume", "doi", "url"]:
         cfg["bib_preset"] = "custom"
-    if env("LIBRARY"):
-        cfg["library_dir"] = env("LIBRARY")
-    if env("TOKEN"):
-        cfg["server"]["token"] = env("TOKEN")
     return cfg
 
 
-def save(cfg: dict) -> None:
-    _write(copy.deepcopy(cfg))
+def runtime(cfg: dict, library: str = "", token: str = "") -> dict:
+    """Overlay launch arguments and environment without changing the stored settings."""
+    return {**cfg, "library_dir": library or env("LIBRARY") or cfg["library_dir"],
+            "server": {**cfg["server"], "token": token or env("TOKEN") or cfg["server"]["token"]}}
+
+
+def load() -> dict:
+    return runtime(load_stored())
+
+
+def save(cfg: dict, library: str = "", token: str = "") -> None:
+    data = copy.deepcopy(cfg)
+    if library or token or env("LIBRARY") or env("TOKEN"):
+        # A settings form can send back all displayed fields, including runtime values.
+        stored = read_json(config_path(), {}) or {}
+        if library or env("LIBRARY"):
+            data["library_dir"] = stored.get("library_dir", DEFAULT["library_dir"])
+        if token or env("TOKEN"):
+            data["server"]["token"] = stored.get("server", {}).get("token", "")
+    _write(data)
 
 
 STORE = "store:"  # config.json's stand-in for a secret kept in the secret store under that name
@@ -204,10 +218,10 @@ def _write(d: dict) -> None:
             _put(d, path, STORE + name)
             used.add(name)
     before = read_json(config_path(), {}) or {}
+    atomic_write_json(config_path(), d)
     for _, v in _secrets(before):
         if v.startswith(STORE) and v[len(STORE):] not in used:
             secret_store.delete(v[len(STORE):])
-    atomic_write_json(config_path(), d)
 
 
 def _resolve(d: dict) -> dict:

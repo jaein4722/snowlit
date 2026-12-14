@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Concurrent edits survive slow lookups and AI requests. Citation keys stay reserved in the trash, and replacing a PDF clears results derived from its previous contents.
+- Automatic trash expiry waits for a readable deletion timestamp. Replacing a PDF keeps corrected LaTeX for matching equation regions, and a failed PDF write preserves the previous paper and its corrections.
+- Snowlit opens incompatible or incomplete synced libraries read-only and keeps papers readable while settings are saved. Launch overrides stay local to the running server, and the local API checks browser origins.
 - PDFs open even when the system associates `.mjs` files with plain text, which can prevent the PDF viewer
   from starting on Windows. The reader now explains common loading failures and hides the page counter until
   it knows the page count.

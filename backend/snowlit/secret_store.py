@@ -12,7 +12,11 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
+import threading
 from pathlib import Path
+
+from .storage import retry_sharing_error
 
 SERVICE = "Snowlit"
 CHUNK = 1000  # characters per stored part (Windows: 2560 bytes per credential, UTF-16)
@@ -28,7 +32,7 @@ def _file() -> Path:
 
 def _read_file() -> dict:
     try:
-        d = json.loads(_file().read_text(encoding="utf-8"))
+        d = json.loads(retry_sharing_error(_file().read_text, encoding="utf-8"))
         return d if isinstance(d, dict) else {}
     except (FileNotFoundError, ValueError):
         return {}
@@ -37,13 +41,40 @@ def _read_file() -> dict:
 def _write_file(d: dict) -> None:
     p = _file()
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(d, f, indent=2, sort_keys=True)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, p)
+    fd, tmp = tempfile.mkstemp(prefix=f".{p.name}.", suffix=".tmp", dir=p.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(d, f, indent=2, sort_keys=True)
+            f.flush()
+            os.fsync(f.fileno())
+        retry_sharing_error(os.replace, tmp, p)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+_file_lock = threading.Lock()
+
+
+def _update_file(name: str, value: str | None) -> None:
+    """Serialize fallback edits across threads and Snowlit processes (the target itself is replaced)."""
+    path = _file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _file_lock, path.with_suffix(".lock").open("a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        d = _read_file()
+        if d.get(name) != value:
+            if value is None:
+                d.pop(name, None)
+            else:
+                d[name] = value
+            _write_file(d)
+        # Closing the handle releases the OS lock, including on an exception.
 
 
 def _keyring():
@@ -98,10 +129,7 @@ def set(name: str, value: str) -> None:  # noqa: A001 (the module is used as sec
             if os.environ.get("SNOWLIT_SECRET_STORE") == "keyring":
                 raise
             # the store refused (locked, gone): keep it in the file rather than lose it
-    d = _read_file()
-    if d.get(name) != value:
-        d[name] = value
-        _write_file(d)
+    _update_file(name, value)
 
 
 def _set_in(kr, name: str, value: str) -> None:
@@ -117,10 +145,7 @@ def _set_in(kr, name: str, value: str) -> None:
         n = len(chunks)
     for i in range(n, old_parts):
         _delete_quietly(kr, f"{name}#{i}")
-    d = _read_file()
-    if name in d:  # moved into the store: drop the file copy
-        del d[name]
-        _write_file(d)
+    _update_file(name, None)
 
 
 def delete(name: str) -> None:
@@ -129,10 +154,7 @@ def delete(name: str) -> None:
         for i in range(_part_count(kr, name)):
             _delete_quietly(kr, f"{name}#{i}")
         _delete_quietly(kr, name)
-    d = _read_file()
-    if name in d:
-        del d[name]
-        _write_file(d)
+    _update_file(name, None)
 
 
 def _part_count(kr, name: str) -> int:
