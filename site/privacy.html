@@ -40,14 +40,18 @@
     written to the library folder. If you open Snowlit in a browser with a server token, that browser keeps the
     token for the site until you clear the site's data.</p>
     <h2>The Chrome extension</h2>
-    <p>It acts only when you use it: the popup, its shortcut or the right-click menu. Then it sends the paper's
-    address (an arXiv link, a DOI or a PDF link) and the folder you pick to your own Snowlit, and nothing anywhere
-    else. A PDF is downloaded with your browser sign-in for that site, where you have one, and the site's cookies are
-    not passed on. It does not watch your browsing, show ads or send analytics.</p>
-    <p>It can reach Snowlit on this computer (localhost) from the start. Chrome asks before it reaches any other site,
-    such as your HTTPS server or a PDF's site, and you can take that access back in Chrome's extension settings. It
-    keeps your server address and last folder in this browser, and a server token only until you close the browser,
-    sent only to that server. Versions before 0.3.0 kept the token in Chrome Sync; 0.3.0 removes it from there.</p>
+    <p>When you open the popup, the extension reads the current tab’s address and asks your Snowlit server for
+    your folder list. When you import a paper using the popup, shortcut or right-click menu, the extension sends
+    the arXiv address or DOI and your folder selection to your server.</p>
+    <p>For a direct PDF import, Chrome downloads the file from the source site. The extension sends the PDF file
+    and your folder selection to your Snowlit server. Chrome may use your existing sign-in to download the file.
+    The extension does not send the source site’s cookies to Snowlit.</p>
+    <p>The extension does not track your browsing, show ads or send analytics. By default, it has access only to
+    localhost and 127.0.0.1 on this computer. It requests access to individual HTTPS sites when connecting to
+    a remote Snowlit server or downloading a PDF. You can revoke access in Chrome’s extension settings.</p>
+    <p>The extension saves the server address and last selected folder in this browser. It keeps the server token
+    only for the browser session and sends it only to the configured server. Updating to 0.3.0 removes any token
+    that an earlier version stored in Chrome Sync.</p>
     <h2>This website</h2>
     <p>It is hosted on GitHub Pages, which keeps server logs under
     <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.
