@@ -106,13 +106,15 @@ function blockUnder(b: PageBlocks, el: HTMLElement, e: React.PointerEvent): [num
   return [-1, -1];
 }
 
-const PdfPage = memo(function PdfPage({ n, width, visible, highlights, aspect, onAspect, equations, onEquation, blocks, hoverBlock, onParaMove, busy }: {
+const PdfPage = memo(function PdfPage({ n, width, visible, highlights, aspect, onAspect, equations, onEquation, blocks, hoverBlock, onParaMove, busy, onRetry, failedWhy }: {
   n: number; width: number; visible: boolean; highlights: Highlight[]; aspect: number; onAspect: (n: number, a: number) => void;
   equations?: EqRegion[]; onEquation?: (n: number, eq: EqRegion, button: DOMRect) => void;
   /** paragraph translation mode: this page's paragraphs (null while loading), the hovered one, and the hover callback */
   blocks?: PageBlocks | null; hoverBlock?: number; onParaMove?: (n: number, i: number, page: HTMLElement, k?: number) => void;
   /** this page is being translated (shown as a small badge) */
   busy?: boolean;
+  /** its translation failed (why): the badge offers to try again */
+  onRetry?: (n: number) => void; failedWhy?: string;
 }) {
   const [items, setItems] = useState<string[]>([]);
   const [hoverEq, setHoverEq] = useState(-1);
@@ -164,6 +166,8 @@ const PdfPage = memo(function PdfPage({ n, width, visible, highlights, aspect, o
         (blocks.blocks[hoverBlock].rects || [blocks.blocks[hoverBlock].rect]).map(([x, y, w, h], k) =>
           <div key={k} className="para-outline" style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` }} />)}
       {visible && busy && <div className="tr-busy"><span className="spin" /> {t("reader.paraLoading")}</div>}
+      {visible && onRetry && <div className="tr-busy failed" role="status" title={failedWhy}>{t("reader.pageFailed")}{" "}
+        <button className="link" onClick={() => onRetry(n)}>{t("reader.retry")}</button></div>}
       <div className="page-num">{n}</div>
     </div>
   );
@@ -583,13 +587,21 @@ const PdfView = forwardRef<PdfHandle, {
     return () => window.clearTimeout(timer);
   }, [overlayMode, cur, paraData]);
   useEffect(() => { setParaData({}); setTrState({}); }, [url]);
+  const trWhy = useRef<Record<number, string>>({});  // why a page failed, on its badge (the notice may be gone)
   const translatePage = useCallback((n: number, force = false) => {
     if (!fns.current.translateBlocks) return;
     setTrState((s) => ({ ...s, [n]: "busy" }));
     fns.current.translateBlocks(n, force)
       .then((d) => { setParaData((o) => ({ ...o, [n]: d })); setTrState((s) => { const c = { ...s }; delete c[n]; return c; }); pageDone.current?.(n); })
-      .catch(() => setTrState((s) => ({ ...s, [n]: "failed" })));  // the reader shows why; no automatic retry
+      // the reader shows why; no automatic retry (the page offers one). A cancelled request is not a failure.
+      .catch((e) => {
+        if (e?.name !== "AbortError") trWhy.current[n] = e?.message || String(e);
+        setTrState((s) => { const c = { ...s }; if (e?.name === "AbortError") delete c[n]; else c[n] = "failed"; return c; });
+      });
   }, []);
+  const retryPage = useCallback((n: number) => translatePage(n), [translatePage]);
+  // Choosing a translated view again gives its failed pages another try.
+  useEffect(() => { setTrState((s) => Object.fromEntries(Object.entries(s).filter(([, v]) => v !== "failed"))); }, [transMode]);
   const dataRef = useRef({ paraData, trState });
   dataRef.current = { paraData, trState };
   const onParaMove = useCallback((n: number, i: number, pageEl: HTMLElement, k = 0) => {
@@ -667,7 +679,9 @@ const PdfView = forwardRef<PdfHandle, {
             onEquation={onEquation ? onEq : undefined}
             blocks={paraMode ? paraData[n] : undefined} hoverBlock={para?.n === n ? para.i : undefined}
             onParaMove={paraMode ? onParaMove : undefined}
-            busy={overlayMode && trState[n] === "busy"} />
+            busy={overlayMode && trState[n] === "busy"}
+            onRetry={overlayMode && trState[n] === "failed" ? retryPage : undefined}
+            failedWhy={overlayMode && trState[n] === "failed" ? trWhy.current[n] : undefined} />
         ))}
       </Document>
       {paraMode && para && (() => {
