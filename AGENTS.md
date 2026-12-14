@@ -66,7 +66,8 @@ path in `git worktree list`), read it as well: it holds maintainer-only notes an
   `git worktree add .worktrees/<topic> -b feat/<topic> origin/main` (add `.worktrees/` to
   `.git/info/exclude`). Never switch branches in a checkout someone else is working in, and keep the main
   checkout clean on `main`.
-- Delete a branch (and its worktree) once its pull request is merged.
+- Delete a branch (and its worktree) once its pull request is merged. GitHub deletes the remote branch on merge;
+  remove the local branch and worktree yourself. `main` is protected from force pushes and deletion.
 
 ### Commits
 
