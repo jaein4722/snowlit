@@ -8,7 +8,7 @@ import BibPanel, { BibBadge, CopyBibButton } from "./BibPanel";
 import { copyText } from "./clipboard";
 import EquationDialog from "./Equation";
 import CitationCard, { entryAt } from "./Citation";
-import { t, type Key } from "./i18n";
+import { t, tn, type Key } from "./i18n";
 import { confirmBox } from "./dialogs";
 import { typeLabel } from "./AISettings";
 import { decisionLabel, decisionUse } from "./decisions";
@@ -162,6 +162,13 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
     setChatUse(u);
     try { if (u) localStorage.setItem(chatUseKey, JSON.stringify(u)); else localStorage.removeItem(chatUseKey); } catch { /* ignore */ }
   };
+  // When the chat answers on the ChatGPT plan, the chat box says so and links to the plan's usage page.
+  const chatConn = chatPick?.connection || cfg?.features?.chat;
+  const onPlan = cfg?.providers?.[chatConn]?.type === "chatgpt";
+  const [usageUrl, setUsageUrl] = useState("");
+  useEffect(() => {
+    if (onPlan && !usageUrl) api.chatgpt().then((a) => { if (a.logged_in) setUsageUrl(a.usage_url); }).catch(() => {});
+  }, [onPlan, usageUrl]);
   const [quote, setQuote] = useState<{ text: string; page: number } | null>(null);
   const [attach, setAttach] = useState<{ image: string; page: number } | null>(null);
   const [live, setLive] = useState<Record<string, Live>>({});
@@ -741,6 +748,8 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
               <Who text={chatPick ? t("reader.chatUses", { model: whoUse(chatPick) })
                 : who("chat") + (decisionUse(cfg, "route").api !== "off" ? " · " + t("reader.routedBy", { model: decisionLabel(cfg, "route") }) : "")}
                 cfg={cfg} feature="chat" current={chatPick} onPick={pickChatUse} onReset={() => pickChatUse(null)} title={t("reader.chatModelPick")} />
+              {onPlan && usageUrl && <div className="who plan-usage">
+                {tn("reader.onPlan", { manage: <a href={usageUrl} target="_blank" rel="noreferrer">{t("ai.acct.manageUsage")}</a> })}</div>}
             </div>}
           </aside>}
         </div>

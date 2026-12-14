@@ -74,6 +74,7 @@ if it is already running, it just opens the browser. Update with `uv tool upgrad
   in Snowlit shows the same steps. It doesn't update by itself yet.
   Open a paper, click Snowlit, pick a folder and choose **Import and open**. You can also right-click
   a link or use `Alt+Shift+F` on the current page.
+  The extension imports web pages only: for a PDF on your computer (a `file://` tab), use **Upload PDF** in Snowlit.
 - The extension uses `http://localhost:8765` by default. HTTP is limited to `localhost` and `127.0.0.1`.
   For a remote server use its final HTTPS address in **Server settings**. Chrome asks for access to that
   host and to individual sites when you import direct PDFs. For a redirect, open the final PDF first.

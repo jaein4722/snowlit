@@ -6,6 +6,12 @@ this file records the runs that did not. Update it when a check is run again or 
 Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then verified live), **not verified**
 (with the reason). Translation is not covered here (it is being reworked separately).
 
+## 2026-12-14 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library; ChatGPT plan line by the chat box)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| ChatGPT plan line under the chat box | The chat feature set to a ChatGPT connection, with a simulated sign-in (a made-up token in the file secret store; no real account) | verified: "Using your ChatGPT plan" shows under the chat box with a link to the plan's usage page that opens in a new tab. Not verified with a real ChatGPT account |
+
 ## 2026-12-14 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library; vite 6 and one KaTeX)
 
 | Area | How it was checked | Result |
