@@ -57,7 +57,7 @@ _state: dict = {}
 
 def cfg() -> dict:
     if "cfg" not in _state:
-        _state["cfg"] = config.load()
+        _state["cfg"] = config.runtime(config.load_stored(), **_state.get("overrides", {}))
     return _state["cfg"]
 
 
@@ -140,7 +140,9 @@ async def put_settings(request: Request):
     upd = await request.json()
     old = cfg()
     new = config.apply_update(old, upd)
-    config.save(new)
+    overrides = _state.get("overrides", {})
+    config.save(new, **overrides)
+    new = config.runtime(new, **overrides)
     _state["cfg"] = new
     if any(new.get(k) != old.get(k) for k in service.STYLE_KEYS):
         service.rerender_all(lib(), new)  # generated entries follow the field settings
@@ -834,11 +836,9 @@ def main():
     ap.add_argument("--token", help="require this token (use when exposing the server)")
     ap.add_argument("--no-browser", action="store_true", help="don't open the browser")
     a = ap.parse_args()
+    _state["overrides"] = {"library": a.library, "token": a.token}
+    _state.pop("cfg", None)
     c = cfg()
-    if a.library:
-        c["library_dir"] = a.library
-    if a.token:
-        c["server"]["token"] = a.token
     host = a.host or c["server"]["host"]
     if host not in ("127.0.0.1", "localhost") and not c["server"].get("token"):
         raise SystemExit(tr("server.hostNeedsToken"))
