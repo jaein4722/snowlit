@@ -252,7 +252,7 @@ const PdfView = forwardRef<PdfHandle, {
   const [cur, setCur] = useState(1);
   const [aspects, setAspects] = useState<Record<number, number>>({});
   const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
-  const width = Math.max(320, Math.min(boxW - 48, 1100) * zoom);
+  const width = Math.max(320, Math.min(boxW - 64, 1100) * zoom);
   const defAspect = Object.values(aspects)[0] || 1.294;
 
   useEffect(() => {

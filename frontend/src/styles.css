@@ -6,6 +6,9 @@
   --fire: #e9a54b; --fire-wash: #f8ead3; --fire-line: #b8792a;
   --warn: #a4532e; --warnbg: #f8ece5; --pre: #7a6440; --prebg: #f3eee4; --okc: #3c7558; --okbg: #e3efe8;
   /* scale (docs/DESIGN.md): six text sizes, five radii, three motion timings */
+  /* ui-monospace exists only on Apple systems; without a named Windows/Linux font, Korean Windows falls back to a
+     Hangul monospace face that draws the backslash as a won sign */
+  --mono: ui-monospace, SFMono-Regular, Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
   --fs-caption: 11px; --fs-meta: 12px; --fs-ui-sm: 13px; --fs-ui: 14px; --fs-read: 15px; --fs-head: 18px;
   --r-xs: 4px; --r-sm: 6px; --r-md: 8px; --r-lg: 12px; --r-full: 999px;
   --dur-state: 120ms; --dur-enter: 160ms; --dur-exit: 100ms; --ease-enter: cubic-bezier(.2, 0, 0, 1);
@@ -45,8 +48,8 @@ button.link { background: none; border: none; color: var(--acc); padding: 2px 6p
 input, select, textarea { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
   border-radius: var(--r-sm); padding: 6px 9px; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--acc2); border-color: var(--acc); }
-kbd { font: var(--fs-caption) ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink3); }
-code, pre { font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; }
+kbd { font: var(--fs-caption) var(--mono); color: var(--ink3); }
+code, pre { font-family: "JetBrains Mono", var(--mono); }
 a { color: var(--acc); }
 h2 { font-size: var(--fs-head); font-weight: 600; margin: 0; } h3 { font-size: var(--fs-ui); font-weight: 600; margin: 0 0 8px; } h4 { font-size: var(--fs-meta); color: var(--ink2); margin: 12px 0 6px; }
 .row { display: flex; gap: 8px; align-items: center; } .row.between { justify-content: space-between; } .row.end { justify-content: flex-end; }
@@ -69,7 +72,7 @@ ol.steps { margin: 4px 0 8px; padding-left: 20px; } ol.steps li { margin: 2px 0;
 .badge.warn { background: var(--warnbg); color: var(--warn); border-color: transparent; }
 .badge.up { background: var(--acc2); color: var(--acc); border-color: transparent; }
 .badge.manual { background: var(--panel); }
-.key { font: var(--fs-meta) ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink2); background: var(--sunk); padding: 1px 6px; border-radius: var(--r-xs); }
+.key { font: var(--fs-meta) var(--mono); color: var(--ink2); background: var(--sunk); padding: 1px 6px; border-radius: var(--r-xs); }
 
 /* library */
 .lib { display: flex; height: 100%; }
@@ -79,6 +82,7 @@ ol.steps { margin: 4px 0 8px; padding-left: 20px; } ol.steps li { margin: 2px 0;
 .side-h { display: flex; justify-content: space-between; align-items: center; padding: 14px 10px 4px; font-size: var(--fs-meta); color: var(--ink2); }
 .side-h button { padding: 3px; }
 .tree { flex: 1; overflow: auto; }
+.tree > .hint { padding: 0 10px; }
 .folder { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--r-sm); cursor: pointer; user-select: none; }
 .folder:hover { background: var(--sunk); } .folder.active { background: var(--acc2); color: var(--ink); font-weight: 600; }
 .folder .lucide { color: var(--ink2); }
@@ -144,7 +148,7 @@ a.ptitle { display: block; width: fit-content; color: inherit; text-decoration: 
 .eq-fx { position: absolute; z-index: 4; transform: translate(calc(-100% - 6px), -50%); padding: 1px 7px; font: italic 600 var(--fs-meta)/18px Georgia, "Times New Roman", serif;
   color: #fff; background: #456882; border: 0; border-radius: var(--r-sm); box-shadow: 0 1px 4px rgba(0,0,0,.2); cursor: pointer; }
 .eq-fx:hover { filter: brightness(1.1); }
-.page-num { position: absolute; right: -36px; bottom: 4px; font-size: var(--fs-caption); color: #999; }
+.page-num { position: absolute; left: calc(100% + 6px); bottom: 4px; font-size: var(--fs-caption); color: #999; }
 .textLayer ::selection { background: rgba(69, 104, 130, .32); }
 /* clip, not hidden: a hidden overflow can still be scrolled (scrollIntoView, find in page), which moves the text
    layer and its marks off the printed lines until the page is drawn again */
@@ -260,7 +264,7 @@ a.ptitle { display: block; width: fit-content; color: inherit; text-decoration: 
 
 .bibpanel .hint { margin: 6px 0; }
 .bibraw { background: var(--bg); padding: 10px; border-radius: var(--r-sm); font-size: var(--fs-meta); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow: auto; }
-.bibedit { width: 100%; min-height: 220px; font-family: ui-monospace, Menlo, monospace; font-size: var(--fs-meta); }
+.bibedit { width: 100%; min-height: 220px; font-family: var(--mono); font-size: var(--fs-meta); }
 .hit { border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 10px; margin-bottom: 8px; }
 .hit-t { font-weight: 600; } .hit-m { color: var(--ink2); font-size: var(--fs-meta); margin: 2px 0 6px; }
 .metaedit { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; } .metaedit label { display: flex; flex-direction: column; font-size: var(--fs-meta); gap: 2px; }
@@ -292,7 +296,7 @@ a.ptitle { display: block; width: fit-content; color: inherit; text-decoration: 
 .ai-row + .ai-row { border-top: 1px solid var(--line); }
 .ai-row-head { display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer; font-size: var(--fs-ui-sm); }
 .ai-row-head:hover { background: var(--bg); }
-.ai-row-model { color: var(--ink2); font-size: var(--fs-meta); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.ai-row-model { color: var(--ink2); font-size: var(--fs-meta); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
 .ai-row .chev { color: var(--ink2); display: inline-flex; }
 .ai-row-toggle .ai-row-model { flex: 0 1 auto; margin-right: auto; }
 /* the part of the head that opens the row is one button; Test sits beside it, not inside it */
@@ -329,7 +333,7 @@ a.ptitle { display: block; width: fit-content; color: inherit; text-decoration: 
 .copybib { display: inline-flex; }
 .copybib button { border-radius: var(--r-sm) 0 0 var(--r-sm); white-space: nowrap; }
 .copybib select { border: 1px solid var(--acc); border-left: 0; border-radius: 0 var(--r-sm) var(--r-sm) 0; background: var(--acc2); color: var(--acc); font-size: var(--fs-meta); padding: 0 4px; }
-.copybox textarea { width: 100%; min-height: 220px; font: var(--fs-meta) ui-monospace, SFMono-Regular, Menlo, monospace; }
+.copybox textarea { width: 100%; min-height: 220px; font: var(--fs-meta) var(--mono); }
 .eqdialog { width: 640px; }
 /* .bib import (BibImport.tsx) */
 .impdialog { width: 960px; display: flex; flex-direction: column; max-height: calc(100dvh - 80px); }
@@ -369,7 +373,7 @@ a.ptitle { display: block; width: fit-content; color: inherit; text-decoration: 
 /* the dialog's destructive OK is filled; elsewhere .danger only colours the text (ghost, link) */
 .dialog-actions button.danger { background: var(--warn); border-color: var(--warn); color: #fff !important; }
 .eqdialog .eq-src { display: block; max-width: 100%; max-height: 180px; margin: 10px auto; background: #fff; border: 1px solid var(--line); border-radius: var(--r-sm); }
-.eqdialog textarea { font: var(--fs-ui-sm) ui-monospace, SFMono-Regular, Menlo, monospace; }
+.eqdialog textarea { font: var(--fs-ui-sm) var(--mono); }
 .eq-preview { overflow-x: auto; padding: 4px 8px; border: 1px dashed var(--line); border-radius: var(--r-sm); margin-bottom: 8px; }
 .citecard { width: 420px; max-width: calc(100vw - 16px); }
 .citecard .cite-rec { margin: 6px 0; } .citecard .cite-title { font-weight: 600; line-height: 1.35; }
