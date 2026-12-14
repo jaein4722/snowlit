@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AIText, Answered, api, Chat, Explanation, Folder, Highlight, PageBlocks, Paper, TranslationNote, TranslationStatus } from "./api";
 import { go } from "./main";
+import { Use, Who } from "./ModelPicker";
 import PdfView, { Capture, PdfHandle, Selection, ZOOM_MAX, ZOOM_MIN } from "./PdfView";
 import Markdown from "./Markdown";
 import BibPanel, { BibBadge, CopyBibButton } from "./BibPanel";
@@ -46,14 +47,9 @@ function LiveText({ live, onPage, hint }: { live?: Live; onPage: (p: number) => 
   return <p className="muted"><span className="spin" /> {live?.status || hint || t("reader.thinking")}</p>;
 }
 
-/** Which connection and model answers a feature, e.g. "ChatGPT · gpt-5-mini" (principle 5: always shown). */
-function Who({ text }: { text: string }) {
-  return text ? <div className="who"><Sparkles size={11} aria-hidden /> {text}</div> : null;
-}
-
-function AIBlock({ title, data, loading, live, onRun, onPage, cta, who }: {
-  title: string; data: AIText | null; loading: boolean; live?: Live; onRun: (force: boolean) => void; onPage: (p: number) => void; cta: string;
-  who: (stored?: Answered) => string;
+function AIBlock({ title, data, loading, live, onRun, onPage, cta, who, cfg, feature }: {
+  title: string; data: AIText | null; loading: boolean; live?: Live; onRun: (force: boolean, use?: Use) => void; onPage: (p: number) => void; cta: string;
+  who: (stored?: Answered) => string; cfg?: any; feature: string;
 }) {
   return (
     <section className="aiblock">
@@ -65,7 +61,7 @@ function AIBlock({ title, data, loading, live, onRun, onPage, cta, who }: {
       {loading ? <LiveText live={live} onPage={onPage} hint={t("reader.requesting")} />
         : data ? <Markdown text={data.text} onPage={onPage} />
         : <button className="ai" onClick={() => onRun(false)}><Sparkles size={15} aria-hidden />{cta}</button>}
-      <Who text={who(data && !loading ? data : undefined)} />
+      <Who text={who(data && !loading ? data : undefined)} cfg={cfg} feature={feature} onPick={loading ? undefined : (u) => onRun(true, u)} />
     </section>
   );
 }
@@ -155,6 +151,17 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
   const [chats, setChats] = useState<Chat[]>([]);
   const [chatId, setChatId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  // The chat's connection and model for this paper only, if the reader picked one (kept in this browser, not in the
+  // library: connection names belong to this machine's settings).
+  const chatUseKey = "snowlit.chatModel." + id;
+  const [chatUse, setChatUse] = useState<Use | null>(() => { try { return JSON.parse(localStorage.getItem(chatUseKey) || "null"); } catch { return null; } });
+  useEffect(() => { try { setChatUse(JSON.parse(localStorage.getItem(chatUseKey) || "null")); } catch { setChatUse(null); } }, [chatUseKey]);
+  // a pick whose connection was since removed or renamed in settings is not sent (the chat answers as set)
+  const chatPick = chatUse && cfg?.providers?.[chatUse.connection] ? chatUse : null;
+  const pickChatUse = (u: Use | null) => {
+    setChatUse(u);
+    try { if (u) localStorage.setItem(chatUseKey, JSON.stringify(u)); else localStorage.removeItem(chatUseKey); } catch { /* ignore */ }
+  };
   const [quote, setQuote] = useState<{ text: string; page: number } | null>(null);
   const [attach, setAttach] = useState<{ image: string; page: number } | null>(null);
   const [live, setLive] = useState<Record<string, Live>>({});
@@ -204,6 +211,12 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
     const m = own.model || p.model;
     const model = m === "@light" ? t("ai.lightModel") : m;
     return [name, typeLabel(p), model, own.effort].filter(Boolean).join(" · ");
+  };
+  // a connection and model the reader picked for this paper (shown like `who`, before the answer comes)
+  const whoUse = (u: Use) => {
+    const p = cfg?.providers?.[u.connection];
+    const m = u.model || p?.model;
+    return [u.connection, p ? typeLabel(p) : "", m === "@light" ? t("ai.lightModel") : m].filter(Boolean).join(" · ");
   };
   whoRef.current = who;
   useEffect(() => { try { localStorage.setItem("snowlit.zoom", String(zoom)); } catch { /* ignore */ } }, [zoom]);
@@ -267,7 +280,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
     if (kept) { openExpl(kept, s.rect); window.getSelection()?.removeAllRanges(); return; }
     runExplain({ text: s.text, page: s.page, image, rect }, s.rect);
   };
-  const runExplain = async (body: { text: string; page: number | null; image?: string; rect?: number[]; replace?: string }, r: DOMRect) => {
+  const runExplain = async (body: { text: string; page: number | null; image?: string; rect?: number[]; replace?: string; use?: Use }, r: DOMRect) => {
     const run = ++cardRun.current;
     const upd = (f: (c: NonNullable<typeof card>) => NonNullable<typeof card>) => setCard((c) => (c && c.run === run ? f(c) : c));
     setCard({ title: t("reader.card.explain"), feature: "explain", text: "", loading: true, run, ...popAt(r) });
@@ -283,9 +296,9 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
   };
   const openExpl = (e: Explanation, r: DOMRect) => setCard({ title: t("reader.card.explain"), feature: "explain", text: e.text, by: e,
     loading: false, expl: e, keptAt: e.at, run: ++cardRun.current, ...popAt(r) });
-  const explainAgain = (e: Explanation) => {
+  const explainAgain = (e: Explanation, use?: Use) => {
     if (!card) return;
-    runExplain({ text: e.source, page: e.page, replace: e.id }, new DOMRect(card.x, card.y - 8, 0, 0));
+    runExplain({ text: e.source, page: e.page, replace: e.id, use }, new DOMRect(card.x, card.y - 8, 0, 0));
   };
   const deleteExpl = async (eid: string) => {
     await api.deleteExplanation(id, eid);
@@ -419,7 +432,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
       setLiveKey("chat", { text: "", status: "" });
       try {
         return await api.streamChat(id, cid!, text, {
-          quote: q?.text, page: q?.page ?? a?.page, images: a ? [a.image] : undefined }, {
+          quote: q?.text, page: q?.page ?? a?.page, images: a ? [a.image] : undefined, use: chatPick ?? undefined }, {
           onDelta: (_, full) => setLiveKey("chat", { text: full }),
           onStatus: (s) => setLiveKey("chat", { status: s }),
         });
@@ -456,7 +469,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
     else if (e.key === "Enter") { e.preventDefault(); askSel(sel); }
   };
   if (!paper) return <div className="center-msg">{err ? <p className="err">{err}</p> : <span className="spin" />}</div>;
-  const runHighlights = () => run("hl", () => api.ai<Answered & { items: Highlight[] }>(id, "highlights", {}, aiHl.length > 0)).then((r) => { if (r) { setAiHl(r.items); setHlBy(r); setShowAiHl(true); } });
+  const runHighlights = (use?: Use) => run("hl", () => api.ai<Answered & { items: Highlight[] }>(id, "highlights", use ? { use } : {}, aiHl.length > 0 || !!use)).then((r) => { if (r) { setAiHl(r.items); setHlBy(r); setShowAiHl(true); } });
   const b = paper.bib;
 
   return (
@@ -553,7 +566,8 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
                   {!card.loading && card.expl && <button className="icon" aria-label={t("reader.explDelete")} title={t("reader.explDelete")} onClick={() => deleteExpl(card.expl!.id)}><Trash2 size={15} /></button>}
                   <button className="icon" aria-label={t("common.close")} title={t("common.close")} onClick={() => setCard(null)}><X size={15} /></button></div>
                 {card.loading ? <LiveText live={{ text: card.text, status: card.status || "" }} onPage={(n) => toPage(n)} /> : <Markdown text={card.text} onPage={(n) => toPage(n)} />}
-                <Who text={who(card.feature, card.by) + (card.keptAt ? " · " + t("reader.explKept", { date: new Date(card.keptAt * 1000).toLocaleDateString() }) : "")} />
+                <Who text={who(card.feature, card.by) + (card.keptAt ? " · " + t("reader.explKept", { date: new Date(card.keptAt * 1000).toLocaleDateString() }) : "")}
+                  cfg={cfg} feature="explain" onPick={!card.loading && card.expl?.kind === "text" ? (u) => explainAgain(card.expl!, u) : undefined} />
               </div>
             )}
           </div>
@@ -578,9 +592,9 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
                   <div className="row wrap"><BibBadge status={b.status} preprint={b.is_preprint} />{b.key && <code className="key">{b.key}</code>}</div>
                 </section>
                 <AIBlock title={t("reader.summary3")} data={s3} loading={!!busy.s3} live={live.s3} cta={t("reader.summary3Cta")} onPage={toPage} who={(s) => who("summary", s)}
-                  onRun={(f) => runStream("s3", "summary3", {}, f).then((r) => r && setS3(r))} />
+                  cfg={cfg} feature="summary" onRun={(f, u) => runStream("s3", "summary3", u ? { use: u } : {}, f).then((r) => r && setS3(r))} />
                 <AIBlock title={t("reader.summary")} data={sum} loading={!!busy.sum} live={live.sum} cta={t("reader.summaryCta")} onPage={toPage} who={(s) => who("summary", s)}
-                  onRun={(f) => runStream("sum", "summary", {}, f).then((r) => r && setSum(r))} />
+                  cfg={cfg} feature="summary" onRun={(f, u) => runStream("sum", "summary", u ? { use: u } : {}, f).then((r) => r && setSum(r))} />
                 {paper.abstract && <section className="aiblock"><details><summary className="muted">{t("reader.abstract")}</summary><p className="abstract">{paper.abstract}</p></details></section>}
                 <section className="chat">
                   <div className="sec-h chat-head"><h3>{t("reader.tab.chat")}</h3>
@@ -611,9 +625,9 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
                     <label className="check"><input type="checkbox" checked={showAiHl} onChange={(e) => setShowAiHl(e.target.checked)} /> {t("reader.showInText")}</label></div>
                   <div className="legend">{Object.entries(CAT_LABEL).map(([k, l]) => <span key={k} className={"hl hl-" + k}>{t(l)}</span>)}</div>
                   {busy.hl ? <p className="muted"><span className="spin" /> {t("reader.picking")}</p>
-                    : <button className={aiHl.length ? "link" : "ai"} onClick={runHighlights}>
+                    : <button className={aiHl.length ? "link" : "ai"} onClick={() => runHighlights()}>
                         {!aiHl.length && <Sparkles size={15} aria-hidden />}{t(aiHl.length ? "reader.repick" : "reader.autoHighlight")}</button>}
-                  <Who text={who("highlights", hlBy)} />
+                  <Who text={who("highlights", hlBy)} cfg={cfg} feature="highlights" onPick={busy.hl ? undefined : runHighlights} />
                   {Object.keys(CAT_LABEL).map((cat) => {
                     const xs = aiHl.filter((h) => h.category === cat);
                     if (!xs.length) return null;
@@ -724,7 +738,9 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendChat(); } }} />
                 <button onClick={sendChat} disabled={!!busy.chat} aria-label={t("reader.send")} title={t("reader.send")}><Send size={15} /></button>
               </div>
-              <Who text={who("chat") + (decisionUse(cfg, "route").api !== "off" ? " · " + t("reader.routedBy", { model: decisionLabel(cfg, "route") }) : "")} />
+              <Who text={chatPick ? t("reader.chatUses", { model: whoUse(chatPick) })
+                : who("chat") + (decisionUse(cfg, "route").api !== "off" ? " · " + t("reader.routedBy", { model: decisionLabel(cfg, "route") }) : "")}
+                cfg={cfg} feature="chat" current={chatPick} onPick={pickChatUse} onReset={() => pickChatUse(null)} title={t("reader.chatModelPick")} />
             </div>}
           </aside>}
         </div>

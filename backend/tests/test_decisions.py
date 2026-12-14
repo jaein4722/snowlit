@@ -393,6 +393,36 @@ def test_chat_routing_uses_the_chosen_api(tmp_path, monkeypatch):
     server._state.clear()
 
 
+def test_a_model_chosen_for_the_paper_is_not_rerouted(tmp_path, monkeypatch):
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
+    from snowlit import config, server
+    from snowlit.ai import features
+    from tests.test_guard import make_pdf
+    server._state.clear()
+    c = config.load()
+    c["providers"]["echo"] = {"type": "echo"}
+    c["providers"]["echo2"] = {"type": "echo"}
+    c["features"] = {k: "echo" for k in c["features"]}
+    c["jev"].update(light="echo2", strong="echo")
+    c["decisions"]["route"] = {"api": "openai", "model": ""}
+    c["decisions"]["openai"] = {"api_key": "oa"}
+    config.save(c)
+    asked = []
+
+    async def fake_route(u, question, title, client=None):
+        asked.append(question)
+        return "light"
+    monkeypatch.setattr(decisions, "route", fake_route)
+    lib = server.lib()
+    pid = lib.create_paper({"title": "T"}, make_pdf())["id"]
+    cid = features.new_chat(lib, pid)["id"]
+    cfg = features.with_choice(config.load(), "chat", {"connection": "echo", "model": "big"})
+    job = run(features.job_chat(lib, cfg, pid, cid, "What is x?", route=False))
+    assert job.provider == "echo" and asked == [] and features.provider_conf(cfg, job)["model"] == "big"
+    server._state.clear()
+
+
 # ---------------- evaluation set (ROADMAP 23) ----------------
 def _eval():
     spec = importlib.util.spec_from_file_location("eval_decisions", Path(__file__).parents[1] / "scripts" / "eval_decisions.py")
