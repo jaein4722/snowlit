@@ -323,6 +323,7 @@ def test_latex_text_is_shown_as_unicode():
     for tex, text in cases.items():
         assert strip_latex(tex) == text, tex
     assert norm_title(r'{\"U}ber K{\"o}ln Wei{\ss}') == "uberkolnweiss"  # lookups still compare folded text
+    assert norm_title(r"{\j}ournal of {\L}{\'o}d{\'z}") == "journaloflodz"
 
 
 def test_repeated_surnames_still_agree():

@@ -642,3 +642,15 @@ def test_an_arxiv_import_paces_its_pdf_request_like_every_arxiv_request(tmp_path
     run(service.import_query(Library(tmp_path), CFG, "2304.02643", None, client=c))
     times = [t for _, t in asked]
     assert len(times) == 2 and times[1] - times[0] >= 3.0, asked
+
+
+def test_a_pasted_entry_shows_its_authors_and_title_like_a_fetched_record(tmp_path):
+    """Display fields from a pasted entry: Unicode letters and "First Last", the form dblp, Crossref and arXiv give."""
+    L = Library(tmp_path)
+    p = L.create_paper({"title": "x"}, None)
+    raw = ('@misc{kim,\n  title = {{\\"U}ber eine kleine Arbeit in {K}{\\"o}ln},\n'
+           '  author = {M{\\"u}ller, J{\\"u}rgen and van der Berg, Jr, Anna and Wei{\\ss}, Jan},\n  year = {2020}\n}')
+    bib_store._apply(L, CFG, p, raw, "manual"); L.save_meta(p)
+    m = L.get(p["id"])
+    assert m["title"] == "Über eine kleine Arbeit in Köln"
+    assert m["authors"] == ["Jürgen Müller", "Anna van der Berg Jr", "Jan Weiß"]

@@ -249,7 +249,7 @@ def letters(s: str) -> str:
 
 _UNICODE_LETTERS = str.maketrans({"Ł": "L", "ł": "l", "Ø": "O", "ø": "o", "ß": "ss", "Æ": "AE", "æ": "ae",
                                   "Œ": "OE", "œ": "oe", "Đ": "D", "đ": "d", "ı": "i", "Þ": "Th", "þ": "th",
-                                  "Ð": "D", "ð": "d", "Ħ": "H", "ħ": "h"})
+                                  "Ð": "D", "ð": "d", "Ħ": "H", "ħ": "h", "ȷ": "j"})
 
 
 def _ascii(s: str) -> str:
