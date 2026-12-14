@@ -324,25 +324,29 @@ def export_bib(lib: Library, folder: str | None = None, include_sub: bool = True
 def references(lib: Library, pid: str) -> dict:
     """Entries of the paper's bibliography, read from its PDF once and cached."""
     from . import references as refs
-    cached = lib.read_blob(pid, "references")
-    if cached and cached.get("version") == refs.VERSION:
-        return cached
-    path = lib.pdf_path(pid)
-    data = refs.extract(path) if path.exists() else {"version": refs.VERSION, "entries": []}
-    lib.write_blob(pid, "references", data)
-    return data
+    with lib.locked(pid):
+        cached = lib.read_blob(pid, "references")
+        if cached and cached.get("version") == refs.VERSION:
+            return cached
+        path = lib.pdf_path(pid)
+        data = refs.extract(path) if path.exists() else {"version": refs.VERSION, "entries": []}
+        if lib.can_cache(pid):
+            lib.write_blob(pid, "references", data)
+        return data
 
 
 def equations(lib: Library, pid: str) -> dict:
     """Where the display equations are (for the reader's fx buttons), found from the PDF's fonts once and cached."""
     from . import equations as eq
-    cached = lib.read_blob(pid, "equations")
-    if cached and cached.get("version") == eq.VERSION:
-        return cached
-    path = lib.pdf_path(pid)
-    data = eq.detect(path) if path.exists() else {"version": eq.VERSION, "pages": {}}
-    lib.write_blob(pid, "equations", data)
-    return data
+    with lib.locked(pid):
+        cached = lib.read_blob(pid, "equations")
+        if cached and cached.get("version") == eq.VERSION:
+            return cached
+        path = lib.pdf_path(pid)
+        data = eq.detect(path) if path.exists() else {"version": eq.VERSION, "pages": {}}
+        if lib.can_cache(pid):
+            lib.write_blob(pid, "equations", data)
+        return data
 
 
 def _in_library(lib: Library, record: dict | None, ids: dict, title: str | None) -> str | None:

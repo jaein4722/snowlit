@@ -20,10 +20,8 @@ There is no function here that takes AI output.
 """
 from __future__ import annotations
 
-import os
 import re
 import shutil
-import stat
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -83,7 +81,23 @@ class UserPaste:
 # Read-only file mode is a bonus, not a guarantee (detection is): it stops editors that write in place.
 # Every OS: clear it right before Snowlit replaces the file, set it after, and never fail on either step.
 # Off with "bib_readonly_files": false (e.g. if a sync client cannot update read-only files).
-READ_ONLY = True
+def _mode(path: Path, read_only: bool) -> None:
+    try:
+        path.chmod(0o444 if read_only else 0o600)
+    except OSError:
+        pass
+
+
+def set_readonly_files(lib: Library, enabled: bool) -> None:
+    """Apply the user's permission preference to existing files and subsequent writes."""
+    lib.bib_readonly_files = enabled
+    for area in ("papers", "trash"):
+        for directory in lib.paper_dirs(area):
+            with lib.locked(directory.name):
+                if directory.exists():
+                    lib.check_writable(directory)
+                    for name in (BIB_FILE, ID_FILE):
+                        _mode(directory / name, enabled)
 
 
 def version_problem(lib: Library, directory: Path, *, creating: bool = False):
@@ -106,17 +120,16 @@ def version_problem(lib: Library, directory: Path, *, creating: bool = False):
 
 def _write(path: Path, data: dict, lib: Library) -> None:
     lib.check_writable()
+    if read_json(path) == data:
+        return
     if path.exists():
-        try:
-            os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)  # Windows refuses to replace a read-only file
-        except OSError:
-            pass
-    atomic_write_json(path, data, mkdir=False)
-    if READ_ONLY:
-        try:
-            os.chmod(path, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
-        except OSError:
-            pass
+        _mode(path, False)  # Windows refuses to replace a read-only file
+    try:
+        atomic_write_json(path, data, mkdir=False)
+    finally:
+        if lib.bib_readonly_files:
+            _mode(path, True)
+
 
 
 def read_core(lib: Library, pid: str) -> dict | None:
@@ -420,7 +433,7 @@ def rerender(lib: Library, cfg: dict, meta: dict) -> bool:
     if not b.get("record") or not b.get("raw"):
         return False
     raw, warn = render_entry_full(cfg, meta)
-    if raw == b["raw"] and b.get("render_warnings") == warn:
+    if raw == b["raw"]:
         return False
     b["raw"], b["render_warnings"] = raw, warn
     _store(lib, meta)
@@ -428,7 +441,12 @@ def rerender(lib: Library, cfg: dict, meta: dict) -> bool:
 
 
 def rerender_all(lib: Library, cfg: dict) -> int:
-    return sum(1 for m in lib.papers() if rerender(lib, cfg, m))
+    changed = 0
+    for d in lib.paper_dirs():
+        with lib.locked(d.name):
+            if d.is_dir() and rerender(lib, cfg, lib.get(d.name)):
+                changed += 1
+    return changed
 
 
 def init_paper(lib: Library, meta: dict) -> dict:

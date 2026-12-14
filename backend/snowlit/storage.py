@@ -112,6 +112,7 @@ class Library:
         self._paper_locks = weakref.WeakValueDictionary()
         self._locks_guard = threading.Lock()
         self.key_lock = threading.RLock()
+        self.bib_readonly_files = True
         self.format = 1
         self.read_only_reason = None
         self._cache: dict[str, tuple[tuple, dict]] = {}
@@ -166,6 +167,14 @@ class Library:
                 self.read_only_reason = reason
         if self.read_only:
             raise LibraryReadOnly(self.read_only_reason)
+
+    def can_cache(self, pid: str) -> bool:
+        """A derived result can still be served when its cache cannot be written."""
+        try:
+            self.check_writable(self.pdir(pid))
+        except LibraryReadOnly:
+            return False
+        return True
 
     @staticmethod
     def _paper_meta(d: Path) -> dict | None:

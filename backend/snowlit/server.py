@@ -71,7 +71,7 @@ def lib() -> Library:
         if _state.get("lib_root") == root:
             return _state["lib"]
         candidate = Library(root)
-        bib_store.READ_ONLY = bool(c.get("bib_readonly_files", True))
+        candidate.bib_readonly_files = bool(c.get("bib_readonly_files", True))
         if not candidate.read_only:
             try:
                 bib_store.migrate(candidate)
@@ -158,8 +158,19 @@ async def put_settings(request: Request):
     config.save(new, **overrides)
     new = config.runtime(new, **overrides)
     _state["cfg"] = new
-    if any(new.get(k) != old.get(k) for k in service.STYLE_KEYS):
-        service.rerender_all(lib(), new)  # generated entries follow the field settings
+    style = any(new.get(k) != old.get(k) for k in service.STYLE_KEYS)
+    mode = new.get("bib_readonly_files") != old.get("bib_readonly_files")
+    if style or mode:
+        library = lib()
+        try:
+            library.check_writable()
+            if mode:
+                from .bib import bib_store
+                bib_store.set_readonly_files(library, bool(new["bib_readonly_files"]))
+            if style:
+                service.rerender_all(library, new)
+        except LibraryReadOnly:
+            pass  # per-machine settings were saved; a newer library cannot be re-rendered
     return config.masked(new)
 
 
@@ -474,18 +485,16 @@ def translation_status(pid: str):
         _err(e)
 
 
-_tr_locks: dict[str, threading.Lock] = {}
-
-
 @app.get("/api/papers/{pid}/translated.pdf")
 def translated_pdf(pid: str):
     """The paper with its translated pages set in (built on demand from the cached paragraph translations)."""
     L = lib()
     try:
         L.get(pid)
-        with _tr_locks.setdefault(pid, threading.Lock()):
-            path, _meta = ai.translated_pdf(L, cfg(), pid)
-        return FileResponse(path, media_type="application/pdf", headers={"Cache-Control": "no-cache"})
+        result, _meta = ai.translated_pdf(L, cfg(), pid)
+        if isinstance(result, bytes):
+            return Response(result, media_type="application/pdf", headers={"Cache-Control": "no-cache"})
+        return FileResponse(result, media_type="application/pdf", headers={"Cache-Control": "no-cache"})
     except Exception as e:
         _err(e)
 
