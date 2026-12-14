@@ -236,6 +236,7 @@ def _summary(p: dict) -> dict:
         "bib_status": b.get("status", "unresolved"), "bib_key": b.get("key", ""),
         "is_preprint": b.get("is_preprint", False), "has_upgrade": _has_upgrade(b),
         "has_candidate": bool(b.get("candidate")),
+        "imported": bool(b.get("imported")),  # kept as written from the user's .bib, not yet found in a source
         # short venue for lists ("ICML", "NeurIPS"), from the dblp record; the full name stays in "venue"
         "venue_short": ((b.get("record") or {}).get("venue_short") or ("arXiv" if b.get("is_preprint") else ""))}
 
@@ -532,6 +533,47 @@ def export(folder: str | None = None, include_sub: bool = True, ids: str | None 
             name = "".join(c if c.isalnum() or c in "-_" else "_" for c in f["name"]) + ".bib"
     return PlainTextResponse(txt, media_type="application/x-bibtex",
                              headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+class BibImportIn(BaseModel):
+    text: str           # the .bib file's content (read by the browser)
+    name: str = ""      # its file name, for the report
+
+
+class BibApplyIn(BaseModel):
+    id: str                                   # the preview's id
+    choices: dict[str, dict] = {}             # entry index -> {"action": ..., "keep_key": bool}
+    keep_keys: bool = True                    # new papers keep the file's citation keys
+    folder: str | None = None
+    fetch_pdfs: bool = False                  # arXiv PDFs for the new papers (paced; off by default)
+
+
+@app.post("/api/bib/import/preview")
+async def bib_import_preview(body: BibImportIn):
+    """What importing a .bib would do, entry by entry (NDJSON progress, then the plan). Writes nothing."""
+    L, C = lib(), cfg()
+    try:
+        L.check_writable()
+    except Exception as e:
+        _err(e)
+    return _ndjson(lambda: service.preview_bib_import(L, C, body.text, body.name))
+
+
+@app.post("/api/bib/import/apply")
+async def bib_import_apply(body: BibApplyIn):
+    L, C = lib(), cfg()
+    return _ndjson(lambda: service.apply_bib_import(L, C, body.id, body.choices, body.keep_keys, body.folder,
+                                                    body.fetch_pdfs))
+
+
+class TexIn(BaseModel):
+    text: str
+
+
+@app.post("/api/bib/cited-keys")
+def bib_cited_keys(body: TexIn):
+    """The citation keys a .tex file uses, against the library (missing, or there under another key)."""
+    return service.cited_keys_report(lib(), body.text)
 
 
 @app.post("/api/bib/check-upgrades")

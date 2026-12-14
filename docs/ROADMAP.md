@@ -134,7 +134,7 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
 
 ## P2
 
-14. Import existing `.bib` and merge: preserve keys, custom fields, case braces, LaTeX escapes; show a diff
+14. (0.3.0, done: `.bib` import with preview, key report and `.tex` key check) Import existing `.bib` and merge: preserve keys, custom fields, case braces, LaTeX escapes; show a diff
     and affected `\cite{…}` (optionally scan a `.tex`) before applying.
 14a. Import from Moonlight: its PDF ZIP export and its `.bib` export. PDFs go through the normal import
     (identifier sniffing + resolver), so records still come from dblp/Crossref/arXiv; the `.bib` is used to

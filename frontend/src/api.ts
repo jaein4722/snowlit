@@ -18,7 +18,7 @@ export type PaperSummary = {
   id: string; title: string; authors: string[]; year: string; venue: string;
   arxiv_id: string; doi: string; id_title?: string; folders: string[]; tags: string[]; added_at: number; has_pdf: boolean;
   bib_status: "dblp" | "doi" | "arxiv" | "manual" | "unresolved"; bib_key: string;
-  is_preprint: boolean; has_upgrade: boolean; has_candidate: boolean;
+  is_preprint: boolean; has_upgrade: boolean; has_candidate: boolean; imported?: boolean;
   venue_short?: string; trashed_at?: number;
 };
 export type DblpHit = { key: string; title: string; venue: string; year: string; score?: number; jev_p?: number };
@@ -137,7 +137,34 @@ export type ChatGPTAuth = {
   pending: null | { mode: "browser"; auth_url?: string; error?: string | null };
 };
 
-export type StreamHandlers ={ onDelta?: (text: string, full: string) => void; onStatus?: (text: string) => void };
+export type StreamHandlers ={ onDelta?: (text: string, full: string) => void; onStatus?: (text: string) => void;
+  /** status events of long jobs carry how far they are (n of total) */
+  onProgress?: (ev: { text: string; n?: number; total?: number }) => void };
+
+/** .bib import (roadmap 14): what each entry of the user's file would become. */
+export type ImportAction = "add" | "paste" | "file" | "rename" | "skip";
+export type PaperRef = { id: string; key: string; title: string; year: string; by?: string; score?: number };
+export type ImportRow = {
+  i: number; kind: "new" | "in_library" | "parent" | "unreadable"; key: string; raw: string;
+  type?: string; title?: string; authors?: string[]; year?: string; doi?: string; arxiv_id?: string;
+  problems: string[]; notes?: string[]; invalid?: string; undefined?: string[]; dup_of?: number;
+  found?: "resolved" | "review" | "rejected" | "not_found" | "failed" | null; conflict?: "doi" | "arxiv_id" | "authors"; source?: string; is_preprint?: boolean;
+  source_url?: string; rendered?: string; record?: { title: string; year: string; booktitle?: string; journal?: string; authors: string[] };
+  library?: PaperRef; key_state?: "same" | "other"; similar?: PaperRef; key_owner?: PaperRef;
+  actions: ImportAction[]; action: ImportAction;
+};
+export type ImportPlan = { id: string; name: string; rows: ImportRow[]; preambles: number; comments: number; strings: number;
+  summary: { total: number; resolved: number; unresolved: number; same_key: number; other_key: number; conflicts: number; unreadable: number } };
+export type CitedKeys = { missing: number; other_key: number;
+  keys: { key: string; state: "ok" | "missing" | "other_key"; paper?: PaperRef }[] };
+export type ImportResult = {
+  added: { i: number; id: string; key: string }[]; pasted: { i: number; id: string; key: string }[];
+  filed: { i: number; id: string }[]; renamed: { i: number; id: string; from: string; to: string }[]; skipped: number[];
+  failed: { i: number; key: string; message: string }[];
+  key_report: { i: number; key: string; library_key: string; id: string; title: string }[];
+  pdfs: { fetched: number; failed: { id: string; arxiv_id: string; message: string }[];
+    skipped: { id: string; arxiv_id: string; message: string }[] };
+};
 
 /** POST and read an NDJSON event stream: {"t":"delta"|"status"|"done"|"error"}. Resolves with the done result. */
 async function stream<T>(path: string, body: unknown, h: StreamHandlers = {}): Promise<T> {
@@ -162,7 +189,7 @@ async function stream<T>(path: string, body: unknown, h: StreamHandlers = {}): P
       if (!line) continue;
       const ev = JSON.parse(line);
       if (ev.t === "delta") { full += ev.text; h.onDelta?.(ev.text, full); }
-      else if (ev.t === "status") h.onStatus?.(ev.text);
+      else if (ev.t === "status") { h.onStatus?.(ev.text); h.onProgress?.(ev); }
       else if (ev.t === "error") throw new Error(ev.message);
       else if (ev.t === "done") return ev.result as T;
     }
@@ -243,6 +270,10 @@ export const api = {
   checkUpgrade: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/check-upgrade`),
   acceptPublished: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/accept-published`),
   acceptDblp: (id: string, key: string) => req<Paper>("POST", `/api/papers/${id}/bib/accept-dblp`, { key }),
+  bibImportPreview: (text: string, name: string, h: StreamHandlers) => stream<ImportPlan>("/api/bib/import/preview", { text, name }, h),
+  bibImportApply: (body: { id: string; choices: Record<number, { action: ImportAction; keep_key: boolean }>; keep_keys: boolean;
+    folder: string | null; fetch_pdfs: boolean }, h: StreamHandlers) => stream<ImportResult>("/api/bib/import/apply", body, h),
+  citedKeys: (text: string) => req<CitedKeys>("POST", "/api/bib/cited-keys", { text }),
   checkAllUpgrades: () => req<{ checked: number }>("POST", "/api/bib/check-upgrades"),
   exportUrl: (folder: string | null, ids?: string[]) => withToken(exportPath(folder, ids)),
   exportText: (folder: string | null, ids?: string[]) => req<string>("GET", exportPath(folder, ids), undefined, true),

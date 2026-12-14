@@ -81,6 +81,8 @@ def test_typed_inputs_only():
         bib_store.apply_resolved(None, CFG, {}, {"record": REC})  # a dict that looks like a result
     with pytest.raises(TypeError):
         bib_store.apply_paste(None, CFG, {}, "@misc{x, title={y}}")  # a bare string
+    with pytest.raises(TypeError):
+        bib_store.apply_import(None, CFG, {"id": "x"}, "@misc{x, title={y}}", None)  # a .bib entry as a bare string
 
 
 def test_files_are_read_only_but_snowlit_can_still_replace_them(tmp_path):

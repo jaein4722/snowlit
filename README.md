@@ -117,6 +117,9 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <name> (<team>)" \
 - One house style with presets (Compact, Standard, Extended, Custom), Classic BibTeX accents that survive
   pdfLaTeX, protected acronyms in titles, checked against real BibTeX styles.
 - Citation keys never change once set, even when a preprint is upgraded to its published version.
+- Bring the `.bib` you already cite from: Snowlit shows what each entry would become (new and found, new and
+  kept as written, already in the library under the same or another key, conflicts), keeps your citation keys,
+  and never renames a key unless you ask.
 - Folders, trash, and `.bib` export of a folder or the whole library. Check several papers to trash, file,
   export or restore them at once.
 

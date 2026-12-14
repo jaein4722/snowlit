@@ -19,10 +19,10 @@ from .bib import bib_store, pacing
 from .bib.bib_store import (apply_paste, apply_resolved, bib_style, rename_key, render_entry_full,  # noqa: F401
                             rerender, rerender_all, set_identifiers, unique_key, validate_entry, UserPaste,
                             UserEdit, apply_edit, keep_version)
-from .bib.bibtex import make_key, norm_title, parse_entry, set_key
+from .bib.bibtex import make_key, norm_title, parse_entry, set_key, strip_latex
 from .bib.dblp import SourceUnavailable
 from .bib.render import render, render_full
-from .bib.resolver import UA, Resolved, Resolver, find_arxiv_id, find_doi, title_match
+from .bib.resolver import UA, Resolved, Resolver, find_arxiv_id, find_doi, title_match, title_match_conflict  # noqa: F401
 from .pdftext import first_page_text, sniff
 from .netfetch import fetch_pdf
 from .storage import Library, LibraryReadOnly
@@ -569,3 +569,429 @@ async def add_reference(lib: Library, cfg: dict, pid: str, i: int, client=None) 
         meta = lib.get(meta["id"])
         apply_resolved(lib, cfg, meta, res)
         return lib.save_meta(meta)
+
+
+# ---------------- a .bib file the user already cites from (roadmap 14) ----------------
+# The preview's plan, with the records the sources gave, stays in this process for a while (never in the library);
+# applying it takes only the plan's id and the user's choices, never records or BibTeX from the client.
+IMPORTS: dict[str, dict] = {}
+IMPORT_TTL = 3600
+IMPORT_MAX = 4
+MAX_BIB_CHARS = 5_000_000
+ACTIONS = ("add", "paste", "file", "rename", "skip")
+
+
+def _library_id(lib: Library) -> str:
+    """The library a preview was made for: its folder, resolved (a plan applies only there)."""
+    try:
+        return str(lib.root.resolve())
+    except OSError:
+        return str(lib.root)
+
+
+def _keep_imports() -> None:
+    now = time.time()
+    for k in [k for k, v in IMPORTS.items() if now - v["at"] > IMPORT_TTL]:
+        IMPORTS.pop(k, None)
+    while len(IMPORTS) >= IMPORT_MAX:
+        IMPORTS.pop(min(IMPORTS, key=lambda k: IMPORTS[k]["at"]))
+
+
+def _paper_ref(p: dict, by: str = "", score: float | None = None) -> dict:
+    out = {"id": p["id"], "key": (p.get("bib") or {}).get("key", ""), "title": p.get("title", ""),
+           "year": p.get("year", "")}
+    if by:
+        out["by"] = by
+    if score is not None:
+        out["score"] = round(score, 3)
+    return out
+
+
+def _pasted_problem(b) -> str:
+    """Why the entry couldn't be stored as written ("" when it can)."""
+    e = parse_entry(b.standalone)
+    if not e:
+        return tr("bib.unparsable")
+    try:
+        validate_entry(e)
+    except ValueError as err:
+        return str(err)
+    return ""
+
+
+def _import_row(b, idx, keys_seen: dict[str, int]) -> dict:
+    """What the file's entry is, without asking anyone: in the library already (and under which key), or new."""
+    from .bib import bib_import as bi
+    if not b.type:
+        return {"i": b.index, "kind": "unreadable", "key": b.key, "raw": b.raw, "problems": [b.error],
+                "actions": ["skip"], "action": "skip"}
+    f = b.fields
+    row = {"i": b.index, "key": b.key, "type": b.type, "title": strip_latex(f.get("title", "")),
+           "authors": bi.authors(f), "year": bi.year(f), "raw": b.raw, "doi": bi.doi(b.ident), "arxiv_id": bi.arxiv_id(b.ident),
+           "problems": [], "notes": []}
+    if b.crossref_missing:
+        row["problems"].append("crossref_missing")
+    if b.undefined:
+        row["problems"].append("undefined_macro")
+        row["undefined"] = b.undefined
+    bad = _pasted_problem(b)
+    if bad:  # why it can't be kept as written; a problem only where that is what would happen (_finish_new)
+        row["invalid"] = bad
+    if b.key in keys_seen:
+        row["problems"].append("dup_key")
+        row["dup_of"] = keys_seen[b.key]
+    else:
+        keys_seen[b.key] = b.index
+    if b.crossref_parent:
+        if bad:
+            row["problems"].append("invalid")
+        row.update(kind="parent", actions=["skip"] + ([] if bad else ["paste"]), action="skip")
+        return row
+    hit = bi.library_match(idx, f, b.ident)
+    if hit and hit[2] >= 0.93:
+        _import_in_library(row, idx, idx.papers[hit[0]], hit[1], hit[2])
+        return row
+    if hit:  # grey zone (0.75-0.93) or same title by other people: the user decides
+        row["problems"].append("similar")
+        row["similar"] = _paper_ref(idx.papers[hit[0]], hit[1], hit[2])
+    if not re.match(r"^[A-Za-z0-9_:\-./+]+$", b.key):
+        row["problems"].append("bad_key")
+    other = idx.by_key.get(b.key)
+    if other:
+        row["problems"].append("key_taken")
+        row["key_owner"] = _paper_ref(idx.papers[other])
+    elif b.key in idx.trashed_keys:  # a paper in the trash can be restored: its key stays its own
+        row["problems"].append("key_trashed")
+        row["key_owner"] = _paper_ref(idx.trashed_keys[b.key]) | {"trashed": True}
+    row.update(kind="new", found=None)
+    return row
+
+
+def _paper_seen(p: dict) -> dict:
+    """What a preview row says about a library paper: its key and identity. Applying acts on it only if unchanged."""
+    b = p.get("bib") or {}
+    rec = b.get("record") or {}
+    return {"key": b.get("key", ""), **bib_store.paper_identity(p), "dblp_key": rec.get("dblp_key", ""),
+            "record_doi": (rec.get("doi") or "").lower()}
+
+
+def _import_in_library(row: dict, idx, p: dict, by: str, score: float) -> None:
+    lib_key = (p.get("bib") or {}).get("key", "")
+    row.update(kind="in_library", library=_paper_ref(p, by, score), key_state="same" if lib_key == row["key"] else "other")
+    actions = ["file", "skip"]
+    owner = idx.by_key.get(row["key"])
+    if row["key_state"] == "other" and (owner is None or owner == p["id"]) and "dup_key" not in row["problems"]:
+        actions.append("rename")  # the library paper takes the user's key, only when the user asks
+    row.update(actions=actions, action="file")
+
+
+# notes of a lookup that mean a source couldn't be asked (not "no", and not "it said something else")
+_OUTAGE_NOTES = {"source.connectFailed", "source.badStatus", "source.badStatusType", "source.unparsable",
+                 "dblp.tooMany", "bibImport.lookupFailed"}
+# notes of a record found by its title that resolver.title_match_conflict rejected, by reason
+_CONFLICT_NOTES = {"bib.doiMismatch": "doi", "bib.arxivMismatch": "arxiv_id", "bib.authorsMismatch": "authors"}
+
+
+def _note_key(n) -> str:
+    return getattr(n, "key", "")
+
+
+def _finish_new(row: dict) -> None:
+    """Default action and allowed actions of a new entry, after the lookup."""
+    can_paste = not row.get("invalid")
+    if not can_paste and row.get("found") != "resolved":  # it would be kept as written: say why it can't be
+        row["problems"].append("invalid")
+    actions = (["add"] if row.get("found") in ("resolved", "review") else []) + (["paste"] if can_paste else []) + ["skip"]
+    blocked = {"dup_key", "dup_in_file", "similar", "key_taken", "key_trashed", "bad_key"} & set(row["problems"])
+    if blocked:
+        action = "skip"
+    elif row.get("found") == "resolved":
+        action = "add"
+    else:  # not found, couldn't ask, or a record that doesn't (or can't) be this entry's: kept as written
+        action = "paste" if can_paste else "skip"
+    row.update(actions=actions, action=action)
+
+
+async def preview_bib_import(lib: Library, cfg: dict, text: str, name: str = "", client=None):
+    """Read a .bib file and say what importing it would do, entry by entry (NDJSON events; nothing is written).
+    Entries already in the library are matched by code (DOI, arXiv id, title + first author); the others are
+    looked up one after another with the same resolver as every import, paced (bib/pacing.py). No decision
+    model is asked: a bulk import is code only."""
+    from .bib import bib_import as bi
+    from .bib import pacing
+    if len(text) > MAX_BIB_CHARS:
+        raise ValueError(tr("bibImport.tooLarge"))
+    lib.check_writable()  # nothing could be kept: don't ask anyone
+    f = bi.parse_file(text)
+    if not f.blocks:
+        raise ValueError(tr("bibImport.noEntries"))
+    idx = bi.LibIndex.build(lib.papers(), lib.trashed())
+    keys_seen: dict[str, int] = {}
+    rows = [_import_row(b, idx, keys_seen) for b in f.blocks]
+    todo = [r for r in rows if r.get("kind") == "new"]
+    yield {"t": "status", "text": tr("bibImport.read", entries=len(f.entries), lookups=len(todo)), "n": 0,
+           "total": len(todo)}
+    resolved: dict[int, Resolved] = {}
+    works: dict[str, int] = {}
+    own = client is None
+    client = client or _client()
+    try:
+        r = Resolver(client)  # no verifier: a bulk import asks no decision model
+        for n, row in enumerate(todo, 1):
+            yield {"t": "status", "text": tr("bibImport.looking", n=n, total=len(todo), title=row["title"] or row["key"]),
+                   "n": n, "total": len(todo)}
+            await pacing.BIB_IMPORT.wait()
+            b = f.blocks[row["i"]]
+            try:
+                res = await r.resolve(title=row["title"], doi=row["doi"], arxiv_id=row["arxiv_id"],
+                                      authors=row["authors"], year=row["year"])
+            except Exception as e:  # one entry's failure doesn't stop the others; it is "couldn't ask"
+                res, r.notes = None, [tr("bibImport.lookupFailed", error=type(e).__name__)]
+            row["notes"] = list(r.notes)  # translatable texts: shown in the reader's language, stored as keys
+            if res is None:
+                conflict = next((_CONFLICT_NOTES[_note_key(x)] for x in r.notes if _note_key(x) in _CONFLICT_NOTES), "")
+                if any(_note_key(x) in _OUTAGE_NOTES for x in r.notes):
+                    row["found"] = "failed"
+                elif conflict:  # a record was found by title and rejected: the reason is in the notes
+                    row.update(found="rejected", conflict=conflict)
+                else:
+                    row["found"] = "not_found"
+                _finish_new(row)
+                continue
+            rec = res.record
+            pid = bi.record_match(idx, rec)
+            if pid:
+                row["problems"] = [p for p in row["problems"] if p != "similar" and not (
+                    p == "key_taken" and row.get("key_owner", {}).get("id") == pid)]
+                _import_in_library(row, idx, idx.papers[pid], "record", 1.0)
+                continue
+            ids_agree = (row["doi"] and (rec.get("doi") or "").lower() == row["doi"]) or \
+                (row["arxiv_id"] and re.sub(r"v\d+$", "", (rec.get("eprint") or "").lower()) == row["arxiv_id"].lower())
+            # a record must carry the entry's title: >= 0.93, or >= 0.75 when an identifier of the entry led to it
+            # (a published version may reword the title); then the same first author and a close year
+            # and never contradict the entry (resolver.title_match_conflict, the rule every lookup by title follows):
+            # such a record is not offered at all
+            conflict = title_match_conflict(rec, authors=row["authors"], doi=row["doi"], arxiv_id=row["arxiv_id"])
+            if conflict:
+                row.update(found="rejected", conflict=conflict,
+                           notes=row["notes"] + [Resolver._conflict_note(conflict, rec, row["doi"], row["arxiv_id"])])
+                _finish_new(row)
+                continue
+            score = title_match(row["title"], rec.get("title", ""))
+            ok = score >= 0.93 or (ids_agree and score >= 0.75)
+            row["found"] = "resolved" if ok and bi.years_close(row["year"], rec) else "review"
+            for w in (rec.get("doi", "").lower(), rec.get("dblp_key", ""), (rec.get("eprint") or "").lower()):
+                if w and w in works:
+                    row["problems"].append("dup_in_file")
+                    row["dup_of"] = works[w]
+                    break
+            for w in (rec.get("doi", "").lower(), rec.get("dblp_key", ""), (rec.get("eprint") or "").lower()):
+                if w:
+                    works.setdefault(w, row["i"])
+            resolved[row["i"]] = res
+            raw, _ = render_full(rec, row["key"] or "snowlit", **bib_style(cfg))
+            row.update(source=res.status, is_preprint=res.is_preprint, source_url=res.source_url,
+                       record={k: rec.get(k, "") for k in ("title", "year", "booktitle", "journal", "doi", "eprint")}
+                       | {"authors": list(rec.get("authors") or [])},
+                       rendered=set_key(raw, row["key"] or "snowlit"))
+            _finish_new(row)
+    finally:
+        if own:
+            await client.aclose()
+    _keep_imports()
+    iid = f"imp{int(time.time() * 1000):x}{len(IMPORTS)}"
+    seen = {r["i"]: _paper_seen(idx.papers[r["library"]["id"]]) for r in rows
+            if r.get("kind") == "in_library" and r["library"]["id"] in idx.papers}
+    IMPORTS[iid] = {"at": time.time(), "name": name, "blocks": f.blocks, "rows": rows, "resolved": resolved,
+                    "library": _library_id(lib), "seen": seen}
+    yield {"t": "done", "result": {"id": iid, "name": name, "rows": rows, "summary": _import_summary(rows),
+                                   "strings": len(f.strings), "preambles": f.preambles, "comments": f.comments}}
+
+
+def _import_summary(rows: list[dict]) -> dict:
+    s = {"total": len(rows), "resolved": 0, "unresolved": 0, "same_key": 0, "other_key": 0, "conflicts": 0,
+         "unreadable": 0}
+    for r in rows:
+        if r["kind"] == "unreadable":
+            s["unreadable"] += 1
+        elif r["kind"] == "in_library":
+            s["same_key" if r["key_state"] == "same" else "other_key"] += 1
+        elif r["kind"] == "new" and r.get("found") == "resolved":
+            s["resolved"] += 1
+        elif r["kind"] == "new" and "paste" in r["actions"]:  # no verified record, and it can be kept as written
+            # (one that can't is a conflict: _finish_new says "invalid" exactly where it would be kept as written)
+            s["unresolved"] += 1
+        if {"dup_key", "dup_in_file", "similar", "key_taken", "key_trashed", "bad_key", "invalid"} & set(r.get("problems") or []):
+            s["conflicts"] += 1
+    return s
+
+
+async def apply_bib_import(lib: Library, cfg: dict, iid: str, choices: dict | None = None, keep_keys: bool = True,
+                           folder: str | None = None, fetch_pdfs: bool = False, client=None):
+    """Carry out a preview the user reviewed (NDJSON events). Only what the preview found is used: records from
+    the sources, the file's own text. New papers keep the user's citation key unless the user said otherwise; a
+    paper already in the library keeps its key unless the user chose to rename it (rename_key)."""
+    from .bib import bib_import as bi
+    from .bib import pacing
+    plan = IMPORTS.get(iid)
+    if not plan:
+        raise ValueError(tr("bibImport.expired"))
+    if plan.get("library") != _library_id(lib):
+        # made for another library (the server switched since): its entries never go into this one
+        raise ValueError(tr("bibImport.otherLibrary"))
+    lib.check_writable()
+    if folder and not any(x["id"] == folder for x in lib.folders()):
+        raise ValueError(tr("server.notFound"))
+    choices = {int(k): v for k, v in (choices or {}).items()}
+    idx = bi.LibIndex.build(lib.papers(), lib.trashed())  # the library may have changed since the preview
+    out = {"added": [], "pasted": [], "filed": [], "renamed": [], "skipped": [], "failed": [], "key_report": [],
+           "pdfs": {"fetched": 0, "failed": [], "skipped": []}}
+    pdfs: list[tuple[str, str]] = []
+    rows = plan["rows"]
+    for n, row in enumerate(rows, 1):
+        c = choices.get(row["i"]) or {}
+        action = c.get("action") or row["action"]
+        keep = bool(c.get("keep_key", keep_keys))
+        if action not in ACTIONS or action not in row["actions"]:
+            out["failed"].append({"i": row["i"], "key": row["key"], "message": tr("bibImport.badAction")})
+            continue
+        if action != "skip":
+            yield {"t": "status", "text": tr("bibImport.applying", n=n, total=len(rows), key=row["key"]), "n": n,
+                   "total": len(rows)}
+        try:
+            if action == "skip":
+                out["skipped"].append(row["i"])
+            elif action in ("file", "rename"):
+                pid = row["library"]["id"]
+                try:
+                    if pid not in idx.papers:
+                        raise KeyError(pid)
+                    with lib.locked(pid):  # the paper as it is now, not as the preview saw it
+                        cur = lib.get(pid)
+                        if _paper_seen(cur) != plan.get("seen", {}).get(row["i"]):
+                            raise ValueError(tr("bibImport.paperChanged", key=(cur.get("bib") or {}).get("key", "")))
+                        if action == "rename":
+                            before = (cur.get("bib") or {}).get("key", "")
+                            rename_key(lib, pid, row["key"])
+                            out["renamed"].append({"i": row["i"], "id": pid, "from": before, "to": row["key"]})
+                        if folder:
+                            _file_into(lib, cur, folder)
+                            out["filed"].append({"i": row["i"], "id": pid})
+                except KeyError:  # trashed (or gone) since the preview: skipped, and said
+                    trashed = (lib.root / "trash" / pid).is_dir()
+                    raise ValueError(tr("bibImport.gone") if trashed else tr("bibImport.changed")) from None
+            else:
+                meta = _import_new(lib, cfg, plan, row, action, keep, folder, idx)
+                out["added" if action == "add" else "pasted"].append({"i": row["i"], "id": meta["id"],
+                                                                      "key": meta["bib"].get("key", "")})
+                arx = meta.get("arxiv_id") or ((meta["bib"].get("record") or {}).get("eprint") or "")
+                if fetch_pdfs and arx and not meta.get("has_pdf"):
+                    pdfs.append((meta["id"], re.sub(r"v\d+$", "", arx)))
+        except LibraryReadOnly:
+            raise
+        except (ValueError, KeyError) as e:
+            out["failed"].append({"i": row["i"], "key": row["key"], "message": str(e)})
+            if row["kind"] == "in_library" and action in ("file", "rename"):
+                continue  # refused: the paper changed or is gone, so its keys are not reported from the old plan
+        if row["kind"] == "in_library" and row["key_state"] == "other" and action != "rename":
+            out["key_report"].append({"i": row["i"], "key": row["key"], "library_key": row["library"]["key"],
+                                      "id": row["library"]["id"], "title": row["library"]["title"]})
+    if pdfs:
+        own = client is None
+        client = client or _client()
+        try:
+            for n, (pid, arx) in enumerate(pdfs, 1):
+                yield {"t": "status", "text": tr("bibImport.fetchingPdf", n=n, total=len(pdfs), id=arx), "n": n,
+                       "total": len(pdfs)}
+                await pacing.ARXIV.wait()  # arXiv asks for one request every three seconds, PDFs included
+                try:
+                    r = await client.get(f"https://arxiv.org/pdf/{arx}")
+                    if r.status_code != 200 or r.content[:4] != b"%PDF":
+                        raise ValueError(tr("source.badStatus", source="arXiv", status=r.status_code))
+                    with lib.locked(pid):  # a PDF that arrived meanwhile (the user's, or by sync) is never replaced
+                        if lib.get(pid).get("has_pdf") or lib.pdf_path(pid).exists():
+                            out["pdfs"]["skipped"].append({"id": pid, "arxiv_id": arx, "message": tr("bibImport.pdfKept")})
+                            continue
+                        lib.attach_pdf(pid, r.content)
+                    out["pdfs"]["fetched"] += 1
+                except LibraryReadOnly:
+                    raise
+                except Exception as e:  # one PDF's failure doesn't stop the others
+                    out["pdfs"]["failed"].append({"id": pid, "arxiv_id": arx,
+                                                  "message": str(e) if isinstance(e, ValueError) else type(e).__name__})
+        finally:
+            if own:
+                await client.aclose()
+    yield {"t": "done", "result": out}
+
+
+def _import_new(lib: Library, cfg: dict, plan: dict, row: dict, action: str, keep: bool, folder: str | None,
+                idx) -> dict:
+    """One new paper from the file: rendered from the source's record ("add") or stored as written ("paste")."""
+    from .bib import bib_import as bi
+    b = plan["blocks"][row["i"]]
+    res = plan["resolved"].get(row["i"]) if action == "add" else None
+    if action == "add" and res is None:
+        raise ValueError(tr("bibImport.badAction"))
+    # still new? (another import, or an earlier row of this one, may have added it since the preview)
+    hit = bi.library_match(idx, b.fields, b.ident)
+    if (hit and hit[2] >= 0.93) or (res and bi.record_match(idx, res.record)):
+        raise ValueError(tr("bibImport.changed"))
+    key = row["key"] if keep else ""
+    if key and unique_key(lib, key, "") != key:
+        raise ValueError(tr("bib.keyTaken", key=key))
+    if action == "paste" and _pasted_problem(b):
+        raise ValueError(_pasted_problem(b))
+    rec = res.record if res else {}
+    meta = lib.create_paper({"title": rec.get("title") or row["title"], "authors": list(rec.get("authors") or row["authors"]),
+                             "year": rec.get("year") or row["year"], "folders": [folder] if folder else []}, None)
+    try:
+        # the paper's own identifiers and title are the entry's; a record's stay in bib.record
+        if row["arxiv_id"] or row["doi"] or row["title"]:
+            set_identifiers(lib, meta, source="import", arxiv_id=row["arxiv_id"] or None, doi=row["doi"] or None,
+                            title=row["title"] or None)
+        meta = bib_store.apply_import(lib, cfg, meta, bib_store.ImportedEntry(b.raw, b.standalone, key), res)
+    except Exception:
+        lib.delete_paper(meta["id"], permanent=True)  # the paper this row just made, nothing else
+        raise
+    if res is None:  # kept as written: flagged until the user resolves it (lookup state, in meta.json)
+        found = row.get("found") or "not_found"
+        meta["bib"]["imported"] = {"at": time.time(), "file": plan.get("name", ""), "found": found}
+        meta["bib"]["lookup_error"] = i18n.stored(
+                tr("bibImport.review") if found == "review"
+            else tr("bibImport.rejected", why="; ".join(row["notes"])) if found == "rejected"
+            else (row.get("notes") or tr("bib.notFound")))
+    meta = lib.save_meta(meta)
+    # the new paper counts from now on for the rows after it
+    idx.papers[meta["id"]] = meta
+    for k, m in ((meta.get("doi", "").lower(), idx.by_doi), (re.sub(r"v\d+$", "", meta.get("arxiv_id", "").lower()), idx.by_arxiv),
+                 ((meta["bib"].get("record") or {}).get("dblp_key", ""), idx.by_dblp), (meta["bib"].get("key", ""), idx.by_key)):
+        if k:
+            m.setdefault(k, meta["id"])
+    idx.by_norm.setdefault(norm_title(meta.get("title", "")), []).append(meta["id"])
+    return meta
+
+
+def cited_keys_report(lib: Library, tex: str) -> dict:
+    """Citation keys a .tex file uses, against the library: there, missing, or there under another key (a key
+    the paper had before a rename)."""
+    from .bib.bib_import import cited_keys
+    keys = cited_keys(tex)
+    current, renamed = {}, {}
+    for p in lib.papers():
+        b = p.get("bib") or {}
+        if b.get("key"):
+            current[b["key"]] = p
+        for h in b.get("key_history") or []:
+            if h.get("from"):
+                renamed.setdefault(h["from"], p)
+    rows = []
+    for k in keys:
+        if k in current:
+            rows.append({"key": k, "state": "ok", "paper": _paper_ref(current[k])})
+        elif k in renamed:
+            rows.append({"key": k, "state": "other_key", "paper": _paper_ref(renamed[k])})
+        else:
+            rows.append({"key": k, "state": "missing"})
+    return {"keys": rows, "missing": sum(r["state"] == "missing" for r in rows),
+            "other_key": sum(r["state"] == "other_key" for r in rows)}

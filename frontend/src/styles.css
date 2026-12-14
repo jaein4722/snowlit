@@ -325,6 +325,35 @@ a.ptitle { display: block; width: fit-content; color: inherit; text-decoration: 
 .copybib select { border: 1px solid var(--acc); border-left: 0; border-radius: 0 var(--r-sm) var(--r-sm) 0; background: var(--acc2); color: var(--acc); font-size: var(--fs-meta); padding: 0 4px; }
 .copybox textarea { width: 100%; min-height: 220px; font: var(--fs-meta) ui-monospace, SFMono-Regular, Menlo, monospace; }
 .eqdialog { width: 640px; }
+/* .bib import (BibImport.tsx) */
+.impdialog { width: 960px; display: flex; flex-direction: column; max-height: calc(100dvh - 80px); }
+.impdialog:focus { outline: none; }
+.imp-head, .imp-foot { flex: none; }
+.imp-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.impdialog h4 { margin: 16px 0 4px; }
+.imp-progress { margin: 8px 0; }
+.progress.plain span { background: var(--acc); }
+.imp-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; }
+.imp-options { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: flex-start; margin: 8px 0 12px; }
+.imp-options label.check { flex-direction: row; align-items: flex-start; gap: 8px; margin: 0; max-width: 420px; }
+.imp-options label.check small { display: block; }
+.modal .imp-options label.inline { flex-direction: row; align-items: center; gap: 8px; margin: 0; }
+.imp-options label.check input { margin-top: 2px; }
+.imp-list { border-top: 1px solid var(--line); }
+.imp-row { display: flex; gap: 16px; padding: 12px 4px; border-bottom: 1px solid var(--line); }
+.imp-row.skipped { background: var(--bg); } .imp-row.skipped .imp-title { color: var(--ink2); font-weight: 500; }
+.imp-main { flex: 1; min-width: 0; }
+.imp-title { margin: 4px 0 2px; font-weight: 600; overflow-wrap: anywhere; }
+.imp-notes { margin-top: 4px; font-size: var(--fs-ui-sm); color: var(--ink2); line-height: 1.5; } .imp-notes .warn { color: var(--warn); }
+.imp-diff { margin-top: 4px; } .imp-diff summary { cursor: pointer; }
+.imp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .imp-cols > div { min-width: 0; }
+.imp-act { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.modal .imp-act label.check.small { flex-direction: row; align-items: center; gap: 4px; margin: 0; font-size: var(--fs-meta); color: var(--ink2); }
+.imp-foot { margin-top: 12px; padding-top: 8px; gap: 12px; border-top: 1px solid var(--line); }
+.imp-plan { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; font-size: var(--fs-ui-sm); }
+.imp-texpick { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); } .imp-texpick .hint { margin: 4px 0 0; }
+.imp-tex { margin-top: 12px; } .imp-texrow { padding: 4px 0; font-size: var(--fs-ui-sm); }
+@media (max-width: 640px) { .modal-bg:has(.impdialog) { padding: 0; } .impdialog { max-height: 100dvh; height: 100dvh; border-radius: 0; } .imp-row { flex-direction: column; } .imp-act { align-items: flex-start; } .imp-cols { grid-template-columns: 1fr; } }
 /* ask / confirm / notify (dialogs.tsx): above other dialogs, since Settings opens some of them */
 .dialog-bg { z-index: 70; align-items: center; }
 .dialog { width: 420px; }

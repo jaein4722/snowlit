@@ -119,6 +119,60 @@ This document is the product owner's design draft, and its body is left as writt
   Crossref record), keeps the key, moves the preprint to `history` and `versions`, and sets `published` to
   confirmed with the entry's own record first and the earlier evidence kept.
 
+**Importing an existing .bib (0.3.0, roadmap 14; `bib/bib_import.py`, `service.preview_bib_import` / `apply_bib_import`)**
+- Reading: every `@` block of the file becomes a row of the preview, in order; a block that can't be read
+  (unbalanced braces, no key, no fields, or values that would expand too far) is a row too, never dropped. `@string` macros are expanded (for blocks
+  after their definition, as BibTeX does) and `#` concatenation joined; the month macros (`jan`…`dec`) are kept
+  as written; an undefined macro is reported, not guessed. Expansion is bounded: one value at most 100,000
+  characters, and a file may add at most ten times its own length (at least 2,000,000 characters) through
+  macros and inherited fields; an entry past either
+  is unreadable ("too long"), so a small file can't grow without end (`@string{a = a # a}` repeated). `crossref`
+  children inherit the fields they lack from the parent (a parent's `title` becomes the child's `booktitle`), but
+  only fields that describe the container (booktitle, editor, publisher, year, month, address, series, volume,
+  number, organization …; `bib_import.CONTAINER_FIELDS`): never the parent's identifiers (doi, url, eprint,
+  isbn …), author, pages or note, which name the volume, not the paper. An entry another names in `crossref` is a
+  "parent" row, skipped by default. `@comment`, `@preamble` and lines commented out with `%` are not imported.
+  The entry's text is kept byte for byte (keys, custom fields, case braces, LaTeX escapes).
+- Matching (code only): an entry is in the library when its DOI (the `doi` field or a doi.org link), its arXiv
+  id, or its title (>= 0.93, same normalisation as the resolver, and authors that don't differ by
+  `resolver.author_check` when both sides name them) matches a paper. The arXiv id is read only where a field says arXiv: `eprint` (with
+  `archivePrefix`/`eprinttype` arXiv or none), an arxiv.org link, "arXiv:ID" / "arXiv preprint arXiv:ID",
+  dblp's `journal = {CoRR}` + `volume = {abs/ID}`, or arXiv's DOI; never a number pattern elsewhere (an ACM
+  DOI holds one). A title in the grey zone (0.75–0.93), or the same title by other people, is a conflict for the
+  user. Entries not in the library are looked up one after another with the resolver every import uses, without
+  the optional decision model (a bulk import asks no model), paced: at least one second between entries
+  (`pacing.BIB_IMPORT`), arXiv and Crossref on their own pacers. Every record must carry the entry's title (>= 0.93,
+  or >= 0.75 when the entry's own DOI or arXiv id led to it, since a published version may reword the title)
+  and be within two years of it; otherwise the row is "needs review" and kept as written by default (a mistyped
+  DOI never puts another paper under the user's key). A record that contradicts the entry by the rule every
+  lookup by title follows (`resolver.title_match_conflict`: another DOI or arXiv id than the entry's own, or
+  authors that don't agree) is not offered at all: the row is "record contradicts your entry", with the reason,
+  and the entry is kept as written. The paper's own identifiers and title are the entry's (`id_from: import`);
+  a record's stay in `bib.record`. A key with characters
+  Snowlit doesn't keep, and a `crossref` naming an entry the file lacks, are said in the preview. A record that is already in the library (same DOI, dblp record or arXiv id) makes the row "in the
+  library". A source that couldn't be asked makes the row "lookup failed" with why, distinct from "not found".
+- Applying (only what the preview found; the client sends the preview's id and choices, never records or text):
+  - a found entry is rendered from its record in the house style, under the user's citation key; the user's
+    own entry goes to `bib.history` with status `imported` (nothing is lost, custom fields included);
+  - an entry no source had (or one the user chooses to keep) is stored as written, `status: manual`, never
+    re-rendered, flagged in `meta.json` (`bib.imported`, with the lookup's outcome) until the user looks it up
+    again. Snowlit rule: the stored copy is made self-contained, since a per-folder export carries no `@string`
+    definitions or crossref parents: macro values are replaced by their text in braces, inherited fields are
+    written in, the `crossref` field is dropped; every other byte is as written. Entries that BibTeX would
+    reject for missing required fields are not stored as written;
+  - keys: new papers keep the file's key by default (the `.tex` cites it). A key another paper already uses (a
+    paper in the trash included: it can be restored with it) is a conflict, never given a suffix silently; the
+    key is checked and written under the paper's lock and the key lock, so no other write can take it in between; the user skips the entry or takes a key from the pattern. A paper
+    already in the library keeps its key; when the file uses another key, the report lists both and
+    `rename_key()` runs only on the user's explicit choice. Two entries with the same key, or two that resolve to
+    the same work, are conflicts (the later one is skipped by default).
+  - a library paper moved to the trash after the preview is left alone and reported; a paper whose files a
+    newer Snowlit wrote makes the library read-only, and nothing is written;
+  - no PDFs are fetched unless the user asks ("fetch arXiv PDFs": paced like every arXiv request).
+- Checking a `.tex` (`bib_import.cited_keys`, no network): keys from every `\...cite...` command (natbib,
+  biblatex: `\citep`, `\citet*`, `\parencite`, `\textcite`, `\autocite`, `\footcite`, `\Citeauthor`, …) and
+  `\nocite` (not `\nocite{*}`), with up to two optional arguments; `%` comments skipped. Each key is in the
+  library, missing, or there under another key (a key the paper had before a rename, from `key_history`).
 **Which record, and how it was matched (0.3.0; docs/BIB_GUARDRAILS.md 4.1.1)**
 - Live probe of 2026-12-11 (`tests/fixtures/versions_live.json`): 1406.2661 (arXiv "Generative Adversarial
   Networks") resolves to CACM 2020 "Generative adversarial networks" (same title and authors): the exact title
