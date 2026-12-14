@@ -80,18 +80,22 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
         tmp.unlink(missing_ok=True)
 
 
-def _replace(tmp: Path, path: Path) -> None:
-    """Swap the temporary file in. A sync app (or antivirus) briefly holding the target makes the swap
-    fail with PermissionError, mostly on Windows: wait a little and try again (docs/STORAGE_SYNC.md)."""
-    for delay in (*RETRY_DELAYS, None):
+def retry_sharing_error(operation, *args, **kwargs):
+    """Retry transient PermissionError from a reader, sync client or antivirus holding a file on Windows."""
+    for delay in RETRY_DELAYS:
         try:
-            os.replace(tmp, path)
-            return
+            return operation(*args, **kwargs)
         except PermissionError:
-            if delay is None:
-                tmp.unlink(missing_ok=True)
-                raise
             time.sleep(delay)
+    return operation(*args, **kwargs)
+
+
+def _replace(tmp: Path, path: Path) -> None:
+    try:
+        retry_sharing_error(os.replace, tmp, path)
+    except PermissionError:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def read_json(path: Path, default: Any = None) -> Any:

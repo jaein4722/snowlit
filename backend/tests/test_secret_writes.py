@@ -58,3 +58,40 @@ def test_two_processes_can_share_the_fallback(tmp_path, monkeypatch):
                 writer.terminate()
                 writer.join()
     assert secret_store._read_file() == {"first": "first", "second": "second"}
+
+
+def test_secret_replace_retries_a_transient_sharing_error(tmp_path, monkeypatch):
+    from snowlit import storage
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "config.json"))
+    secret_store.set("key", "old")
+    replace = storage.os.replace
+    attempts = []
+    def busy_once(src, dst):
+        attempts.append(dst)
+        if len(attempts) == 1:
+            raise PermissionError("busy reader")
+        return replace(src, dst)
+    monkeypatch.setattr(storage, "RETRY_DELAYS", (0,))
+    monkeypatch.setattr(storage.os, "replace", busy_once)
+    secret_store.set("key", "new")
+    assert len(attempts) == 2 and secret_store.get("key") == "new"
+
+
+def test_secret_read_retries_a_transient_sharing_error(tmp_path, monkeypatch):
+    from pathlib import Path
+    from snowlit import storage
+
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "config.json"))
+    secret_store.set("key", "saved")
+    read = Path.read_text
+    attempts = []
+
+    def busy_once(path, **kwargs):
+        attempts.append(path)
+        if len(attempts) == 1:
+            raise PermissionError("busy writer")
+        return read(path, **kwargs)
+
+    monkeypatch.setattr(storage, "RETRY_DELAYS", (0,))
+    monkeypatch.setattr(Path, "read_text", busy_once)
+    assert secret_store.get("key") == "saved" and len(attempts) == 2

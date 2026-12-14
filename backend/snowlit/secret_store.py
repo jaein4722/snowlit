@@ -16,6 +16,8 @@ import tempfile
 import threading
 from pathlib import Path
 
+from .storage import retry_sharing_error
+
 SERVICE = "Snowlit"
 CHUNK = 1000  # characters per stored part (Windows: 2560 bytes per credential, UTF-16)
 _PARTS = "snowlit-parts:"  # marker of a value stored in parts (no NUL: the macOS Keychain drops it)
@@ -30,7 +32,7 @@ def _file() -> Path:
 
 def _read_file() -> dict:
     try:
-        d = json.loads(_file().read_text(encoding="utf-8"))
+        d = json.loads(retry_sharing_error(_file().read_text, encoding="utf-8"))
         return d if isinstance(d, dict) else {}
     except (FileNotFoundError, ValueError):
         return {}
@@ -45,7 +47,7 @@ def _write_file(d: dict) -> None:
             json.dump(d, f, indent=2, sort_keys=True)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, p)
+        retry_sharing_error(os.replace, tmp, p)
     finally:
         Path(tmp).unlink(missing_ok=True)
 
