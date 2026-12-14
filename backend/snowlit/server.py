@@ -1106,8 +1106,17 @@ def validate(raw: str):
 
 
 # ---------------- static UI ----------------
+class WebAssets(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        # A Windows registry entry can override .mjs. Module workers require a JavaScript MIME type.
+        if path.endswith(".mjs") and response.status_code == 200:
+            response.headers["content-type"] = "text/javascript"
+        return response
+
+
 if (WEB_DIR / "index.html").exists():
-    app.mount("/assets", StaticFiles(directory=WEB_DIR / "assets"), name="assets")
+    app.mount("/assets", WebAssets(directory=WEB_DIR / "assets"), name="assets")
 
     @app.get("/{rest:path}")
     def spa(rest: str):

@@ -600,6 +600,21 @@ def test_start_detects_a_running_server(monkeypatch):
         assert server._running(f"http://127.0.0.1:{port}") is False
 
 
+def test_pdf_worker_ignores_system_mime_type(monkeypatch):
+    """A Windows file association can make browsers reject the PDF.js module worker."""
+    import mimetypes
+    from fastapi.testclient import TestClient
+    from snowlit import server
+
+    worker = next((server.WEB_DIR / "assets").glob("pdf.worker*.mjs"))
+    mimetypes.guess_type(worker.name)  # load the system mappings before overriding one
+    monkeypatch.setitem(mimetypes.types_map, ".mjs", "text/plain")
+    r = TestClient(server.app, base_url="http://localhost").get("/assets/" + worker.name)
+    assert r.status_code == 200
+    assert r.headers["content-type"].split(";")[0] == "text/javascript"
+    assert r.content == worker.read_bytes()
+
+
 def test_index_is_revalidated(tmp_path, monkeypatch):
     """After an update the browser must fetch the new index.html (new asset names), not a cached old one."""
     monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))

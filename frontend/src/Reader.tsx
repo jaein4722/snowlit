@@ -441,8 +441,10 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
           <div className="rtitle" title={paper.title}>{paper.title || t("common.untitled")}
             <small>{paper.authors.length > 3 ? t("common.etAl", { authors: paper.authors.slice(0, 3).join(", ") }) : paper.authors.join(", ")} · {paper.venue} {paper.venue?.includes(paper.year) ? "" : paper.year}</small></div>
           <div className="rtools">
-            <span className="pager"><input aria-label={t("reader.pageInput")} value={page} onChange={(e) => { const n = +e.target.value; if (n >= 1 && n <= numPages) toPage(n); }} /> / {numPages}</span>
-            <span className="vsep" />
+            {numPages > 0 && <>
+              <span className="pager"><input aria-label={t("reader.pageInput")} value={page} onChange={(e) => { const n = +e.target.value; if (n >= 1 && n <= numPages) toPage(n); }} /> / {numPages}</span>
+              <span className="vsep" />
+            </>}
             <button className="icon" aria-label={t("reader.zoomOut")} title={t("reader.zoomOut")} onClick={() => setZoom((z) => Math.max(ZOOM_MIN, +(z - 0.1).toFixed(2)))}><Minus size={16} /></button>
             <span className="zoom">{Math.round(zoom * 100)}%</span>
             <button className="icon" aria-label={t("reader.zoomIn")} title={t("reader.zoomIn")} onClick={() => setZoom((z) => Math.min(ZOOM_MAX, +(z + 0.1).toFixed(2)))}><Plus size={16} /></button>

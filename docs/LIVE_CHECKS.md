@@ -81,6 +81,14 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 | --- | --- | --- |
 | Library safety | Read a PDF, attached its replacement, checked that the text cache was cleared, then trashed and restored the paper. Saved a BibTeX preset with a launch-only library and token and inspected the settings file. | verified |
 
+## 2026-12-14 (Windows 11 and macOS, scratch libraries)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Windows desktop (WebView2 158) | Opened a generated three-page PDF in the 0.2.1 portable shell. Compared the original and patched readers and servers with the default MIME mapping and with Python mapping `.mjs` to `text/plain` in the server process only. | fixed: both worked with system defaults. With the override, 0.2.1 showed a load error and zero pages. The patch served JavaScript, reported three pages and rendered the first page's canvas and text. The reporting PC's mapping is unknown. |
+| PDF viewer startup (Chromium on macOS) | Set Python's `.mjs` mapping to `text/plain` before the server started. Opened a 13-page PDF in the built reader. | fixed: reproduced the load failure, then verified the worker arrived as `text/javascript` and the first and last pages rendered. |
+| PDF errors (Chromium on macOS) | Blocked the worker, returned HTTP 404 and 503, served invalid PDF bytes and interrupted the PDF request in separate browser sessions. | verified in Korean and English: distinct messages, no token in the message and no zero page count. |
+
 ## 2026-12-11 (macOS, Chrome, an isolated server and scratch library; .bib import)
 
 | Area | How it was checked | Result |

@@ -8,6 +8,17 @@ import { t } from "./i18n";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
 
+// PDF.js errors can include the full URL, including the server token. Show only known causes.
+function pdfLoadMessage(error: Error & { status?: number }) {
+  if (error.message?.startsWith("Setting up fake worker failed")) return t("pdf.workerError");
+  if (error.name === "MissingPDFException") return t("pdf.missing");
+  if (error.name === "InvalidPDFException") return t("pdf.invalid");
+  if (error.name === "PasswordException") return t("pdf.password");
+  if (error.status) return t("pdf.httpError", { status: error.status });
+  if (/failed to fetch|networkerror|load failed/i.test(error.message)) return t("pdf.fetchError");
+  return t("pdf.loadError");
+}
+
 export type PdfHandle = { scrollToPage: (n: number, text?: string, y?: number) => void };
 export const ZOOM_MIN = 0.4, ZOOM_MAX = 3;
 /** At most this many canvas pixels per page (about 64 MB): high zoom on a high-DPI screen stays bounded. */
@@ -193,6 +204,7 @@ const PdfView = forwardRef<PdfHandle, {
   const pdfDoc = useRef<any>(null);
   const pointer = useRef({ x: 0, y: 0 });
   const [num, setNum] = useState(0);
+  const [loadError, setLoadError] = useState("");
   const [boxW, setBoxW] = useState(800);
   const [visible, setVisible] = useState<Set<number>>(new Set([1, 2]));
   const [cur, setCur] = useState(1);
@@ -638,10 +650,11 @@ const PdfView = forwardRef<PdfHandle, {
       }}
       onPointerDownCapture={(e) => { pointer.current = { x: e.clientX, y: e.clientY }; }}
       onPointerOver={onLinkOver} onPointerOut={onLinkOut}>
-      <Document file={url} onLoadSuccess={(d) => { pdfDoc.current = d; setNum(d.numPages); onNumPages(d.numPages); setLoads((k) => k + 1); }}
+      <Document file={url} onLoadSuccess={(d) => { setLoadError(""); pdfDoc.current = d; setNum(d.numPages); onNumPages(d.numPages); setLoads((k) => k + 1); }}
+        onLoadError={(error) => { pdfDoc.current = null; setLoadError(pdfLoadMessage(error)); onNumPages(0); }}
         onItemClick={followLink} externalLinkTarget="_blank" externalLinkRel="noopener noreferrer"
         loading={<div className="center-msg"><span className="spin" /> {t("pdf.loading")}</div>}
-        error={<div className="center-msg err">{t("pdf.loadError")}</div>}>
+        error={<div className="center-msg err" role="alert">{loadError || t("pdf.loadError")}</div>}>
         <div className={"outline-panel" + (showOutline ? " open" : "")}>
           <div className="row between"><b>{t("pdf.outline")}</b><button className="link" onClick={onCloseOutline}>{t("common.close")}</button></div>
           {hasOutline === false && <p className="hint">{t("pdf.noOutline")}</p>}
