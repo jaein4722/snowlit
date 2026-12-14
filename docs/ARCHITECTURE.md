@@ -272,9 +272,12 @@ extra `snowlit[mcp]`.
 
 ## Extension
 
-MV3. arXiv/DOI URLs are sent to `/api/import`; any other PDF is downloaded in the browser
-(`credentials: include`, so institutional logins work) and uploaded. Opens `#/paper/<id>?token=…`;
-the web app stores the token and strips it from the URL.
+MV3. The action, context menu and shortcut use the same service worker import path. Only the two local
+HTTP hosts are granted at install. `access.js` validates addresses and requests an individual HTTPS host on
+a user gesture. arXiv links and DOIs go to `/api/import`. Direct PDFs are fetched with browser credentials
+and uploaded without site cookies. Requests reject redirects. The server and folder are local preferences.
+The extension keeps a server-bound token in `chrome.storage.session` and opens `#/paper/<id>` without it.
+The web reader handles its own login. See [Chrome Web Store](CHROME_WEB_STORE.md).
 
 ## Desktop app (`desktop/`)
 
@@ -299,7 +302,7 @@ Snowlit.app ── spawns, holds stdin ──▶ snowlit-server (PyInstaller one
   the pipe or a signal, so an idle server sleeps (measured 0.00 % CPU; numbers in LIVE_CHECKS.md).
 - `--login-path` (macOS/Linux): apps opened from Finder get a bare PATH. The server takes PATH from the
   user's login shell so CLI providers (`claude`, custom commands) are found.
-- When a token is configured, it is passed to the window as `?token=`. The UI stores it like the extension's.
+- When a token is configured, it is passed to the window as `?token=`. The desktop UI stores it in localStorage.
 - `desktop/ui/` is the splash and error page, with strings in `desktop/ui/locales/<lang>.json`. The app calls
   `snowlitShow(key, vars, detail)` through webview eval. No page gets IPC: the remote UI has no Tauri
   capabilities.

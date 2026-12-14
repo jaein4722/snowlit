@@ -72,6 +72,15 @@ if it is already running, it just opens the browser. Update with `uv tool upgrad
 - To import from the browser, unzip [snowlit-extension.zip](https://github.com/jaein4722/snowlit/releases/latest/download/snowlit-extension.zip)
   and load it as an unpacked extension in Chrome (`chrome://extensions`, Developer mode, Load unpacked). Settings
   in Snowlit shows the same steps. It doesn't update by itself yet.
+  Open a paper, click Snowlit, pick a folder and choose **Import and open**. You can also right-click
+  a link or use `Alt+Shift+F` on the current page.
+- The extension uses `http://localhost:8765` by default. HTTP is limited to `localhost` and `127.0.0.1`.
+  For a remote server use its final HTTPS address in **Server settings**. Chrome asks for access to that
+  host and to individual sites when you import direct PDFs. For a redirect, open the final PDF first.
+  You can revoke a grant in Chrome's extension site access settings.
+- The extension keeps your token for the browser session. Upgrading from a version that synced tokens
+  removes the token from Chrome Sync. Re-enter it in **Server settings** when needed. A protected web
+  reader may ask for its own sign-in. See [the store checklist](docs/CHROME_WEB_STORE.md).
 
 ## Building the desktop app
 
