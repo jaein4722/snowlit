@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AIText, Answered, api, Chat, Explanation, Folder, Highlight, PageBlocks, Paper, TranslationNote, TranslationStatus } from "./api";
 import { go } from "./main";
 import PdfView, { Capture, PdfHandle, Selection, ZOOM_MAX, ZOOM_MIN } from "./PdfView";
@@ -159,7 +159,15 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
   const [live, setLive] = useState<Record<string, Live>>({});
   const pdf = useRef<PdfHandle>(null);
   const chatEnd = useRef<HTMLDivElement>(null);
-  const composer = useRef<HTMLTextAreaElement>(null);
+  const composer = useRef<HTMLTextAreaElement | null>(null);
+  // the box grows with what is typed (and with a placeholder that wraps in a narrow panel), up to its max-height
+  const fitComposer = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = el.scrollHeight + "px";
+  };
+  const composerRef = useCallback((el: HTMLTextAreaElement | null) => { composer.current = el; fitComposer(el); }, []);
+  useLayoutEffect(() => fitComposer(composer.current), [draft, panelW]);
   const { busy, err, setErr, run } = useAsync();
 
   useEffect(() => {
@@ -685,7 +693,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
               {quote && <div className="quote">“{quote.text.slice(0, 220)}{quote.text.length > 220 ? "…" : ""}” <small>p.{quote.page}</small><button className="icon" aria-label={t("common.close")} onClick={() => setQuote(null)}><X size={13} /></button></div>}
               {attach && <div className="quote"><img className="cap-thumb" src={"data:image/png;base64," + attach.image} /> <small>p.{attach.page}</small><button className="icon" aria-label={t("common.close")} onClick={() => setAttach(null)}><X size={13} /></button></div>}
               <div className="box">
-                <textarea ref={composer} rows={1} value={draft} placeholder={t("reader.chatPlaceholder")} onChange={(e) => setDraft(e.target.value)}
+                <textarea ref={composerRef} rows={1} value={draft} placeholder={t("reader.chatPlaceholder")} onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendChat(); } }} />
                 <button onClick={sendChat} disabled={!!busy.chat} aria-label={t("reader.send")} title={t("reader.send")}><Send size={15} /></button>
               </div>
