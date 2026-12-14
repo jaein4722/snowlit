@@ -544,12 +544,16 @@ def test_page_translations_and_equations_keep_the_model(app):
 def test_an_answer_cut_at_max_tokens_is_reported_and_only_a_whole_answer_job_refuses_it(monkeypatch):
     _mock(monkeypatch, lambda req: httpx.Response(200, headers={"content-type": "text/event-stream"}, text=_sse(
         {"choices": [{"delta": {"content": "Hal"}, "finish_reason": None}]},
-        {"choices": [{"delta": {}, "finish_reason": "length"}]})))
+        {"choices": [{"delta": {}, "finish_reason": "length"}]},
+        {"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 4000}})))
     conf = {"type": "openai", "base_url": "http://127.0.0.1:8000/v1", "model": "local"}
     assert {"t": "cut"} in events(make_provider(conf))
     cfg = {"providers": {"x": conf}, "features": {}}
     job = F.Job(provider="x", system="s", messages=[Msg("user", "hi")])
     assert asyncio.run(F.run_job(cfg, job))["text"] == "Hal"  # a summary or a chat keeps what came
     job = F.Job(provider="x", system="s", messages=[Msg("user", "hi")], whole=True)
+    logged = []
+    monkeypatch.setattr(F.usage, "record", lambda **k: logged.append(k))
     with pytest.raises(P.ProviderError, match="4000"):
         asyncio.run(F.run_job(cfg, job))
+    assert logged[-1]["ok"] is False and logged[-1]["output"] == 4000  # the call is still logged with its usage

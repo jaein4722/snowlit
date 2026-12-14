@@ -223,7 +223,7 @@ async def _call(cfg: dict, job: Job) -> AsyncIterator[dict]:
     conf = provider_conf(cfg, job)
     prov = make_provider(conf)
     report: dict = {}
-    ok = False
+    ok = cut = False
     t0 = time.monotonic()
     try:
         async for ev in prov.stream(_system(job), job.messages, job.images, job.max_tokens):
@@ -231,10 +231,11 @@ async def _call(cfg: dict, job: Job) -> AsyncIterator[dict]:
                 report = ev
                 continue
             if ev.get("t") == "cut":
-                if job.whole:
-                    raise ProviderError(tr("ai.cutOff", provider=job.provider, limit=job.max_tokens))
+                cut = True
                 continue
             yield ev
+        if cut and job.whole:  # after the stream, so the usage it reported last is still logged
+            raise ProviderError(tr("ai.cutOff", provider=job.provider, limit=job.max_tokens))
         ok = True
     finally:
         job.answered = {"model": report.get("model") or conf.get("model") or None, "effort": conf.get("effort") or None}
@@ -683,9 +684,12 @@ def job_translate_blocks(lib, cfg, pid, page: int) -> Job:
                 **{k: v for k, v in store[str(page)].items() if k != "raw"}}
     j = _job(cfg, "translate", _translate_sys(cfg), [Msg("user", prompt)])
     j.finish = fin
-    # A dense page in Korean or Japanese can pass 4000 tokens; a cut answer would leave its last paragraphs
-    # untranslated while the page counts as done.
-    j.max_tokens, j.whole = 8000, True
+    # A cut answer would leave the page's last paragraphs untranslated while it counts as done. A dense page in
+    # Korean or Japanese can pass 4000 tokens: the Anthropic API takes more; an OpenAI-compatible server may cap
+    # its output (or its context) lower and refuse a larger request, so it keeps 4000.
+    j.whole = True
+    if (cfg.get("providers", {}).get(j.provider) or {}).get("type") == "anthropic":
+        j.max_tokens = 8000
     j.lock = f"{pid}:tb{page}"
     j.keep = lib
     return j
