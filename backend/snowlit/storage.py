@@ -21,6 +21,7 @@ import shutil
 import threading
 import time
 import uuid
+import weakref
 from pathlib import Path
 from typing import Any
 
@@ -58,8 +59,9 @@ def _now() -> float:
 RETRY_DELAYS = (0.05, 0.1, 0.2, 0.4, 0.8)  # seconds; ~1.5 s in all
 
 
-def atomic_write_json(path: Path, data: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+def atomic_write_json(path: Path, data: Any, *, mkdir: bool = True) -> None:
+    if mkdir:
+        path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex[:8]}.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
@@ -107,6 +109,9 @@ def check_id(pid: str) -> str:
 class Library:
     def __init__(self, root: str | Path):
         self.root = Path(root).expanduser()
+        self._paper_locks = weakref.WeakValueDictionary()
+        self._locks_guard = threading.Lock()
+        self.key_lock = threading.RLock()
         self.format = 1
         self.read_only_reason = None
         self._cache: dict[str, tuple[tuple, dict]] = {}
@@ -122,6 +127,15 @@ class Library:
             (self.root / "papers").mkdir(parents=True, exist_ok=True)
             if not (self.root / "folders.json").exists():
                 atomic_write_json(self.root / "folders.json", {"folders": []})
+
+    def locked(self, pid: str):
+        """Hold across a paper read, change and save, never across await. Take key_lock last when needed."""
+        check_id(pid)
+        with self._locks_guard:
+            lock = self._paper_locks.get(pid)
+            if lock is None:
+                lock = self._paper_locks[pid] = threading.RLock()
+            return lock
 
     @property
     def read_only(self) -> bool:
@@ -223,10 +237,14 @@ class Library:
         with _lock:
             gone = self.descendants(fid)
             self._save_folders([f for f in self.folders() if f["id"] not in gone])
-            for p in self.papers():
-                if set(p.get("folders", [])) & gone:
-                    p["folders"] = [x for x in p["folders"] if x not in gone]
-                    self.save_meta(p)
+            for d in self.paper_dirs():
+                with self.locked(d.name):
+                    if not d.is_dir():
+                        continue
+                    p = self.get(d.name)
+                    if set(p.get("folders", [])) & gone:
+                        p["folders"] = [x for x in p["folders"] if x not in gone]
+                        self.save_meta(p)
 
     # ---------------- papers ----------------
     def pdir(self, pid: str) -> Path:
@@ -293,9 +311,10 @@ class Library:
         self._cache.pop(pid, None)
 
     def save_meta(self, meta: dict) -> dict:
-        d = self.pdir(meta["id"])
-        self.check_writable(d)
-        return self._save_meta_at(d, meta)
+        with self.locked(meta["id"]):
+            d = self.pdir(meta["id"])
+            self.check_writable(d)
+            return self._save_meta_at(d, meta)
 
     def _save_meta_at(self, d: Path, meta: dict) -> dict:
         meta["updated_at"] = _now()
@@ -303,7 +322,7 @@ class Library:
         out["bib"] = {k: v for k, v in (meta.get("bib") or {}).items() if k not in BIB_CORE}
         for k in BIB_IDENTIFIERS:
             out.pop(k, None)
-        atomic_write_json(d / "meta.json", out)
+        atomic_write_json(d / "meta.json", out, mkdir=False)
         self.forget(meta["id"])
         return meta
 
@@ -317,36 +336,41 @@ class Library:
             "bib": {"raw": "", "status": "unresolved", "source_url": "", "is_preprint": False,
                     "checked_at": 0, "candidate": None},
         }
-        base.update({k: v for k, v in meta.items() if k in base and v not in (None, "")})
+        base.update({k: v for k, v in meta.items() if k in base and k != "id" and v not in (None, "")})
         d = self.pdir(pid)
-        d.mkdir(parents=True)
-        if pdf is not None:
-            (d / "paper.pdf").write_bytes(pdf)
-        from .bib import bib_store  # the one writer of bib.json / identity.json (imports this module)
-        bib_store.init_paper(self, base)
-        return self._save_meta_at(d, base)
+        with self.locked(pid):
+            d.mkdir(parents=True)
+            if pdf is not None:
+                (d / "paper.pdf").write_bytes(pdf)
+            from .bib import bib_store  # the one writer of bib.json / identity.json (imports this module)
+            bib_store.init_paper(self, base)
+            return self._save_meta_at(d, base)
 
     def attach_pdf(self, pid: str, pdf: bytes) -> dict:
-        self.check_writable(self.pdir(pid))
-        (self.pdir(pid) / "paper.pdf").write_bytes(pdf)
-        (self.pdir(pid) / "text.json").unlink(missing_ok=True)
-        meta = self.get(pid)
-        meta["has_pdf"] = True
-        return self.save_meta(meta)
+        with self.locked(pid):
+            self.check_writable(self.pdir(pid))
+            (self.pdir(pid) / "paper.pdf").write_bytes(pdf)
+            (self.pdir(pid) / "text.json").unlink(missing_ok=True)
+            meta = self.get(pid)
+            meta["has_pdf"] = True
+            return self.save_meta(meta)
 
     def delete_paper(self, pid: str, permanent: bool = False) -> None:
         """Move a paper to <library>/trash (restorable for TRASH_DAYS), or remove it for good."""
-        src = self.pdir(pid)
-        self.check_writable(src)
-        if permanent:
-            _rmtree(src)
-        elif src.exists():
-            dst = self.root / "trash" / check_id(pid)
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            _rmtree(dst)
-            atomic_write_json(src / "trashed.json", {"at": _now()})
-            shutil.move(str(src), str(dst))
-        self.forget(pid)
+        with self.locked(pid), self.key_lock:
+            src = self.pdir(pid)
+            self.check_writable(src)
+            if permanent:
+                _rmtree(src)
+            elif src.exists():
+                dst = self.root / "trash" / check_id(pid)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                if dst.exists():
+                    self.check_writable(dst)
+                    raise ValueError(tr("library.restoreExists"))
+                atomic_write_json(src / "trashed.json", {"at": _now()}, mkdir=False)
+                shutil.move(str(src), str(dst))
+            self.forget(pid)
 
     def trashed(self) -> list[dict]:
         out = []
@@ -358,26 +382,42 @@ class Library:
         return sorted(out, key=lambda m: -m["trashed_at"])
 
     def restore_paper(self, pid: str) -> dict:
-        self.check_writable()
-        src, dst = self.root / "trash" / check_id(pid), self.pdir(pid)
-        self.check_writable(src)
-        if dst.exists():
-            raise ValueError(tr("library.restoreExists"))
-        shutil.move(str(src), str(dst))
-        (dst / "trashed.json").unlink(missing_ok=True)
-        self.forget(pid)
-        return self.get(pid)
+        from .bib import bib_store
+        with self.locked(pid), self.key_lock:
+            self.check_writable()
+            src, dst = self.root / "trash" / check_id(pid), self.pdir(pid)
+            self.check_writable(src)
+            if dst.exists():
+                raise ValueError(tr("library.restoreExists"))
+            old = self._compose(src)["bib"].get("key")
+            key = bib_store.unique_key(self, old, pid) if old else None
+            shutil.move(str(src), str(dst))
+            self.forget(pid)
+            try:
+                meta = self.get(pid)
+                if key != old and key:
+                    meta = bib_store.rename_key(self, pid, key)
+                    meta["key_renamed"] = {"from": old, "to": key}
+                (dst / "trashed.json").unlink(missing_ok=True)
+            except Exception:
+                shutil.move(str(dst), str(src))
+                self.forget(pid)
+                raise
+            return meta
 
     def purge_trash(self, pid: str | None = None, days: int = TRASH_DAYS) -> int:
         """Remove one trashed paper now, or every one trashed more than `days` ago."""
         self.check_writable()
         gone = 0
         for d in self.paper_dirs("trash"):
-            at = (read_json(d / "trashed.json") or {}).get("at", 0)
-            if (pid and d.name == pid) or (not pid and time.time() - at > days * 86400):
-                self.check_writable(d)
-                _rmtree(d)
-                gone += 1
+            with self.locked(d.name), self.key_lock:
+                if not d.exists():
+                    continue
+                at = (read_json(d / "trashed.json") or {}).get("at", 0)
+                if (pid and d.name == pid) or (not pid and time.time() - at > days * 86400):
+                    self.check_writable(d)
+                    _rmtree(d)
+                    gone += 1
         return gone
 
     def pdf_path(self, pid: str) -> Path:
@@ -388,11 +428,17 @@ class Library:
         return read_json(self._blob_path(pid, name), default)
 
     def write_blob(self, pid: str, name: str, data: Any) -> None:
-        self.check_writable(self.pdir(pid))
-        atomic_write_json(self._blob_path(pid, name), data)
+        with self.locked(pid):
+            self.check_writable(self.pdir(pid))
+            path = self._blob_path(pid, name)
+            parent = self.pdir(pid)
+            for part in path.parent.relative_to(parent).parts:
+                parent = parent / part
+                parent.mkdir(exist_ok=True)  # never recreate a missing paper root
+            atomic_write_json(path, data, mkdir=False)
 
     def _blob_path(self, pid: str, name: str) -> Path:
-        if not re.match(r"^[a-z0-9_\-/]{1,80}$", name) or ".." in name or name in RESERVED_BLOBS:
+        if not re.fullmatch(r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*", name) or len(name) > 80 or name in RESERVED_BLOBS:
             raise ValueError(name)
         return self.pdir(pid) / f"{name}.json"
 
@@ -407,11 +453,12 @@ class Library:
         self.write_bytes(pid, name, text.encode("utf-8"))  # "\n" line ends on every OS
 
     def write_bytes(self, pid: str, name: str, data: bytes) -> None:
-        self.check_writable(self.pdir(pid))
-        p = self.derived_path(pid, name)
-        tmp = p.with_name(f".{p.name}.{uuid.uuid4().hex[:8]}.tmp")
-        tmp.write_bytes(data)
-        _replace(tmp, p)
+        with self.locked(pid):
+            self.check_writable(self.pdir(pid))
+            p = self.derived_path(pid, name)
+            tmp = p.with_name(f".{p.name}.{uuid.uuid4().hex[:8]}.tmp")
+            tmp.write_bytes(data)
+            _replace(tmp, p)
 
     def derived_path(self, pid: str, name: str) -> Path:
         if name not in self.DERIVED_FILES:

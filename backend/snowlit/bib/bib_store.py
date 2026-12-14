@@ -111,7 +111,7 @@ def _write(path: Path, data: dict, lib: Library) -> None:
             os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)  # Windows refuses to replace a read-only file
         except OSError:
             pass
-    atomic_write_json(path, data)
+    atomic_write_json(path, data, mkdir=False)
     if READ_ONLY:
         try:
             os.chmod(path, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
@@ -179,14 +179,22 @@ def render_entry_full(cfg: dict, meta: dict, preset: str | None = None) -> tuple
 
 
 def unique_key(lib: Library, key: str, pid: str) -> str:
-    taken = {(parse_entry(p["bib"]["raw"]).key if p.get("bib", {}).get("raw") and parse_entry(p["bib"]["raw"]) else "")
-             for p in lib.papers() if p["id"] != pid}
-    if key not in taken:
-        return key
-    for suf in "bcdefghijklmnopqrstuvwxyz":
-        if key + suf not in taken:
-            return key + suf
-    return key + pid[-4:]
+    with lib.key_lock:
+        taken = set()
+        for p in [*lib.papers(), *lib.trashed()]:
+            if p["id"] != pid:
+                b = p["bib"]
+                entry = parse_entry(b["raw"]) if b.get("raw") and not b.get("key") else None
+                taken.add(b.get("key") or (entry.key if entry else ""))
+        if key not in taken:
+            return key
+        for suffix in "bcdefghijklmnopqrstuvwxyz":
+            if key + suffix not in taken:
+                return key + suffix
+        suffix = 2
+        while f"{key}{suffix}" in taken:
+            suffix += 1
+        return f"{key}{suffix}"
 
 
 REQUIRED = {
@@ -211,7 +219,8 @@ def validate_entry(e) -> None:
 
 # ---------------- the allowed operations ----------------
 def _apply(lib: Library, cfg: dict, meta: dict, raw: str, status: str, source_url: str = "",
-           is_preprint: bool = False, key_from_raw: bool = False, record: dict | None = None) -> dict:
+           is_preprint: bool = False, key_from_raw: bool = False, record: dict | None = None,
+           details: dict | None = None) -> dict:
     """Store an entry (rendered from `record`, or pasted) and refresh display fields.
 
     Citation-key policy (protects existing LaTeX manuscripts):
@@ -267,6 +276,9 @@ def _apply(lib: Library, cfg: dict, meta: dict, raw: str, status: str, source_ur
                    "record": record, "generated": record is not None, "alternates": [], "lookup_error": None,
                    "key_history": old.get("key_history") or [], "history": history[-10:],
                    "versions": list(old.get("versions") or [])}
+    if details:
+        meta["bib"].update(details)
+        _show_edits(meta)
     return _store(lib, meta)
 
 
@@ -300,21 +312,21 @@ def apply_resolved(lib: Library, cfg: dict, meta: dict, res: Resolved, notes: li
     """Render a record from dblp / Crossref / arXiv in the house style and store it."""
     if not isinstance(res, Resolved):
         raise TypeError("apply_resolved takes a Resolved from bib/resolver.py")
-    old = meta.get("bib") or {}
-    overrides = _reconcile(old.get("overrides"), res.record) if old.get("status") != "manual" else {}
-    versions = [v for v in old.get("versions") or [] if v.get("status") != res.status]
-    if not res.is_preprint and old.get("is_preprint") and (old.get("record") or {}).get("eprint"):
-        # upgraded to the published version: the preprint (arXiv, or dblp's CoRR copy of it) stays as the
-        # paper's other version
-        versions = [v for v in versions if v.get("status") != "arxiv"] + [
-            {"status": "arxiv", "source_url": old.get("source_url", ""), "record": old["record"], "at": time.time()}]
-    b = {"record": res.record, "overrides": overrides, "versions": versions, "is_preprint": res.is_preprint}
-    raw, warn = render_full(effective_record(b, meta.get("arxiv_id", "")), "snowlit", **bib_style(cfg))
-    meta = _apply(lib, cfg, meta, raw, res.status, res.source_url, res.is_preprint, record=res.record)
-    meta["bib"].update({"alternates": res.alternates or [], "lookup_error": i18n.stored(notes) if notes else None,
-                        "render_warnings": warn, "overrides": overrides, "versions": versions})
-    _show_edits(meta)
-    return _store(lib, meta)
+    with lib.locked(meta["id"]), lib.key_lock:
+        old = meta.get("bib") or {}
+        overrides = _reconcile(old.get("overrides"), res.record) if old.get("status") != "manual" else {}
+        versions = [v for v in old.get("versions") or [] if v.get("status") != res.status]
+        if not res.is_preprint and old.get("is_preprint") and (old.get("record") or {}).get("eprint"):
+            # upgraded to the published version: the preprint (arXiv, or dblp's CoRR copy of it) stays as the
+            # paper's other version
+            versions = [v for v in versions if v.get("status") != "arxiv"] + [
+                {"status": "arxiv", "source_url": old.get("source_url", ""), "record": old["record"], "at": time.time()}]
+        b = {"record": res.record, "overrides": overrides, "versions": versions, "is_preprint": res.is_preprint}
+        raw, warn = render_full(effective_record(b, meta.get("arxiv_id", "")), "snowlit", **bib_style(cfg))
+        details = {"alternates": res.alternates or [], "lookup_error": i18n.stored(notes) if notes else None,
+                   "render_warnings": warn, "overrides": overrides, "versions": versions}
+        return _apply(lib, cfg, meta, raw, res.status, res.source_url, res.is_preprint, record=res.record, details=details)
+
 
 
 def keep_version(lib: Library, meta: dict, res: Resolved) -> dict:
@@ -375,29 +387,31 @@ def apply_paste(lib: Library, cfg: dict, meta: dict, paste: UserPaste) -> dict:
     """Store an entry the user pasted, as pasted (never re-rendered)."""
     if not isinstance(paste, UserPaste):
         raise TypeError("apply_paste takes a UserPaste from the server's request handler")
-    return _apply(lib, cfg, meta, paste.raw.strip(), "manual", "", False, key_from_raw=paste.use_pasted_key)
+    with lib.locked(meta["id"]), lib.key_lock:
+        return _apply(lib, cfg, meta, paste.raw.strip(), "manual", "", False, key_from_raw=paste.use_pasted_key)
 
 
 _KEY_RE = re.compile(r"^[A-Za-z0-9_:\-./+]+$")
 
 
 def rename_key(lib: Library, pid: str, new_key: str) -> dict:
-    new_key = new_key.strip()
-    if not _KEY_RE.match(new_key):
-        raise ValueError(tr("bib.keyChars"))
-    if unique_key(lib, new_key, pid) != new_key:
-        raise ValueError(tr("bib.keyTaken", key=new_key))
-    meta = lib.get(pid)
-    b = meta.get("bib") or {}
-    if not b.get("raw"):
-        raise ValueError(tr("bib.none"))
-    old_key = b.get("key", "")
-    b["raw"] = set_key(b["raw"], new_key)
-    b["key"] = new_key
-    b.setdefault("key_history", []).append({"from": old_key, "to": new_key, "at": time.time()})
-    meta["bib"] = b
-    _store(lib, meta)
-    return lib.save_meta(meta)
+    with lib.locked(pid), lib.key_lock:
+        new_key = new_key.strip()
+        if not _KEY_RE.match(new_key):
+            raise ValueError(tr("bib.keyChars"))
+        if unique_key(lib, new_key, pid) != new_key:
+            raise ValueError(tr("bib.keyTaken", key=new_key))
+        meta = lib.get(pid)
+        b = meta.get("bib") or {}
+        if not b.get("raw"):
+            raise ValueError(tr("bib.none"))
+        old_key = b.get("key", "")
+        b["raw"] = set_key(b["raw"], new_key)
+        b["key"] = new_key
+        b.setdefault("key_history", []).append({"from": old_key, "to": new_key, "at": time.time()})
+        meta["bib"] = b
+        _store(lib, meta)
+        return lib.save_meta(meta)
 
 
 def rerender(lib: Library, cfg: dict, meta: dict) -> bool:

@@ -341,19 +341,23 @@ async def equation(lib, cfg, pid, image: bytes, page: int, rect: list[float] | N
     item = {"key": key, "page": page, "latex": latex, "provider": out.get("provider") if isinstance(out, dict) else "",
             "at": time.time()}
     if key:
-        store["items"] = ([it for it in store["items"] if it["key"] != key] + [item])[-60:]
-        lib.write_blob(pid, "ai/equations", store)
+        _store_equation(lib, pid, item)
     return {**item, "cached": False}
 
 
 def save_equation(lib, pid, page: int, rect: list[float], latex: str) -> dict:
     """Keep the user's corrected LaTeX for that region."""
     key = _eq_key(page, rect)
-    store = lib.read_blob(pid, "ai/equations") or {"items": []}
     item = {"key": key, "page": page, "latex": latex.strip()[:12000], "provider": "edited", "at": time.time()}
-    store["items"] = ([it for it in store["items"] if it["key"] != key] + [item])[-60:]
-    lib.write_blob(pid, "ai/equations", store)
+    _store_equation(lib, pid, item)
     return item
+
+
+def _store_equation(lib, pid, item):
+    with lib.locked(pid):
+        store = lib.read_blob(pid, "ai/equations") or {"items": []}
+        store["items"] = ([it for it in store["items"] if it["key"] != item["key"]] + [item])[-60:]
+        lib.write_blob(pid, "ai/equations", store)
 
 
 TERM_MODES = ("natural", "english")
@@ -500,11 +504,12 @@ def cached_blocks(lib, pid, page: int, cfg=None) -> dict | None:
 
 def store_empty_page(lib, pid, page: int, cfg=None) -> dict:
     """A page without text paragraphs (a full-page figure, a blank page) is done without asking the AI."""
-    store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
-    store[str(page)] = {"items": {}, "raw": {}, "bad": [], "src": {}, "provider": "", "at": time.time(),
-                        "v": BLOCKS_VERSION, "style": translation_style(cfg or {})}
-    lib.write_blob(pid, "ai/translate_blocks", store)
-    return {"page": page, "blocks": [], **store[str(page)]}
+    with lib.locked(pid):
+        store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
+        store[str(page)] = {"items": {}, "raw": {}, "bad": [], "src": {}, "provider": "", "at": time.time(),
+                            "v": BLOCKS_VERSION, "style": translation_style(cfg or {})}
+        lib.write_blob(pid, "ai/translate_blocks", store)
+        return {"page": page, "blocks": [], **store[str(page)]}
 
 
 def job_translate_blocks(lib, cfg, pid, page: int) -> Job:
@@ -528,12 +533,13 @@ def job_translate_blocks(lib, cfg, pid, page: int) -> Job:
         raw = {k: _repair(src[k], _fix_bold(v)) for k, v in _parse_blocks(text, set(src)).items()}
         bad = [p["id"] for p in paras if p["id"] in raw and not _valid(p["marked"], raw[p["id"]])]
         items = {p["id"]: _readable(p, raw[p["id"]]) for p in paras if p["id"] in raw}
-        store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
-        store[str(page)] = {"items": items, "raw": raw, "bad": bad, "src": {p["id"]: _src_key(p) for p in paras},
-                            "provider": prov, "at": time.time(), "v": BLOCKS_VERSION, "style": translation_style(cfg)}
-        lib.write_blob(pid, "ai/translate_blocks", store)
-        return {"page": page, "blocks": page_blocks(lib.pdf_path(pid), page),
-                **{k: v for k, v in store[str(page)].items() if k != "raw"}}
+        with lib.locked(pid):
+            store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
+            store[str(page)] = {"items": items, "raw": raw, "bad": bad, "src": {p["id"]: _src_key(p) for p in paras},
+                                "provider": prov, "at": time.time(), "v": BLOCKS_VERSION, "style": translation_style(cfg)}
+            lib.write_blob(pid, "ai/translate_blocks", store)
+            return {"page": page, "blocks": page_blocks(lib.pdf_path(pid), page),
+                    **{k: v for k, v in store[str(page)].items() if k != "raw"}}
     j = Job(_provider_for(cfg, "translate"), _translate_sys(cfg), [Msg("user", prompt)])
     j.finish = fin
     j.lock = f"{pid}:tb{page}"
@@ -549,19 +555,20 @@ def translation_status(lib, pid, cfg=None) -> dict:
 def export_translation(lib, pid, cfg=None) -> dict:
     """Write the translated pages into translation.md in the paper's folder: plain Markdown, one section per
     page, readable without Snowlit."""
-    store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
-    meta = lib.get(pid)
-    out = [f"# {meta.get('title') or pid}", ""]
-    for n in sorted(int(k) for k, c in store.items() if _current(c, cfg or {})):
-        c = page_translation(lib, pid, n, cfg)
-        if not c:
-            continue
-        blocks = page_blocks(lib.pdf_path(pid), n)
-        out += [f"## [p.{n}]", ""]
-        out += [c["items"][b["id"]] + "\n" for b in blocks if c["items"].get(b["id"])]
-    text = "\n".join(out).rstrip() + "\n"
-    lib.write_text(pid, "translation.md", text)
-    return translation_status(lib, pid, cfg)
+    with lib.locked(pid):
+        store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
+        meta = lib.get(pid)
+        out = [f"# {meta.get('title') or pid}", ""]
+        for n in sorted(int(k) for k, c in store.items() if _current(c, cfg or {})):
+            c = page_translation(lib, pid, n, cfg)
+            if not c:
+                continue
+            blocks = page_blocks(lib.pdf_path(pid), n)
+            out += [f"## [p.{n}]", ""]
+            out += [c["items"][b["id"]] + "\n" for b in blocks if c["items"].get(b["id"])]
+        text = "\n".join(out).rstrip() + "\n"
+        lib.write_text(pid, "translation.md", text)
+        return translation_status(lib, pid, cfg)
 
 
 # ---- the translated PDF: the paper itself with each translated paragraph set into the page (tr_pdf.py)
@@ -613,18 +620,20 @@ def translated_pdf(lib, cfg, pid):
 # ---- selection translations are kept as notes on the paper (shown in the margin and in the panel)
 def job_translate_note(lib, cfg, pid, text: str, page: int | None) -> Job:
     def fin(out, prov):
-        notes = lib.read_blob(pid, "ai/translation_notes", {"items": []}) or {"items": []}
-        note = {"id": "t_" + uuid.uuid4().hex[:8], "source": text, "page": page, "text": out, "provider": prov, "at": time.time()}
-        notes["items"].append(note)
-        lib.write_blob(pid, "ai/translation_notes", notes)
-        return note
+        with lib.locked(pid):
+            notes = lib.read_blob(pid, "ai/translation_notes", {"items": []}) or {"items": []}
+            note = {"id": "t_" + uuid.uuid4().hex[:8], "source": text, "page": page, "text": out, "provider": prov, "at": time.time()}
+            notes["items"].append(note)
+            lib.write_blob(pid, "ai/translation_notes", notes)
+            return note
     return job_translate(lib, cfg, pid, text, page, fin)
 
 
 def delete_translation_note(lib, pid, nid: str) -> None:
-    notes = lib.read_blob(pid, "ai/translation_notes", {"items": []}) or {"items": []}
-    notes["items"] = [n for n in notes["items"] if n.get("id") != nid]
-    lib.write_blob(pid, "ai/translation_notes", notes)
+    with lib.locked(pid):
+        notes = lib.read_blob(pid, "ai/translation_notes", {"items": []}) or {"items": []}
+        notes["items"] = [n for n in notes["items"] if n.get("id") != nid]
+        lib.write_blob(pid, "ai/translation_notes", notes)
 
 
 HL_CATS = ["contribution", "method", "result", "limitation"]
@@ -639,9 +648,10 @@ def job_highlights(lib, cfg, pid) -> Job:
               "under 40 words. Include the page number from the [p.N] markers.\n\n" + paper_context(lib, pid))
 
     def fin(text, prov):
-        out = {"items": _anchor(_parse_highlights(text), pages(lib, pid)), "provider": prov, "at": time.time()}
-        lib.write_blob(pid, "ai/highlights", out)
-        return out
+        with lib.locked(pid):
+            out = {"items": _anchor(_parse_highlights(text), pages(lib, pid)), "provider": prov, "at": time.time()}
+            lib.write_blob(pid, "ai/highlights", out)
+            return out
     return Job(_provider_for(cfg, "highlights"), sys, [Msg("user", prompt)], finish=fin, lock=f"{pid}:highlights")
 
 
@@ -699,15 +709,17 @@ def _save_chats(lib, pid, chats):
 
 
 def new_chat(lib, pid, title=None):
-    chats = list_chats(lib, pid)
-    c = {"id": "c_" + uuid.uuid4().hex[:8], "title": title or tr("chat.newTitle"), "messages": [], "created_at": time.time()}
-    chats.insert(0, c)
-    _save_chats(lib, pid, chats)
-    return c
+    with lib.locked(pid):
+        chats = list_chats(lib, pid)
+        c = {"id": "c_" + uuid.uuid4().hex[:8], "title": title or tr("chat.newTitle"), "messages": [], "created_at": time.time()}
+        chats.insert(0, c)
+        _save_chats(lib, pid, chats)
+        return c
 
 
 def delete_chat(lib, pid, cid):
-    _save_chats(lib, pid, [c for c in list_chats(lib, pid) if c["id"] != cid])
+    with lib.locked(pid):
+        _save_chats(lib, pid, [c for c in list_chats(lib, pid) if c["id"] != cid])
 
 
 async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | None = None,
@@ -734,15 +746,16 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
     msgs = history + [Msg("user", user_text + ("\n\n(See the attached image of a region from the paper.)" if images else ""))]
 
     def fin(answer, prov):
-        chats = list_chats(lib, pid)
-        c = next(x for x in chats if x["id"] == cid)
-        c["messages"].append({"role": "user", "content": user_text, "has_image": bool(images), "at": time.time()})
-        c["messages"].append({"role": "assistant", "content": answer, "provider": prov,
-                              "routed": routed, "at": time.time()})
-        if c["title"] == tr("chat.newTitle"):
-            c["title"] = message.strip().splitlines()[0][:40] or c["title"]
-        _save_chats(lib, pid, chats)
-        return c
+        with lib.locked(pid):
+            chats = list_chats(lib, pid)
+            c = next(x for x in chats if x["id"] == cid)
+            c["messages"].append({"role": "user", "content": user_text, "has_image": bool(images), "at": time.time()})
+            c["messages"].append({"role": "assistant", "content": answer, "provider": prov,
+                                  "routed": routed, "at": time.time()})
+            if c["title"] == tr("chat.newTitle"):
+                c["title"] = message.strip().splitlines()[0][:40] or c["title"]
+            _save_chats(lib, pid, chats)
+            return c
     job = Job(provider, system, msgs, images=images, finish=fin, lock=f"{pid}:chat:{cid}")
     if is_bib_change_request(message):  # Layer 0: answer at once, no model call
         refused("chat")

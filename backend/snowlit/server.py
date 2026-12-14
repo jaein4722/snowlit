@@ -243,18 +243,19 @@ def get_paper(pid: str):
 async def patch_paper(pid: str, request: Request):
     body = await request.json()
     L = lib()
-    try:
-        meta = L.get(pid)
-    except Exception as e:
-        _err(e)
-    for k in ("folders", "tags", "title", "authors", "year"):
-        if k in body:
-            meta[k] = body[k]
-    L.save_meta(meta)
-    if "arxiv_id" in body or "doi" in body:  # identifiers are bibliographic data: through bib_store only
-        from .bib import bib_store
-        bib_store.set_identifiers(L, meta, arxiv_id=body.get("arxiv_id"), doi=body.get("doi"))
-    return meta
+    with L.locked(pid):
+        try:
+            meta = L.get(pid)
+        except Exception as e:
+            _err(e)
+        for k in ("folders", "tags", "title", "authors", "year"):
+            if k in body:
+                meta[k] = body[k]
+        L.save_meta(meta)
+        if "arxiv_id" in body or "doi" in body:  # identifiers are bibliographic data: through bib_store only
+            from .bib import bib_store
+            bib_store.set_identifiers(L, meta, arxiv_id=body.get("arxiv_id"), doi=body.get("doi"))
+        return meta
 
 
 @app.delete("/api/papers/{pid}")
@@ -275,7 +276,8 @@ def trash_list():
 @app.post("/api/trash/{pid}/restore")
 def trash_restore(pid: str):
     try:
-        return _summary(lib().restore_paper(pid))
+        meta = lib().restore_paper(pid)
+        return _summary(meta) | ({"key_renamed": meta["key_renamed"]} if "key_renamed" in meta else {})
     except Exception as e:
         _err(e)
 
@@ -359,8 +361,9 @@ def bib_field(pid: str, body: FieldIn):
     """The user corrects one field of a fetched entry (kept apart from the record, survives re-lookups)."""
     L = lib()
     try:
-        meta = service.apply_edit(L, cfg(), L.get(pid), service.UserEdit(body.field, body.value))
-        return L.save_meta(meta)
+        with L.locked(pid):
+            meta = service.apply_edit(L, cfg(), L.get(pid), service.UserEdit(body.field, body.value))
+            return L.save_meta(meta)
     except Exception as e:
         _err(e)
 
@@ -369,9 +372,10 @@ def bib_field(pid: str, body: FieldIn):
 def bib_put(pid: str, body: BibIn):
     L = lib()
     try:
-        meta = L.get(pid)
-        meta = service.apply_paste(L, cfg(), meta, service.UserPaste(body.raw, body.use_raw_key))
-        return L.save_meta(meta)
+        with L.locked(pid):
+            meta = L.get(pid)
+            meta = service.apply_paste(L, cfg(), meta, service.UserPaste(body.raw, body.use_raw_key))
+            return L.save_meta(meta)
     except Exception as e:
         _err(e)
 
