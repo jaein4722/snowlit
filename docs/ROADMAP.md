@@ -205,6 +205,18 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
 35. MCP from the desktop app without Python: serve MCP over HTTP from the running server (`/mcp`, added by URL
     in Claude Code, Cursor, VS Code), keeping `snowlit mcp` (stdio) for clients that need it. The owner kept the
     current setup for 0.2.0 (2026-12-01).
+36. Zotero integration (exploratory). Let researchers keep their library in Zotero and use Snowlit to check
+    selected papers against dblp, Crossref and arXiv, find published versions and copy consistent BibTeX.
+    Explore two ways to start the same check.
+    - **From Snowlit**, link existing Zotero items through the [local API](https://www.zotero.org/support/dev/web_api/v3/local_api).
+      Reuse Snowlit's folders for nested collections and papers in multiple collections. Open attached PDFs
+      in the reader without copying them and keep Snowlit's reading data separate.
+    - **From Zotero**, offer a plugin with actions on selected items to check references, copy BibTeX or
+      open a paper in Snowlit.
+
+    In either workflow, show sources and a field-by-field preview. Apply only user-approved changes to the
+    original Zotero item, preserving citation keys, attachments, annotations, notes, tags and collections.
+    Check version support for local writes and detect edits made since the preview. Leave library sync to Zotero.
 
 ## Decisions pending
 
