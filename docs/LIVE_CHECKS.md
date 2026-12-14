@@ -40,6 +40,7 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 | --- | --- | --- |
 | AI settings: programs | A stand-in `claude` (exits 1 for `auth status`) in the temporary HOME's `~/.local/bin`, with PATH `/usr/bin:/bin`: listed as installed, "found in an install folder", "not signed in" | verified with a stand-in; the real `claude auth status` exit codes were not checked |
 | AI settings: per-feature model and effort | Summary set to claude · opus · high, saved: `feature_models` in the config file; after a reload the choices came back; switching the connection back cleared them | verified |
+| Token usage log | Echo connection with a per-feature model and effort: a 3-line summary and highlights, then `GET /api/usage` and AI settings → Token usage | verified: two lines in the temporary config folder's `usage.jsonl`, tokens unknown (—), the summary stored with its model and effort; real providers' token reports were not run (no keys or sign-in in the isolated server) |
 | Model lists | The Claude CLI's seed list in Settings | verified; the Anthropic, OpenAI-compatible and ChatGPT model lists and a real `claude --effort` call were not run (no keys, no sign-in in the isolated server) |
 
 ## 2026-12-01 (macOS, built-in browser of the desktop app, a scratch library)

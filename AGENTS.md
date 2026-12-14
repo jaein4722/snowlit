@@ -139,6 +139,8 @@ backend/snowlit/
                      reuse/busy detection, stops on stdin EOF, login-shell PATH, no idle polling)
   netfetch.py        PDF download from a user-typed URL: public addresses only (every redirect), size cap
   storage.py         file-based library (one directory per paper; syncs via Drive/Dropbox)
+  usage.py           token usage log: one JSONL line per model call in the config folder (never the library),
+                     old months folded into monthly totals when writing; totals for Settings and MCP
   bib/bib_store.py   the only writer of bib.json / identity.json (typed inputs, read-only files, migration)
   ai/guard.py        Layer 0: refuse requests to change bibliographic data before any model call
   config.py          per-machine settings outside the library, in the OS's place (config_dir(); copied once from

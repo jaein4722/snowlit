@@ -8,8 +8,11 @@ Jev never writes text; it only returns probabilities, so it is cheap and fast.
 """
 from __future__ import annotations
 
+import time
+
 import httpx
 
+from .. import usage
 from ..config import secret
 from ..i18n import t as tr
 
@@ -38,6 +41,7 @@ async def decide(cfg: dict, state, questions: dict, client: httpx.AsyncClient | 
     body = {"model": j.get("model") or "~typesafe/jev-latest", "state": state, "questions": questions}
     own = client is None
     client = client or httpx.AsyncClient(timeout=30)
+    t0 = time.monotonic()
     try:
         r = await client.post(URL, json=body, headers={
             "Authorization": f"Bearer {key}", "Content-Type": "application/json",
@@ -45,9 +49,15 @@ async def decide(cfg: dict, state, questions: dict, client: httpx.AsyncClient | 
     finally:
         if own:
             await client.aclose()
+    data = r.json() if r.status_code < 400 else {}
+    u = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+    usage.record(feature="decision", connection="jev", kind="decision", model=body["model"], effort=None,
+                 input=u.get("prompt_tokens", u.get("input_tokens")),
+                 output=u.get("completion_tokens", u.get("output_tokens")),
+                 seconds=time.monotonic() - t0, ok=r.status_code < 400)
     if r.status_code >= 400:
         raise JevError(f"Jev {r.status_code}: {r.text[:300]}")
-    return r.json().get("answers", {})
+    return data.get("answers", {})
 
 
 async def same_paper(cfg: dict, ours: dict, candidate: dict, client=None) -> float:

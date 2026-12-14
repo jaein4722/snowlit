@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, service
+from . import config, service, usage
 from .ai import features as ai
 from .ai import chatgpt
 from .ai import catalog
@@ -737,6 +737,7 @@ async def provider_test(request: Request):
     t0 = time.monotonic()
     first = None
     out = []
+    report: dict = {}
     try:
         # room for a reasoning model to think before it answers (50 tokens could end before any text)
         async for ev in make_provider(conf).stream("Reply with exactly: OK", [Msg("user", "ping")], None, 300):
@@ -744,14 +745,27 @@ async def provider_test(request: Request):
                 if first is None:  # 0.0 is a time too (Windows' clock is coarse)
                     first = time.monotonic() - t0
                 out.append(ev["text"])
+            elif ev.get("t") == "usage":
+                report = ev
     except Exception as e:
         return {"ok": False, "error": str(e)[:600], "seconds": round(time.monotonic() - t0, 2)}
+    finally:  # a test is a model call too: it goes into the usage log as feature "test"
+        usage.record(feature="test", connection=name or "", kind=conf.get("type", ""),
+                     model=report.get("model") or conf.get("model"), effort=conf.get("effort"),
+                     input=report.get("input"), output=report.get("output"), seconds=time.monotonic() - t0,
+                     ok=bool(out))
     reply = "".join(out).strip()
     if not reply:  # an empty answer is a failure, as it is for every feature
         return {"ok": False, "error": tr("ai.empty", provider=name or conf.get("type", "")),
                 "seconds": round(time.monotonic() - t0, 2)}
     return {"ok": True, "reply": reply[:200], "seconds": round(time.monotonic() - t0, 2),
             "first_token_seconds": round(first, 2) if first is not None else None}
+
+
+@app.get("/api/usage")
+def usage_totals():
+    """Token usage on this machine: this month, last month, all time; by connection+model and by feature."""
+    return usage.totals()
 
 
 @app.post("/api/providers/status")

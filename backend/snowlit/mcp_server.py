@@ -24,7 +24,7 @@ from . import config
 CARD_TEMPLATE = Path(__file__).parent / "templates" / "paper_card.md"
 TOOLS = ["search_papers", "list_folders", "get_paper", "import_paper", "read_text", "get_bibtex",
          "export_bibtex", "resolve_bibliography", "list_references", "lookup_reference", "add_reference",
-         "get_ai_results", "summarize", "generate_highlights", "ask_paper", "paper_card"]
+         "get_ai_results", "summarize", "generate_highlights", "ask_paper", "paper_card", "get_usage"]
 
 
 class SnowlitUnavailable(RuntimeError):
@@ -135,7 +135,7 @@ async def add_reference(f: Snowlit, paper_id: str, index: int) -> dict:
 def _ai(x: dict | None) -> dict | None:
     if not x:
         return None
-    return {k: x.get(k) for k in ("text", "items", "provider") if x.get(k) is not None}
+    return {k: x.get(k) for k in ("text", "items", "provider", "model", "effort") if x.get(k) is not None}
 
 
 async def get_ai_results(f: Snowlit, paper_id: str) -> dict:
@@ -157,7 +157,8 @@ async def ask_paper(f: Snowlit, paper_id: str, question: str, chat_id: str = "")
         chat_id = (await f.call("POST", f"/api/papers/{paper_id}/chats"))["id"]
     chat = await f.call("POST", f"/api/papers/{paper_id}/chats/{chat_id}", json={"message": question})
     last = (chat.get("messages") or [{}])[-1]
-    return {"chat_id": chat_id, "answer": last.get("content", ""), "provider": last.get("provider")}
+    return {"chat_id": chat_id, "answer": last.get("content", ""),
+            **{k: last.get(k) for k in ("provider", "model", "effort") if last.get(k)}}
 
 
 async def paper_card(f: Snowlit, paper_id: str, generate: bool = False) -> str:
@@ -190,6 +191,15 @@ async def paper_card(f: Snowlit, paper_id: str, generate: bool = False) -> str:
     ).rstrip() + "\n"
 
 
+async def get_usage(f: Snowlit, period: str = "") -> dict:
+    u = await f.call("GET", "/api/usage")
+    if period:
+        if period not in ("this_month", "last_month", "all_time"):
+            raise ValueError("period is this_month, last_month or all_time (empty = all three)")
+        return {"month": u["months"].get(period), **u[period]}
+    return {k: u[k] for k in ("months", "this_month", "last_month", "all_time")}
+
+
 # ---------------- MCP wiring ----------------
 _DESCRIPTIONS = {
     "search_papers": "Search the user's Snowlit library by title, author, venue or BibTeX key (empty query lists all). "
@@ -219,9 +229,13 @@ _DESCRIPTIONS = {
                  "Pass the returned chat_id to continue the same conversation instead of starting new ones.",
     "paper_card": "One Markdown card for a paper: metadata, BibTeX, 3-line summary, detailed summary, highlights. "
                   "Shows cached parts only unless generate=true, which makes the missing ones with the user's AI.",
+    "get_usage": "Token usage of the user's AI connections on this machine (period: this_month | last_month | "
+                 "all_time; empty = all three): calls, input and output tokens and seconds, by connection and model "
+                 "and by feature. input/output are null when the provider reported no tokens; `unknown` counts "
+                 "such calls. The log never leaves the machine.",
 }
 _READ_ONLY = {"search_papers", "list_folders", "get_paper", "read_text", "get_bibtex", "export_bibtex",
-              "list_references", "get_ai_results"}
+              "list_references", "get_ai_results", "get_usage"}
 
 
 def build(snowlit: Snowlit):

@@ -143,7 +143,8 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <name> (<team>)" \
 - Settings are stored outside the library, in the system's place for app settings (macOS
   `~/Library/Application Support/Snowlit`, Windows `%APPDATA%\Snowlit`, Linux `~/.config/snowlit`); API keys and
   sign-ins go to the system's secret store (Keychain, Credential Manager, Secret Service; a `secrets.json` readable
-  only by you where there is none). None of it is synced. An older `~/.config/snowlit` is copied once and left as
+  only by you where there is none). The token usage log (`usage.jsonl`, totals in Settings → AI) is kept there
+  too. None of it is synced. An older `~/.config/snowlit` is copied once and left as
   it was.
 - **AI never writes bibliographic data.** Requests to change it are refused before any model is called,
   bibliographic files have a single writer in the code, and agents connected over MCP get no tool to edit
