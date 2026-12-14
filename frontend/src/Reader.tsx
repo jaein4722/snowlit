@@ -70,7 +70,7 @@ function AIBlock({ title, data, loading, live, onRun, onPage, cta, who }: {
   );
 }
 
-export default function Reader({ id, onSettings }: { id: string; onSettings: () => void }) {
+export default function Reader({ id, onSettings }: { id: string; onSettings: (section?: string) => void }) {
   const [paper, setPaper] = useState<Paper | null>(null);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [tab, setTab] = useState<Tab>(() => { const v = localStorage.getItem("snowlit.tab"); return TABS.some((x) => x[0] === v) ? v as Tab : "ai"; });
@@ -433,7 +433,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
         <button className={"icon" + (showOutline ? " on" : "")} title={t("reader.outlineTitle")} aria-label={t("reader.outlineTitle")} onClick={() => setShowOutline(!showOutline)}><ListTree size={19} /></button>
         <span className="spacer" />
         <button className="icon" title={t("reader.theme")} aria-label={t("reader.theme")} onClick={() => { setTheme(dark ? "light" : "dark"); setDark(!dark); }}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
-        <button className="icon" title={t("common.settings")} aria-label={t("common.settings")} onClick={onSettings}><SettingsIcon size={18} /></button>
+        <button className="icon" title={t("common.settings")} aria-label={t("common.settings")} onClick={() => onSettings()}><SettingsIcon size={18} /></button>
       </nav>
 
       <div className="rcenter">
@@ -531,7 +531,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
           {panelOpen && <aside className="rpanel" style={{ width: panelW }}>
             <div className="panel-h">{t(TABS.find((x) => x[0] === tab)![1])}</div>
             <div className="tabbody">
-              {err && <div className="notice warn">{err} <button className="link" onClick={onSettings}>{t("reader.openAISettings")}</button>
+              {err && <div className="notice warn">{err} <button className="link" onClick={() => onSettings("ai")}>{t("reader.openAISettings")}</button>
                 <button className="link" onClick={() => setErr("")}>{t("common.close")}</button></div>}
 
               {tab === "ai" && <>

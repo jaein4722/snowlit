@@ -352,6 +352,141 @@ def test_token_mode(tmp_path, monkeypatch):
     server._state.clear()
 
 
+def test_settings_saved_one_key_at_a_time(tmp_path, monkeypatch):
+    """The settings screen saves each change on its own: a PUT of one key leaves every other key, and secrets, as they were."""
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
+    from fastapi.testclient import TestClient
+    from snowlit import config, server
+    server._state.clear()
+    tc = TestClient(server.app, base_url="http://127.0.0.1")
+    st = tc.get("/api/settings").json()
+    st["providers"]["openrouter"]["api_key"] = "sk-or-1234567890"
+    tc.put("/api/settings", json={"providers": st["providers"]})
+    before = config.load()
+    after = tc.put("/api/settings", json={"bib_authors": "last_first"}).json()
+    assert after["bib_authors"] == "last_first"
+    assert after["providers"]["openrouter"]["api_key"].startswith("••••")
+    loaded = config.load()
+    assert loaded == {**before, "bib_authors": "last_first"}
+    # a text field sent back whole (its connection list, with the key masked) keeps the key
+    after["providers"]["openrouter"]["model"] = "y"
+    tc.put("/api/settings", json={"providers": after["providers"]})
+    loaded = config.load()
+    assert loaded["providers"]["openrouter"]["api_key"] == "sk-or-1234567890" and loaded["providers"]["openrouter"]["model"] == "y"
+    server._state.clear()
+
+def test_renamed_connection_keeps_its_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
+    from fastapi.testclient import TestClient
+    from snowlit import config, secret_store, server
+    server._state.clear()
+    tc = TestClient(server.app, base_url="http://127.0.0.1")
+    st = tc.get("/api/settings").json()
+    st["providers"]["openrouter"]["api_key"] = "sk-or-1234567890"
+    st["features"]["chat"] = "openrouter"
+    st["jev"]["light"] = "openrouter"
+    st = tc.put("/api/settings", json={"providers": st["providers"], "features": st["features"], "jev": st["jev"]}).json()
+    assert secret_store.get("config:providers.openrouter.api_key") == "sk-or-1234567890"
+
+    # rename: the UI only has the masked key, and says which connection this was
+    ps = dict(st["providers"])
+    ps["router"] = {**ps.pop("openrouter"), "renamed_from": "openrouter"}
+    st = tc.put("/api/settings", json={"providers": ps}).json()
+    loaded = config.load()
+    assert "openrouter" not in loaded["providers"] and "renamed_from" not in loaded["providers"]["router"]
+    assert loaded["providers"]["router"]["api_key"] == "sk-or-1234567890"
+    assert loaded["features"]["chat"] == "router" and loaded["jev"]["light"] == "router"  # features follow
+    assert secret_store.get("config:providers.openrouter.api_key") is None  # nothing left under the old name
+    assert "renamed_from" not in (tmp_path / "cfg.json").read_text(encoding="utf-8")
+
+    # rename with a new key typed in: the new key wins
+    ps = dict(st["providers"])
+    ps["router2"] = {**ps.pop("router"), "renamed_from": "router", "api_key": "sk-or-new-0987654321"}
+    st = tc.put("/api/settings", json={"providers": ps}).json()
+    assert config.load()["providers"]["router2"]["api_key"] == "sk-or-new-0987654321"
+
+    # a plain delete still deletes the key
+    ps = dict(st["providers"])
+    del ps["router2"]
+    tc.put("/api/settings", json={"providers": ps})
+    assert "router2" not in config.load()["providers"]
+    assert secret_store.get("config:providers.router2.api_key") is None
+    server._state.clear()
+
+def test_a_rename_sent_before_the_last_one_was_answered_keeps_the_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
+    from fastapi.testclient import TestClient
+    from snowlit import config, secret_store, server
+    server._state.clear()
+    tc = TestClient(server.app, base_url="http://127.0.0.1")
+    st = tc.get("/api/settings").json()
+    ps = {**st["providers"], "old": {"type": "openai", "model": "m", "api_key": "sk-old-secret-9999",
+                                     "base_url": "https://a.example/v1"}}
+    ps = tc.put("/api/settings", json={"providers": ps, "features": {**st["features"], "chat": "old"}}).json()["providers"]
+    rest = {k: v for k, v in ps.items() if k != "old"}
+    tc.put("/api/settings", json={"providers": {**rest, "new": {**ps["old"], "renamed_from": "old"}}})
+    # renamed again before the screen took the answer: it still says the connection was "old"
+    tc.put("/api/settings", json={"providers": {**rest, "newer": {**ps["old"], "renamed_from": "old"}}})
+    loaded = config.load()
+    assert set(loaded["providers"]) == set(rest) | {"newer"}
+    assert loaded["providers"]["newer"]["api_key"] == "sk-old-secret-9999"
+    assert loaded["features"]["chat"] == "newer"
+
+    # a new connection renamed before it was saved does not take over one deleted in the same update
+    rest = {k: v for k, v in config.masked(config.load())["providers"].items() if k != "openai"}
+    tc.put("/api/settings", json={"providers": {**rest, "fresh2": {"type": "claude_cli", "command": "claude",
+                                                                    "renamed_from": "fresh"}}})
+    loaded = config.load()
+    assert "openai" not in loaded["providers"] and loaded["providers"]["fresh2"] == {"type": "claude_cli", "command": "claude"}
+
+    # when the update does not say which saved connection it was, nothing is saved and no key is deleted
+    two = {k: v for k, v in rest.items() if k not in ("newer", "codex")}
+    r = tc.put("/api/settings", json={"providers": {**two, "x": {**ps["old"], "renamed_from": "gone"}}})
+    assert r.status_code == 400
+    assert config.load()["providers"]["newer"]["api_key"] == "sk-old-secret-9999"
+    assert secret_store.get("config:providers.newer.api_key") == "sk-old-secret-9999"
+    server._state.clear()
+
+
+def test_a_connection_moved_to_another_address_drops_its_saved_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
+    from fastapi.testclient import TestClient
+    from snowlit import config, secret_store, server
+    server._state.clear()
+    tc = TestClient(server.app, base_url="http://127.0.0.1")
+    ps = tc.get("/api/settings").json()["providers"]
+    ps["mine"] = {"type": "openai", "model": "m", "api_key": "sk-mine-1234567890", "base_url": "https://a.example/v1"}
+    ps = tc.put("/api/settings", json={"providers": ps}).json()["providers"]
+    name = "config:providers.mine.api_key"
+
+    def put(**change):  # save on change: the screen sends the connection back with its key masked
+        return tc.put("/api/settings", json={"providers": {**ps, "mine": {**ps["mine"], **change}}}).json()["providers"]
+    ps = put(model="m2", base_url="https://a.example/v1/")  # same address: the key stays
+    assert config.load()["providers"]["mine"]["api_key"] == "sk-mine-1234567890"
+    ps = put(base_url="https://b.example/v1")  # another address: the saved key is not sent there, nor kept
+    assert ps["mine"]["api_key"] == "" and config.load()["providers"]["mine"]["api_key"] == ""
+    assert secret_store.get(name) is None
+    ps = put(base_url="https://c.example/v1", api_key="sk-for-c-0987654321")  # a key typed with the address
+    assert config.load()["providers"]["mine"]["api_key"] == "sk-for-c-0987654321"
+    ps = put(type="anthropic")  # another kind of service is another address too
+    assert config.load()["providers"]["mine"]["api_key"] == ""
+
+    ps = put(type="openai", api_key="sk-mine-1234567890")  # a rename that also moves: no key under either name
+    ps = {**{k: v for k, v in ps.items() if k != "mine"},
+          "moved": {**ps["mine"], "renamed_from": "mine", "base_url": "https://d.example/v1"}}
+    ps = tc.put("/api/settings", json={"providers": ps}).json()["providers"]
+    assert config.load()["providers"]["moved"]["api_key"] == "" and secret_store.get(name) is None
+
+    # an "env:" reference is a saved key too: the screen sends it back as it is
+    ps = tc.put("/api/settings", json={"providers": {**ps, "openai": {**ps["openai"], "base_url": "https://e.example/v1"}}}).json()["providers"]
+    assert ps["openai"]["api_key"] == ""
+    server._state.clear()
+
+
 # ---------------- P0: citation keys are pinned ----------------
 SAM2_CORR = """@article{DBLP:journals/corr/abs-2408-00714,
   author       = {Nikhila Ravi and Valentin Gabeur},

@@ -10,6 +10,7 @@
   "library.folderIntoItself": "폴더를 자기 하위로 옮길 수 없습니다.",
   "server.tokenRequired": "인증 토큰이 필요합니다.",
   "server.remoteNeedsToken": "토큰 없이 원격 접속은 허용되지 않습니다. 설정에서 토큰을 지정하세요.",
+  "settings.unknownConnection": "'{name}' 연결의 저장된 키를 찾지 못해 저장하지 않았어요. 설정을 다시 열어 주세요.",
   "server.notFound": "찾을 수 없습니다.",
   "server.badAction": "알 수 없는 동작입니다: {action}",
   "server.noPdf": "PDF가 없습니다.",

@@ -292,6 +292,16 @@ counterparts): no bundled web fonts (principle 1), and Korean and English set to
 - A list, not a table: title, authors, venue and year, then the bibliography status badge and the pinned
   citation key on every row. A table view with chosen columns can come later as a second view.
 
+**Settings**
+- A large dialog: a sidebar with a search box and the sections (General, Library, Reading and translation,
+  BibTeX, AI connections, AI per feature, Decision API, Token usage, Browser extension, Server connection);
+  one section shows at a time. Search filters rows across all sections. Below 720 px the sidebar becomes a
+  section picker above the content.
+- Every setting is a row: label and a one-line description on the left, the control on the right (wide controls
+  such as lists and text areas go under the label). Advanced options fold away inside their own section.
+- Each change saves at once; a text field saves when it is left or on Enter, and Esc puts back the saved value.
+  The row says "Saved" for a moment, or why it was not saved (the previous value comes back). Only Close in the footer.
+
 - **Rule: 4 px spacing grid** (4, 8, 12, 16, 24, 32). Panels pad 16; list rows pad 12 vertically.
 - **Rule: content keeps a readable width.** Prose columns stop at about 72 characters; the library list
   stops at 1080 px instead of stretching across a wide window.

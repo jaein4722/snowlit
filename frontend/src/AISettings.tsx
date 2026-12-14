@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, AICatalog, ChatGPTAuth, CliInfo, conn, ModelList, ProviderStatus, type Usage, type UsageSum } from "./api";
 import { t, tn, type Key } from "./i18n";
 import { ask, confirmBox, notify } from "./dialogs";
-import DecisionSettings from "./DecisionSettings";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { Fold, Row, RowStatus, Seg } from "./settings/ui";
 import { decisionUse } from "./decisions";
 
 type P = Record<string, any>;
@@ -186,16 +187,18 @@ function ProviderRow({ name, p, status, open, toggle, set, remove, rename, cat, 
   const modelHint = p.type === "chatgpt" ? t("ai.chatgptModelHint") : p.type === "custom_cli" ? t("ai.modelHintCustom") : cli ? t("ai.modelHintCli") : "";
 
   return (
-    <div className={"ai-row" + (open ? " open" : "")}>
-      <div className="ai-row-head" onClick={toggle}>
-        <span className={"sdot " + (status?.ready ? "on" : status ? "off" : "")} title={status?.note} />
-        <b>{name}</b>
-        <span className="muted">{typeLabel(p)}</span>
-        <span className="ai-row-model">{modelText(p)}{effort}</span>
-        <span className="grow" />
-        {status && !status.ready && <span className="badge warn">{status.note}</span>}
-        <button className="link" onClick={(e) => { e.stopPropagation(); runTest(); }}>{t("ai.test")}</button>
-        <span className="chev">{open ? "▴" : "▾"}</span>
+    <div className={"ai-row" + (open ? " open" : "")} data-row={"conn-" + name}>
+      <div className="ai-row-head" onClick={(e) => { if (e.target === e.currentTarget) toggle(); }}>
+        <button type="button" className="ai-row-toggle" aria-expanded={open} onClick={toggle}>
+          <span className={"sdot " + (status?.ready ? "on" : status ? "off" : "")} title={status?.note} />
+          <b>{name}</b>
+          <span className="muted">{typeLabel(p)}</span>
+          <span className="ai-row-model">{modelText(p)}{effort}</span>
+          {status && !status.ready && <span className="badge warn">{status.note}</span>}
+          <span className="chev" aria-hidden>{open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</span>
+        </button>
+        <RowStatus id={"conn-" + name} />
+        <button type="button" className="link" onClick={runTest} aria-label={t("ai.testName", { name })}>{t("ai.test")}</button>
       </div>
       {test && <div className={"testres " + (test.ok ? "" : "danger")}>{test.text}</div>}
       {open && <div className="ai-row-body">
@@ -214,10 +217,10 @@ function ProviderRow({ name, p, status, open, toggle, set, remove, rename, cat, 
               {[...new Set([...ef.levels, ...(p.effort ? [p.effort] : [])])].map((v) => <option key={v} value={v}>{v}</option>)}</select></label>
             : p.type === "custom_cli" ? <span /> : cli
               ? <label>{t("ai.executable")}<input value={p.command || ""} onChange={(e) => set("command", e.target.value)} onBlur={fieldsDone} /></label>
-              : <label>Base URL<input value={p.base_url || ""} onChange={(e) => set("base_url", e.target.value)} onBlur={fieldsDone} /></label>}
+              : <label>{t("ai.baseUrl")}<input value={p.base_url || ""} onChange={(e) => set("base_url", e.target.value)} onBlur={fieldsDone} /></label>}
           {hasEffort && cli && <label style={{ gridColumn: "1 / -1" }}>{t("ai.executable")} <small>{t("ai.executableHint")}</small>
             <input value={p.command || ""} onChange={(e) => set("command", e.target.value)} onBlur={fieldsDone} /></label>}
-          {hasEffort && p.type === "anthropic" && <label style={{ gridColumn: "1 / -1" }}>Base URL<input value={p.base_url || ""} onChange={(e) => set("base_url", e.target.value)} onBlur={fieldsDone} /></label>}
+          {hasEffort && p.type === "anthropic" && <label style={{ gridColumn: "1 / -1" }}>{t("ai.baseUrl")}<input value={p.base_url || ""} onChange={(e) => set("base_url", e.target.value)} onBlur={fieldsDone} /></label>}
           {p.type === "custom_cli" && <label style={{ gridColumn: "1 / -1" }}>{t("ai.command")} <small>{tn("ai.commandHint", { example: <code>ollama run {"{model}"}</code> })}</small>
             <input value={p.command || ""} onChange={(e) => set("command", e.target.value)} onBlur={fieldsDone} /></label>}
           {(p.type === "anthropic" || p.type === "openai") &&
@@ -298,7 +301,7 @@ function Cost({ n }: { n: number | null | undefined }) {
     {n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumSignificantDigits: 3 })}</td>;
 }
 
-function UsageTotals() {
+export function UsageTotals() {
   const [u, setU] = useState<Usage | null>(null);
   const [err, setErr] = useState("");
   const [period, setPeriod] = useState<Period>("this_month");
@@ -311,13 +314,12 @@ function UsageTotals() {
     {priced && <th className="num">{t("ai.usage.cost")}</th>}</tr></thead>;
   const cells = (g: UsageSum) => <><td className="num">{g.calls.toLocaleString()}</td><Tokens n={g.input} g={g} /><Tokens n={g.output} g={g} />
     {priced && <Cost n={g.cost} />}</>;
-  return <>
-    <div className="row between"><h3>{t("ai.usage.title")}</h3>
+  return <Row id="usage" label={t("ai.usage.period")} desc={t("ai.usage.hint")} wide lazy>
+    <div className="row between wrap">
+      <Seg label={t("ai.usage.period")} value={period} onChange={setPeriod}
+        options={PERIODS.map(([k, l]) => [k, <>{t(l)}{k !== "all_time" && u ? <small className="muted">&nbsp;{u.months[k]}</small> : null}</>])} />
       <button className="link" onClick={load}>{t("ai.usage.refresh")}</button></div>
-    <p className="hint">{t("ai.usage.hint")}</p>
     {err && <div className="notice warn">{err}</div>}
-    <div className="seg">{PERIODS.map(([k, l]) => <button key={k} className={period === k ? "on" : ""} onClick={() => setPeriod(k)}>
-      {t(l)}{k !== "all_time" && u ? <small className="muted"> {u.months[k]}</small> : null}</button>)}</div>
     {p && (p.total.calls === 0 ? <p className="muted">{t("ai.usage.none")}</p> : <div className="usage">
       <table>{head("ai.usage.byModel")}<tbody>
         {p.by_model.map((g) => <tr key={g.connection + "|" + g.model}>
@@ -327,11 +329,15 @@ function UsageTotals() {
         {p.by_feature.map((g) => <tr key={g.feature}>
           <td>{USAGE_FEATURE[g.feature] ? t(USAGE_FEATURE[g.feature]) : g.feature}</td>{cells(g)}</tr>)}</tbody></table>
     </div>)}
-  </>;
+  </Row>;
 }
 
-// ------------------------------------------------------------ section
-export default function AISettings({ s, setS }: { s: any; setS: (f: (old: any) => any) => void }) {
+// ------------------------------------------------------------ shared state of the AI sections
+export type AIState = ReturnType<typeof useAI>;
+
+/** State the AI connection and per-feature sections share (catalog, readiness, model lists). Lists and readiness
+ *  are asked only while one of those sections is shown (`active`). */
+export function useAI(s: any, setS: (f: (old: any) => any) => void, active: boolean) {
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [status, setStatus] = useState<Record<string, ProviderStatus>>({});
@@ -345,17 +351,18 @@ export default function AISettings({ s, setS }: { s: any; setS: (f: (old: any) =
   const timer = useRef<number>();
   const listTimer = useRef<number>();
 
-  useEffect(() => { api.aiCatalog().then(setCat).catch(() => setCat(null)); }, []);
+  useEffect(() => { api.aiCatalog().then(setCat).catch(() => setCat(null)); }, []);  // local and small: search results need it too
   useEffect(() => {
+    if (!active) return;
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       api.providerStatus(s.providers).then(setStatus).catch(() => setStatus({}));
     }, 300);
-  }, [JSON.stringify(s.providers), authTick]);
+  }, [JSON.stringify(s.providers), authTick, active]);
 
   // Model lists of the connections in view (the open one and those features use), asked again only when what
   // decides the list changes (the server keeps them a few minutes).
-  const wanted = [...new Set([...(open ? [open] : []), ...FEATURES.map(([k]) => s.features[k])])].filter((n) => s.providers[n]);
+  const wanted = active ? [...new Set([...(open ? [open] : []), ...FEATURES.map(([k]) => s.features[k])])].filter((n) => s.providers[n]) : [];
   useEffect(() => {
     window.clearTimeout(listTimer.current);
     listTimer.current = window.setTimeout(() => {
@@ -373,8 +380,15 @@ export default function AISettings({ s, setS }: { s: any; setS: (f: (old: any) =
   const onAuth = (a: ChatGPTAuth) => {
     if (lastLogin.current !== a.logged_in) { lastLogin.current = a.logged_in; setAuthTick((n) => n + 1); }
   };
-
   const update = (f: (n: any) => void) => setS((old: any) => { const n = structuredClone(old); f(n); return n; });
+  const opt = (n: string) => <option key={n} value={n}>{n} · {typeLabel(s.providers[n])}</option>;
+  const fieldsDone = (n: string) => setTicks((old) => ({ ...old, [n]: (old[n] || 0) + 1 }));
+  return { open, setOpen, adding, setAdding, status, cat, lists, names, onAuth, update, opt, fieldsDone };
+}
+
+// ------------------------------------------------------------ AI connections
+export function AIConnections({ s, ai }: { s: any; ai: AIState }) {
+  const { open, setOpen, adding, setAdding, status, cat, lists, names, onAuth, update } = ai;
   const setField = (name: string, k: string, v: any) => update((n) => { n.providers[name][k] = v; });
   const used = (n: any, name: string) => [
     ...FEATURES.filter(([k]) => n.features[k] === name).map(([, l]) => t(l)),
@@ -383,7 +397,9 @@ export default function AISettings({ s, setS }: { s: any; setS: (f: (old: any) =
 
   const remove = async (name: string) => {
     const u = used(s, name);
-    if (u.length && !(await confirmBox(t("ai.removeConfirm", { name, features: u.join(", ") }), { ok: t("common.delete"), danger: true }))) return;
+    // saved at once, key included: always ask
+    const msg = u.length ? t("ai.removeConfirm", { name, features: u.join(", ") }) : t("ai.removeConfirmUnused", { name });
+    if (!(await confirmBox(msg, { ok: t("common.delete"), danger: true }))) return;
     update((n) => { delete n.providers[name]; });
   };
   const rename = async (name: string) => {
@@ -391,7 +407,9 @@ export default function AISettings({ s, setS }: { s: any; setS: (f: (old: any) =
     if (!to || to === name) return;
     if (s.providers[to]) { await notify(t("ai.nameExists", { name: to })); return; }
     update((n) => {
-      n.providers = Object.fromEntries(Object.entries(n.providers).map(([k, v]) => [k === name ? to : k, v]));
+      // renamed_from tells the server which connection this was, so its saved key moves along (never stored)
+      n.providers = Object.fromEntries(Object.entries(n.providers).map(([k, v]: [string, any]) =>
+        [k === name ? to : k, k === name ? { ...v, renamed_from: v.renamed_from || name } : v]));
       for (const [k] of FEATURES) if (n.features[k] === name) n.features[k] = to;
       for (const k of ["light", "strong"]) if (n.jev?.[k] === name) n.jev[k] = to;
     });
@@ -403,8 +421,39 @@ export default function AISettings({ s, setS }: { s: any; setS: (f: (old: any) =
     update((n) => { n.providers[name] = structuredClone(c.conf); });
     setAdding(false); setOpen(name);
   };
-  const opt = (n: string) => <option key={n} value={n}>{n} · {typeLabel(s.providers[n])}</option>;
 
+  return <>
+    <Row id="chatgpt" label={t("ai.acct.title")} bare search={t("ai.acct.intro")}>
+      <ChatGPTAccount onChange={onAuth} />
+    </Row>
+    <Row id="connections" label={t("ai.connections")} desc={tn("ai.hint", { test: <b>{t("ai.test")}</b> })} wide
+      search={t("ai.hint", { test: t("ai.test") }) + " " + names.join(" ")}>
+      <div className="ai-list">
+        {names.map((n) => <ProviderRow key={n} name={n} p={s.providers[n]} status={status[n]} open={open === n}
+          toggle={() => setOpen(open === n ? null : n)} set={(k, v) => setField(n, k, v)}
+          remove={() => remove(n)} rename={() => rename(n)} cat={cat} list={lists[n]}
+          fieldsDone={() => ai.fieldsDone(n)} />)}
+      </div>
+      {adding
+        ? <div className="ai-kinds">
+          {(cat?.templates || []).map((c) => <button key={c.name} className="ai-kind" onClick={() => add(c)}>
+            <b>{TEMPLATE_TEXT[c.name] ? t(TEMPLATE_TEXT[c.name][0]) : c.name}</b>
+            {TEMPLATE_TEXT[c.name] && <small>{t(TEMPLATE_TEXT[c.name][1])}</small>}</button>)}
+          <button className="ai-kind cancel" onClick={() => setAdding(false)}>{t("common.cancel")}</button>
+        </div>
+        : <button className="ghost" disabled={!cat} onClick={() => setAdding(true)}>{t("ai.addConnection")}</button>}
+    </Row>
+    <Fold id="ai-adv" label={t("settings.showAdvanced")}>
+      <Row id="clis" label={t("ai.cli.title")} desc={t("ai.cli.hint")} wide lazy>
+        <Programs providers={s.providers} cat={cat} />
+      </Row>
+    </Fold>
+  </>;
+}
+
+// ------------------------------------------------------------ AI per feature
+export function AIFeatures({ s, ai }: { s: any; ai: AIState }) {
+  const { cat, lists, names, update, opt } = ai;
   // A feature's connection, and its own model and effort on top ("" = the connection's setting).
   const own = (k: string) => (s.feature_models || {})[k] || {};
   const setOwn = (k: string, field: "model" | "effort", v: string) => update((n) => {
@@ -428,55 +477,33 @@ export default function AISettings({ s, setS }: { s: any; setS: (f: (old: any) =
     const ef = effortsFor(cat, p, list, model);
     const effort = o.effort || (hasEffort ? p?.effort : "") || "";
     const modelIds = [...new Set([...(list?.models || []).map((m) => m.id), ...(o.model ? [o.model] : [])])];
-    return <div key={k} className="ai-feat">
-      <span className="ai-feat-name">{t(l)}</span>
-      <select value={name} onChange={(e) => setConn(k, e.target.value)}>
-        {!names.includes(name) && <option value={name}>{t("ai.missingProvider", { name: name ?? "" })}</option>}
-        {names.map(opt)}
-      </select>
-      <select value={o.model || ""} disabled={!p} onChange={(e) => setOwn(k, "model", e.target.value)} title={t("common.model")}>
-        <option value="">{t("ai.feature.modelDefault", { model: modelText(p) })}</option>
-        {modelIds.map((id) => <option key={id} value={id}>{modelText(p, id)}</option>)}
-      </select>
-      {hasEffort
-        ? <select value={o.effort || ""} onChange={(e) => setOwn(k, "effort", e.target.value)} title={t("ai.effort")}>
-          <option value="">{t("ai.feature.effortDefault", { effort: p?.effort || t("ai.effortDefault") })}</option>
-          {[...new Set([...ef.levels, ...(o.effort ? [o.effort] : [])])].map((v) => <option key={v} value={v}>{v}</option>)}
-        </select>
-        : <span />}
-      {p && <small className="muted ai-feat-what">{hasEffort
-        ? t("ai.feature.answersEffort", { connection: name, model: modelText(p, model), effort: effort || t("ai.effortDefault") })
-        : t("ai.feature.answers", { connection: name, model: modelText(p, model) })}
-        {hasEffort && effort && ef.known && !ef.levels.includes(effort) ? " · " + t("ai.effortUnlisted", { model: modelText(p, model), effort }) : ""}</small>}
-    </div>;
+    const what = p ? (hasEffort
+      ? t("ai.feature.answersEffort", { connection: name, model: modelText(p, model), effort: effort || t("ai.effortDefault") })
+      : t("ai.feature.answers", { connection: name, model: modelText(p, model) }))
+      + (hasEffort && effort && ef.known && !ef.levels.includes(effort) ? " · " + t("ai.effortUnlisted", { model: modelText(p, model), effort }) : "")
+      : t("ai.missingProvider", { name: name ?? "" });
+    return <Row key={k} id={"feat-" + k} label={t(l)} desc={what} search={name} wide>
+      <div className="ai-feat">
+        <label><small aria-hidden>{t("ai.feature.connection")}</small>
+          <select value={name} aria-label={t("ai.feature.connectionFor", { feature: t(l) })} onChange={(e) => setConn(k, e.target.value)}>
+            {!names.includes(name) && <option value={name}>{t("ai.missingProvider", { name: name ?? "" })}</option>}
+            {names.map(opt)}
+          </select></label>
+        <label><small aria-hidden>{t("common.model")}</small>
+          <select value={o.model || ""} disabled={!p} aria-label={t("ai.feature.modelFor", { feature: t(l) })} onChange={(e) => setOwn(k, "model", e.target.value)}>
+            <option value="">{t("ai.feature.modelDefault", { model: modelText(p) })}</option>
+            {modelIds.map((id) => <option key={id} value={id}>{modelText(p, id)}</option>)}
+          </select></label>
+        {hasEffort
+          ? <label><small aria-hidden>{t("ai.effort")}</small>
+            <select value={o.effort || ""} aria-label={t("ai.feature.effortFor", { feature: t(l) })} onChange={(e) => setOwn(k, "effort", e.target.value)}>
+              <option value="">{t("ai.feature.effortDefault", { effort: p?.effort || t("ai.effortDefault") })}</option>
+              {[...new Set([...ef.levels, ...(o.effort ? [o.effort] : [])])].map((v) => <option key={v} value={v}>{v}</option>)}
+            </select></label>
+          : <span />}
+      </div>
+    </Row>;
   };
 
-  return <>
-    <h3 id="set-ai" tabIndex={-1}>{t("ai.title")}</h3>
-    <ChatGPTAccount onChange={onAuth} />
-    <div className="ai-list">
-      {names.map((n) => <ProviderRow key={n} name={n} p={s.providers[n]} status={status[n]} open={open === n}
-        toggle={() => setOpen(open === n ? null : n)} set={(k, v) => setField(n, k, v)}
-        remove={() => remove(n)} rename={() => rename(n)} cat={cat} list={lists[n]}
-        fieldsDone={() => setTicks((old) => ({ ...old, [n]: (old[n] || 0) + 1 }))} />)}
-    </div>
-    {adding
-      ? <div className="ai-kinds">
-        {(cat?.templates || []).map((c) => <button key={c.name} className="ai-kind" onClick={() => add(c)}>
-          <b>{TEMPLATE_TEXT[c.name] ? t(TEMPLATE_TEXT[c.name][0]) : c.name}</b>
-          {TEMPLATE_TEXT[c.name] && <small>{t(TEMPLATE_TEXT[c.name][1])}</small>}</button>)}
-        <button className="ai-kind cancel" onClick={() => setAdding(false)}>{t("common.cancel")}</button>
-      </div>
-      : <button className="ghost" disabled={!cat} onClick={() => setAdding(true)}>{t("ai.addConnection")}</button>}
-    <p className="hint">{tn("ai.hint", { test: <b>{t("ai.test")}</b> })}</p>
-    <Programs providers={s.providers} cat={cat} />
-
-    <h3>{t("ai.featuresTitle")}</h3>
-    <p className="hint">{t("ai.feature.hint")}</p>
-    <div className="ai-feats">{FEATURES.map(featureRow)}</div>
-
-    <DecisionSettings s={s} update={update} opt={opt} />
-
-    <UsageTotals />
-  </>;
+  return <>{FEATURES.map(featureRow)}</>;
 }

@@ -316,6 +316,23 @@ def test_connection_test_is_logged_as_test(app):
     assert lines()[-1]["feature"] == "test" and lines()[-1]["connection"] == "echo"
 
 
+def test_failed_connection_test_is_logged_as_not_ok(app, monkeypatch):
+    tc, _, _ = app
+
+    async def half(self, *a, **k):  # some text, then the connection drops
+        yield {"t": "delta", "text": "O"}
+        raise P.ProviderError("connection reset")
+    monkeypatch.setattr(P.EchoProvider, "stream", half)
+    assert tc.post("/api/providers/test", json={"type": "echo", "_name": "echo"}).json()["ok"] is False
+    assert lines()[-1]["feature"] == "test" and lines()[-1]["ok"] is False
+
+    async def blank(self, *a, **k):  # an answer with no text fails as well
+        yield {"t": "delta", "text": "  "}
+    monkeypatch.setattr(P.EchoProvider, "stream", blank)
+    assert tc.post("/api/providers/test", json={"type": "echo", "_name": "echo"}).json()["ok"] is False
+    assert lines()[-1]["ok"] is False
+
+
 def test_records_from_older_versions_still_load(app):
     tc, server, pid = app
     L = server.lib()

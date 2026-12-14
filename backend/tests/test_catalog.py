@@ -356,3 +356,44 @@ def test_a_saved_key_never_goes_to_an_address_being_typed(tmp_path, monkeypatch)
     tc.post("/api/providers/models", json={**masked, "base_url": "https://api.exam", "_name": "mine"})
     assert seen[-1].url.host == "api.exam" and "authorization" not in seen[-1].headers
     C.clear_cache()
+
+
+def test_a_connection_test_sends_a_saved_key_only_to_its_saved_address(tmp_path, monkeypatch):
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
+    monkeypatch.setenv("SOME_ENV_KEY", "sk-env-secret-5678")
+    from fastapi.testclient import TestClient
+    from snowlit import config, server
+    c = config.load()
+    c["providers"]["mine"] = {"type": "openai", "model": "m", "api_key": "sk-saved-secret-1234",
+                              "base_url": "https://api.example.org/v1"}
+    c["providers"]["env"] = {"type": "openai", "model": "m", "api_key": "env:SOME_ENV_KEY",
+                             "base_url": "https://api.example.org/v1"}
+    config.save(c)
+    server._state.clear()
+    seen = []
+
+    def handler(req):
+        seen.append(req)
+        return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"OK"}}]}\n\ndata: [DONE]\n\n',
+                              headers={"content-type": "text/event-stream"})
+    real = httpx.AsyncClient
+    monkeypatch.setattr(P.httpx, "AsyncClient", lambda **k: real(transport=httpx.MockTransport(handler)))
+    tc = TestClient(server.app, base_url="http://localhost")
+    st = tc.get("/api/settings").json()["providers"]
+
+    def test(name, **change):
+        tc.post("/api/providers/test", json={**st[name], **change, "_name": name})
+        return seen[-1]
+    assert test("mine").headers["authorization"] == "Bearer sk-saved-secret-1234"  # saved address: saved key
+    req = test("mine", base_url="https://other.example/v1")  # another address: no saved key
+    assert req.url.host == "other.example" and "authorization" not in req.headers
+    n = len(seen)  # another kind of service is another address too: no key, so nothing is sent
+    r = tc.post("/api/providers/test", json={**st["mine"], "type": "anthropic", "base_url": "", "_name": "mine"}).json()
+    assert r["ok"] is False and len(seen) == n
+    req = test("mine", base_url="https://other.example/v1", api_key="sk-typed-new-0000")  # a key typed for it
+    assert req.headers["authorization"] == "Bearer sk-typed-new-0000"
+    req = test("env", base_url="https://other.example/v1")  # a saved env: reference stays home too
+    assert "authorization" not in req.headers
+    assert test("env").headers["authorization"] == "Bearer sk-env-secret-5678"
+    server._state.clear()

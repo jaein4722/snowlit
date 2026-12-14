@@ -905,7 +905,8 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
             c["title"] = message.strip().splitlines()[0][:40] or c["title"]
         _save_chats(lib, pid, chats)
         return c
-    job = Job(provider, system, msgs, images=images, finish=fin, lock=f"{pid}:chat:{cid}", keep=lib, feature="chat")
+    job = Job(provider, system, msgs, images=images, finish=fin, lock=f"{pid}:chat:{cid}", keep=lib,
+              feature="chat")
     if is_bib_change_request(message):  # Layer 0: answer at once, no model call
         refused("chat")
         job.provider, job.canned, job.status = "snowlit", tr("guard.bibReadOnly"), []

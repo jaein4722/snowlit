@@ -40,7 +40,7 @@ around two jobs:
 ### Desktop app
 
 Download the file for your system. The app fetches new versions itself and asks before restarting into them
-(Settings → Updates).
+(Settings → General).
 
 - **macOS** (Apple silicon, macOS 14 or later): open [Snowlit-macos-arm64.dmg](https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-macos-arm64.dmg) and drag
   Snowlit to Applications. The app is notarized by Apple.
@@ -156,7 +156,7 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <name> (<team>)" \
 - Settings are stored outside the library, in the system's place for app settings (macOS
   `~/Library/Application Support/Snowlit`, Windows `%APPDATA%\Snowlit`, Linux `~/.config/snowlit`); API keys and
   sign-ins go to the system's secret store (Keychain, Credential Manager, Secret Service; a `secrets.json` readable
-  only by you where there is none). The token usage log (`usage.jsonl`, totals in Settings → AI) is kept there
+  only by you where there is none). The token usage log (`usage.jsonl`, totals in Settings → Token usage) is kept there
   too. None of it is synced. An older `~/.config/snowlit` is copied once and left as
   it was.
 - **AI never writes bibliographic data.** Requests to change it are refused before any model is called,

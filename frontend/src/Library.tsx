@@ -85,7 +85,7 @@ function venueLine(p: PaperSummary) {
   return v && p.year && !v.includes(p.year) ? `${v} ${p.year}` : v || p.year;
 }
 
-export default function Library({ onSettings }: { onSettings: () => void }) {
+export default function Library({ onSettings }: { onSettings: (section?: string) => void }) {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [papers, setPapers] = useState<PaperSummary[]>([]);
   const [sel, setSelRaw] = useState<Sel>(() => { try { return JSON.parse(sessionStorage.getItem("snowlit.sel") || "") } catch { return { kind: "all" } } });
@@ -125,7 +125,18 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
   const loadPapers = () => {
     const n = ++loadSeq.current;
     const v = view.current;
-    api.trash().then((ts) => setTrashCount(ts.length)).catch(() => {});
+    api.trash().then((ts) => {
+      setTrashCount(ts.length);
+      if (n !== loadSeq.current) return;  // an older answer may predate the last move to the trash
+      // The undo offers only papers still in the trash: restored or deleted ones (from the trash view, or
+      // another tab) drop out, and the notice goes once none is left.
+      const there = new Set(ts.map((p) => p.id));
+      setUndo((u) => {
+        if (!u) return u;
+        const keep = u.filter((p) => there.has(p.id));
+        return keep.length === u.length ? u : keep.length ? keep : null;
+      });
+    }).catch(() => {});
     const req = v.sel.kind === "trash" ? api.trash() : api.papers({ folder: v.curFolder, q: v.q, unfiled: v.sel.kind === "unfiled" });
     return req.then((ps) => { if (n === loadSeq.current) setPapers(ps); });
   };
@@ -330,7 +341,7 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
         <div className="side-foot">
           <span className={"dot " + conn} /> <span className="grow">{t(conn === "ok" ? "lib.connOk" : conn === "down" ? "lib.connDown" : "lib.connChecking")}</span>
           <button className="icon" title={t("reader.theme")} aria-label={t("reader.theme")} onClick={() => { setTheme(dark ? "light" : "dark"); setDark(!dark); }}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
-          <button className="icon" title={t("common.settings")} aria-label={t("common.settings")} onClick={onSettings}><SettingsIcon size={17} /></button>
+          <button className="icon" title={t("common.settings")} aria-label={t("common.settings")} onClick={() => onSettings()}><SettingsIcon size={17} /></button>
         </div>
       </aside>
 
@@ -373,7 +384,7 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
           </>}
         </div>
         {ai && !ai.ready && !firstRun && (
-          <div className="notice soft">{t("lib.aiMissing")} <button className="link" onClick={onSettings}>{t("lib.connectAI")}</button></div>
+          <div className="notice soft">{t("lib.aiMissing")} <button className="link" onClick={() => onSettings("ai")}>{t("lib.connectAI")}</button></div>
         )}
         {undo && !inTrash && (
           <div className="notice">{undo.length === 1
@@ -451,7 +462,7 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
               <li className={ai?.ready ? "done" : ""}>
                 <b>{t("lib.stepAI")}</b>
                 {ai?.ready ? <span className="ok">{t("lib.stepAIDone", { name: ai.name })}</span>
-                  : <><span>{t("lib.stepAIHint")}</span> <button onClick={onSettings}>{t("lib.connectAI")}</button></>}
+                  : <><span>{t("lib.stepAIHint")}</span> <button onClick={() => onSettings("ai")}>{t("lib.connectAI")}</button></>}
               </li>
               <li><b>{t("lib.stepImport")}</b><span>{t("lib.emptyHint")}</span></li>
               <li><b>{t("lib.stepWhere")}</b><span>{t("lib.stepWhereHint")} <code>{libPath}</code></span></li>
