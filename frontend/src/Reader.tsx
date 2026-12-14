@@ -447,7 +447,8 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: (se
       <div className="rcenter">
         <header className="rbar">
           <div className="rtitle" title={paper.title}>{paper.title || t("common.untitled")}
-            <small>{paper.authors.length > 3 ? t("common.etAl", { authors: paper.authors.slice(0, 3).join(", ") }) : paper.authors.join(", ")} · {paper.venue} {paper.venue?.includes(paper.year) ? "" : paper.year}</small></div>
+            <small>{[paper.authors.length > 3 ? t("common.etAl", { authors: paper.authors.slice(0, 3).join(", ") }) : paper.authors.join(", "),
+              [paper.venue, paper.venue?.includes(paper.year) ? "" : paper.year].filter(Boolean).join(" ")].filter(Boolean).join(" · ")}</small></div>
           <div className="rtools">
             {numPages > 0 && <>
               <span className="pager"><input aria-label={t("reader.pageInput")} value={page} onChange={(e) => { const n = +e.target.value; if (n >= 1 && n <= numPages) toPage(n); }} /> / {numPages}</span>
