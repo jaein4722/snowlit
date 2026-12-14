@@ -72,7 +72,8 @@ path in `git worktree list`), read it as well: it holds maintainer-only notes an
 
 - Commit often on your branch; local commits need no separate approval. One topic per commit; squash noisy
   intermediate commits before merging when practical.
-- Commits must be authored by the repository owner. **Never add AI attribution** — no `Co-Authored-By` lines
+- Commits that the owner or the owner's agents make here are authored by the repository owner; outside
+  contributors commit under their own name (CONTRIBUTING.md). **Never add AI attribution** — no `Co-Authored-By` lines
   for an AI, no "Generated with …" footers, no agent session links — to commits, PR titles or PR bodies.
 - Commit messages: one short subject line in the imperative ("Add trash for deleted papers"). Add a body
   of a line or two only when the reason is not obvious from the change; never a bullet list of what changed

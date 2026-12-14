@@ -228,8 +228,8 @@ your own computer.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what is next (desktop app, English UI, more platforms) and
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for building, testing and releasing. Issues and pull requests
-are welcome; please read [AGENTS.md](AGENTS.md) for the project's principles first. Release notes are in
-[CHANGELOG.md](CHANGELOG.md).
+are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says how to send one. Report security problems privately
+([SECURITY.md](SECURITY.md)). Release notes are in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

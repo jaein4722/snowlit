@@ -36,7 +36,8 @@ After changing anything in `frontend/src`, run `npm run build` and commit `backe
 
 GitHub Flow: one short-lived branch per change (`feat/`, `fix/`, `chore/`, `docs/`) from `origin/main`, a pull
 request into `main`, and a separate worktree per branch when work runs in parallel. Branch rules, the commit
-style and the pull request format are in [AGENTS.md](../AGENTS.md#development-strategy).
+style and the pull request format are in [AGENTS.md](../AGENTS.md#development-strategy); outside contributors
+start with [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Conventions in short
 
