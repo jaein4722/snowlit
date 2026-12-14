@@ -290,9 +290,10 @@ def _key_id(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()[:16] if value else ""
 
 
-async def list_models(conf: dict) -> dict:
+async def list_models(conf: dict, fresh: bool = False) -> dict:
     """{"models": [...], "source": "seed"|"discovered"|"api"|"none", "error": text or None} for a connection.
-    A failed lookup returns the seed (if any) with the error: "couldn't ask" is not "no models"."""
+    A failed lookup returns the seed (if any) with the error: "couldn't ask" is not "no models". fresh: ask the
+    provider again instead of answering from the last few minutes' list (the settings screen's refresh)."""
     s = spec(conf.get("type", ""))
     if not s:
         return {"models": [], "source": "none", "error": None}
@@ -302,7 +303,7 @@ async def list_models(conf: dict) -> dict:
         if not exe or not s.cli.discover:
             return _result(seed, "seed" if seed else "none")
         key = (s.kind, exe)
-        if (hit := _cached(key)) is not None:
+        if not fresh and (hit := _cached(key)) is not None:
             return hit
         found = await discover(s, exe)
         return _remember(key, _result(merge(seed, found), "discovered") if found else _result(seed, "seed"))
@@ -313,7 +314,7 @@ async def list_models(conf: dict) -> dict:
         default = "https://api.anthropic.com" if s.models_from == "anthropic" else "https://api.openai.com/v1"
         base = (conf.get("base_url") or default).rstrip("/")
         key = (s.kind, base, _key_id(key_value))
-        if (hit := _cached(key)) is not None:
+        if not fresh and (hit := _cached(key)) is not None:
             return hit
         try:
             found = await (_anthropic_models if s.models_from == "anthropic" else _openai_models)(base, key_value)
