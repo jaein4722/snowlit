@@ -429,17 +429,24 @@ class Library:
             return base
 
     def attach_pdf(self, pid: str, pdf: bytes) -> dict:
+        from .equations import retained_edits
         with self.locked(pid) as paper:
             d = self.pdir(pid)
             self.check_writable(d)
-            # Invalidate before replacement: interruption leaves either the old PDF or a clean new one.
-            for name in ("text", "references", "equations", "ai/equations", "ai/translate_blocks",
+            saved = self.read_blob(pid, "ai/equations")
+            edits = retained_edits(saved, d / "paper.pdf", pdf) if saved else []
+            atomic_write_bytes(d / "paper.pdf", pdf)
+            paper.revision += 1
+            for name in ("text", "references", "equations", "ai/translate_blocks",
                          "ai/translated_pdf", "ai/summary3", "ai/summary", "ai/highlights"):
                 self._blob_path(pid, name).unlink(missing_ok=True)
             for name in self.DERIVED_FILES:
                 self.derived_path(pid, name).unlink(missing_ok=True)
-            atomic_write_bytes(d / "paper.pdf", pdf)
-            paper.revision += 1
+            if saved is not None:
+                if not edits:
+                    self._blob_path(pid, "ai/equations").unlink(missing_ok=True)
+                elif edits != saved.get("items"):
+                    self.write_blob(pid, "ai/equations", {**saved, "items": edits})
             meta = self.get(pid)
             meta["has_pdf"] = True
             return self.save_meta(meta)

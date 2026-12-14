@@ -13,6 +13,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable
 
 from ..pdftext import TEXT_VERSION, extract_pages, page_blocks, page_count  # noqa: F401 (page_blocks: server)
 from ..paragraphs import page_paragraphs
+from ..equations import region_key
 from ..storage import Library
 from . import jev
 from .guard import BIB_RULE, is_bib_change_request, refused
@@ -321,16 +322,12 @@ def clean_latex(value: str) -> str:
     return text
 
 
-def _eq_key(page: int, rect: list[float]) -> str:
-    return f"{page}:" + ":".join(str(round(float(v) * 10000)) for v in rect)
-
-
 async def equation(lib, cfg, pid, image: bytes, page: int, rect: list[float] | None = None, force: bool = False):
     """LaTeX for a captured region. `rect` (x, y, w, h as page fractions) keys the cache: the same
     region costs nothing the second time. Keeps the last 60 per paper."""
     if not image or len(image) > 8 * 1024 * 1024 or image[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError(tr("eq.needPng"))
-    key = _eq_key(page, rect) if rect and len(rect) == 4 else None
+    key = region_key(page, rect) if rect and len(rect) == 4 else None
     pending = lib.pending(pid)
     store = lib.read_blob(pid, "ai/equations") or {"items": []}
     hit = next((it for it in store["items"] if it["key"] == key), None)
@@ -356,7 +353,7 @@ async def equation(lib, cfg, pid, image: bytes, page: int, rect: list[float] | N
 
 def save_equation(lib, pid, page: int, rect: list[float], latex: str) -> dict:
     """Keep the user's corrected LaTeX for that region."""
-    key = _eq_key(page, rect)
+    key = region_key(page, rect)
     item = {"key": key, "page": page, "latex": latex.strip()[:12000], "provider": "edited", "at": time.time()}
     _store_equation(lib, pid, item)
     return item
