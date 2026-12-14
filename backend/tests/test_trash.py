@@ -62,3 +62,18 @@ def test_trash_endpoints(tmp_path, monkeypatch):
     tc.delete(f"/api/trash/{pid}")
     assert tc.get("/api/trash").json() == [] and tc.get("/api/papers").json() == []
     server._state.clear()
+
+
+@pytest.mark.parametrize("marker", [None, "{", "{}", "[]", '{"at": null}', '{"at": "old"}', '{"at": false}'])
+def test_automatic_purge_requires_a_readable_timestamp(tmp_path, marker):
+    lib = Library(tmp_path)
+    pid = lib.create_paper({}, None)["id"]
+    lib.delete_paper(pid)
+    clock = tmp_path / "trash" / pid / "trashed.json"
+    if marker is None:
+        clock.unlink()
+    else:
+        clock.write_text(marker, encoding="utf-8")
+    assert lib.purge_trash() == 0
+    assert lib.trashed()[0]["id"] == pid
+    assert lib.purge_trash(pid) == 1

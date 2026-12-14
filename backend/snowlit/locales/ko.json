@@ -1,4 +1,10 @@
 {
+  "library.paperChanged": "요청을 처리하는 동안 논문이 변경되었습니다. 다시 시도하세요.",
+  "library.migrationFailed": "마이그레이션에 실패하여 라이브러리가 읽기 전용입니다({error}).",
+  "library.missingFile": "{file} 파일이 없어 라이브러리가 읽기 전용입니다.",
+  "library.invalidFile": "{file} 파일을 안전하게 읽을 수 없어 라이브러리가 읽기 전용입니다.",
+  "server.foreignOrigin": "이 웹사이트에서는 Snowlit을 변경할 수 없습니다.",
+  "server.contentType": "JSON 요청은 application/json으로, PDF 업로드는 multipart/form-data로 보내세요.",
   "library.newFolder": "새 폴더",
   "library.folderIntoItself": "폴더를 자기 하위로 옮길 수 없습니다.",
   "server.tokenRequired": "인증 토큰이 필요합니다.",

@@ -13,6 +13,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable
 
 from ..pdftext import TEXT_VERSION, extract_pages, page_blocks, page_count  # noqa: F401 (page_blocks: server)
 from ..paragraphs import page_paragraphs
+from ..equations import region_key
 from ..storage import Library
 from . import jev
 from .guard import BIB_RULE, is_bib_change_request, refused
@@ -28,15 +29,16 @@ def _lock(key: str) -> asyncio.Lock:
 
 
 def pages(lib: Library, pid: str) -> list[str]:
-    cached = lib.read_blob(pid, "text")
-    if cached and cached.get("pages") and cached.get("v") == TEXT_VERSION:
-        return cached["pages"]
-    p = lib.pdf_path(pid)
-    if not p.exists():
-        return cached["pages"] if cached and cached.get("pages") else []
-    pg = extract_pages(p)
-    lib.write_blob(pid, "text", {"pages": pg, "v": TEXT_VERSION, "at": time.time()})
-    return pg
+    with lib.locked(pid):
+        cached = lib.read_blob(pid, "text")
+        if cached and cached.get("pages") and cached.get("v") == TEXT_VERSION:
+            return cached["pages"]
+        p = lib.pdf_path(pid)
+        if not p.exists():
+            return cached["pages"] if cached and cached.get("pages") else []
+        pg = extract_pages(p)
+        lib.cache_blob(pid, "text", {"pages": pg, "v": TEXT_VERSION, "at": time.time()})
+        return pg
 
 
 # Picking pages when a paper is longer than the budget.
@@ -218,6 +220,7 @@ async def stream_job(cfg: dict, job: Job) -> AsyncIterator[dict]:
 
 
 def _cache_finish(lib: Library, pid: str, name: str):
+    @lib.pending(pid)
     def fin(text, prov):
         out = {"text": text, "provider": prov, "at": time.time()}
         lib.write_blob(pid, f"ai/{name}", out)
@@ -226,6 +229,7 @@ def _cache_finish(lib: Library, pid: str, name: str):
 
 
 def job_summary3(lib, cfg, pid) -> Job:
+    finish = _cache_finish(lib, pid, "summary3")
     return Job(_provider_for(cfg, "summary"), _sys(cfg), [Msg("user",
         "Write a 3-line summary so a researcher can decide whether to keep reading. Exactly three bullet "
         "lines starting with '- ', one sentence each:\n"
@@ -233,10 +237,11 @@ def job_summary3(lib, cfg, pid) -> Job:
         "headline number if the paper gives one).\n"
         "If this is a survey/review or a purely theoretical paper, adapt the three lines to that kind of "
         "paper (e.g. scope / organizing framework / main takeaway). No preamble.\n\n" + paper_context(lib, pid))],
-        finish=_cache_finish(lib, pid, "summary3"), lock=f"{pid}:summary3")
+        finish=finish, lock=f"{pid}:summary3")
 
 
 def job_summary(lib, cfg, pid) -> Job:
+    finish = _cache_finish(lib, pid, "summary")
     return Job(_provider_for(cfg, "summary"), _sys(cfg), [Msg("user",
         "Write a structured summary of this paper in Markdown with these sections, as ### headings written in "
         f"{_lang(cfg)}: Problem / Key idea / Method / Experiments and results / Limitations / Contributions.\n"
@@ -244,7 +249,7 @@ def job_summary(lib, cfg, pid) -> Job:
         "explain the pipeline step by step and define important symbols. Under Experiments and results, name datasets, "
         "baselines and the main numbers, and point to where they are shown (e.g. 'Table 2', 'Fig. 4', "
         "'§4.2') together with the page [p.N]. Be concrete and concise; skip filler.\n\n" + paper_context(lib, pid))],
-        max_tokens=6000, finish=_cache_finish(lib, pid, "summary"), lock=f"{pid}:summary")
+        max_tokens=6000, finish=finish, lock=f"{pid}:summary")
 
 
 async def cached_or_run(lib, cfg, pid, name: str, force: bool, make_job) -> dict:
@@ -317,21 +322,17 @@ def clean_latex(value: str) -> str:
     return text
 
 
-def _eq_key(page: int, rect: list[float]) -> str:
-    return f"{page}:" + ":".join(str(round(float(v) * 10000)) for v in rect)
-
-
 async def equation(lib, cfg, pid, image: bytes, page: int, rect: list[float] | None = None, force: bool = False):
     """LaTeX for a captured region. `rect` (x, y, w, h as page fractions) keys the cache: the same
     region costs nothing the second time. Keeps the last 60 per paper."""
     if not image or len(image) > 8 * 1024 * 1024 or image[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError(tr("eq.needPng"))
-    key = _eq_key(page, rect) if rect and len(rect) == 4 else None
+    key = region_key(page, rect) if rect and len(rect) == 4 else None
+    pending = lib.pending(pid)
     store = lib.read_blob(pid, "ai/equations") or {"items": []}
-    if key and not force:
-        hit = next((it for it in store["items"] if it["key"] == key), None)
-        if hit:
-            return {**hit, "cached": True}
+    hit = next((it for it in store["items"] if it["key"] == key), None)
+    if hit and not force:
+        return {**hit, "cached": True}
     job = Job(_provider_for(cfg, "equation"), EQUATION_SYS, [Msg("user", "Transcribe this equation.")],
               images=[image], max_tokens=2000)
     out = await run_job(cfg, job)
@@ -341,19 +342,28 @@ async def equation(lib, cfg, pid, image: bytes, page: int, rect: list[float] | N
     item = {"key": key, "page": page, "latex": latex, "provider": out.get("provider") if isinstance(out, dict) else "",
             "at": time.time()}
     if key:
-        store["items"] = ([it for it in store["items"] if it["key"] != key] + [item])[-60:]
-        lib.write_blob(pid, "ai/equations", store)
+        with pending:
+            latest = lib.read_blob(pid, "ai/equations", {"items": []})
+            edited = next((it for it in latest["items"] if it["key"] == key and it.get("provider") == "edited"), None)
+            if edited and edited != hit:
+                return {**edited, "cached": True}
+            _store_equation(lib, pid, item)
     return {**item, "cached": False}
 
 
 def save_equation(lib, pid, page: int, rect: list[float], latex: str) -> dict:
     """Keep the user's corrected LaTeX for that region."""
-    key = _eq_key(page, rect)
-    store = lib.read_blob(pid, "ai/equations") or {"items": []}
+    key = region_key(page, rect)
     item = {"key": key, "page": page, "latex": latex.strip()[:12000], "provider": "edited", "at": time.time()}
-    store["items"] = ([it for it in store["items"] if it["key"] != key] + [item])[-60:]
-    lib.write_blob(pid, "ai/equations", store)
+    _store_equation(lib, pid, item)
     return item
+
+
+def _store_equation(lib, pid, item):
+    with lib.locked(pid):
+        store = lib.read_blob(pid, "ai/equations") or {"items": []}
+        store["items"] = ([it for it in store["items"] if it["key"] != item["key"]] + [item])[-60:]
+        lib.write_blob(pid, "ai/equations", store)
 
 
 TERM_MODES = ("natural", "english")
@@ -500,14 +510,16 @@ def cached_blocks(lib, pid, page: int, cfg=None) -> dict | None:
 
 def store_empty_page(lib, pid, page: int, cfg=None) -> dict:
     """A page without text paragraphs (a full-page figure, a blank page) is done without asking the AI."""
-    store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
-    store[str(page)] = {"items": {}, "raw": {}, "bad": [], "src": {}, "provider": "", "at": time.time(),
-                        "v": BLOCKS_VERSION, "style": translation_style(cfg or {})}
-    lib.write_blob(pid, "ai/translate_blocks", store)
-    return {"page": page, "blocks": [], **store[str(page)]}
+    with lib.locked(pid):
+        store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
+        store[str(page)] = {"items": {}, "raw": {}, "bad": [], "src": {}, "provider": "", "at": time.time(),
+                            "v": BLOCKS_VERSION, "style": translation_style(cfg or {})}
+        lib.write_blob(pid, "ai/translate_blocks", store)
+        return {"page": page, "blocks": [], **store[str(page)]}
 
 
 def job_translate_blocks(lib, cfg, pid, page: int) -> Job:
+    pending = lib.pending(pid)
     paras, _w, _h = page_paragraphs(lib.pdf_path(pid), page)
     if not paras:
         raise ValueError(tr("ai.noParagraphs", page=page))
@@ -523,6 +535,7 @@ def job_translate_blocks(lib, cfg, pid, page: int) -> Job:
               "- Keep citation numbers, figure/table/equation numbers, model and dataset names, abbreviations and "
               "symbols exactly as written.\n\n" + listing)
 
+    @pending
     def fin(text, prov):
         src = {p["id"]: p["marked"] for p in paras}
         raw = {k: _repair(src[k], _fix_bold(v)) for k, v in _parse_blocks(text, set(src)).items()}
@@ -549,19 +562,20 @@ def translation_status(lib, pid, cfg=None) -> dict:
 def export_translation(lib, pid, cfg=None) -> dict:
     """Write the translated pages into translation.md in the paper's folder: plain Markdown, one section per
     page, readable without Snowlit."""
-    store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
-    meta = lib.get(pid)
-    out = [f"# {meta.get('title') or pid}", ""]
-    for n in sorted(int(k) for k, c in store.items() if _current(c, cfg or {})):
-        c = page_translation(lib, pid, n, cfg)
-        if not c:
-            continue
-        blocks = page_blocks(lib.pdf_path(pid), n)
-        out += [f"## [p.{n}]", ""]
-        out += [c["items"][b["id"]] + "\n" for b in blocks if c["items"].get(b["id"])]
-    text = "\n".join(out).rstrip() + "\n"
-    lib.write_text(pid, "translation.md", text)
-    return translation_status(lib, pid, cfg)
+    with lib.locked(pid):
+        store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
+        meta = lib.get(pid)
+        out = [f"# {meta.get('title') or pid}", ""]
+        for n in sorted(int(k) for k, c in store.items() if _current(c, cfg or {})):
+            c = page_translation(lib, pid, n, cfg)
+            if not c:
+                continue
+            blocks = page_blocks(lib.pdf_path(pid), n)
+            out += [f"## [p.{n}]", ""]
+            out += [c["items"][b["id"]] + "\n" for b in blocks if c["items"].get(b["id"])]
+        text = "\n".join(out).rstrip() + "\n"
+        lib.write_text(pid, "translation.md", text)
+        return translation_status(lib, pid, cfg)
 
 
 # ---- the translated PDF: the paper itself with each translated paragraph set into the page (tr_pdf.py)
@@ -574,44 +588,48 @@ def translated_pdf(lib, cfg, pid):
     to date nothing is read but the two small JSON records (the reader asks for it after every translated page)."""
     import pymupdf
     from .. import tr_pdf
-    style = translation_style(cfg)
-    cache = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
-    want = {int(k): c["at"] for k, c in cache.items() if _current(c, cfg) and c.get("raw")}
-    meta = lib.read_blob(pid, "ai/translated_pdf", {}) or {}
-    built = {int(k): v for k, v in (meta.get("pages") or {}).items()}
-    path = lib.derived_path(pid, "translation.pdf")
-    fresh = (meta.get("v") == TR_PDF_VERSION and meta.get("style") == style and path.exists()
-             and all(want.get(n) == at for n, at in built.items()))
-    if fresh and set(want) <= set(built):
-        return path, meta
-    if not fresh:
-        built, kept = {}, {}
-    else:
-        kept = dict(meta.get("kept") or {})
-    doc = pymupdf.open(path if fresh else lib.pdf_path(pid))
-    changed = not fresh
-    for n in sorted(set(want) - set(built)):
-        paras, _w, _h = page_paragraphs(lib.pdf_path(pid), n)        # once per page, for both steps
-        c = page_translation(lib, pid, n, cfg, paras)
-        if not c or not c.get("raw"):
-            continue                    # the page's paragraphs were found differently since: translated again later
-        res = tr_pdf.set_page(doc, n - 1, paras, {k: v for k, v in c["raw"].items() if k not in (c.get("bad") or [])})
-        built[n] = c["at"]
-        kept[str(n)] = res["kept"] + [b for b in c.get("bad") or [] if b not in res["kept"]]
-        changed = True
-    if not changed:
-        return path, meta
-    doc.subset_fonts()
-    # garbage=1 drops what the pages no longer use; deduplicating objects (garbage=3) took seconds per paper and
-    # made the file no smaller
-    lib.write_bytes(pid, "translation.pdf", doc.tobytes(garbage=1, deflate=True))
-    meta = {"v": TR_PDF_VERSION, "style": style, "pages": {str(k): v for k, v in built.items()}, "kept": kept}
-    lib.write_blob(pid, "ai/translated_pdf", meta)
-    return path, meta
+    with lib.locked(pid):
+        style = translation_style(cfg)
+        cache = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
+        want = {int(k): c["at"] for k, c in cache.items() if _current(c, cfg) and c.get("raw")}
+        meta = lib.read_blob(pid, "ai/translated_pdf", {}) or {}
+        built = {int(k): v for k, v in (meta.get("pages") or {}).items()}
+        path = lib.derived_path(pid, "translation.pdf")
+        fresh = (meta.get("v") == TR_PDF_VERSION and meta.get("style") == style and path.exists()
+                 and all(want.get(n) == at for n, at in built.items()))
+        if fresh and set(want) <= set(built):
+            return path, meta
+        if not fresh:
+            built, kept = {}, {}
+        else:
+            kept = dict(meta.get("kept") or {})
+        with pymupdf.open(path if fresh else lib.pdf_path(pid)) as doc:
+            changed = not fresh
+            for n in sorted(set(want) - set(built)):
+                paras, _w, _h = page_paragraphs(lib.pdf_path(pid), n)        # once per page, for both steps
+                c = page_translation(lib, pid, n, cfg, paras)
+                if not c or not c.get("raw"):
+                    continue                    # the page's paragraphs were found differently since: translated again later
+                res = tr_pdf.set_page(doc, n - 1, paras, {k: v for k, v in c["raw"].items() if k not in (c.get("bad") or [])})
+                built[n] = c["at"]
+                kept[str(n)] = res["kept"] + [b for b in c.get("bad") or [] if b not in res["kept"]]
+                changed = True
+            if not changed:
+                return path, meta
+            doc.subset_fonts()
+            # garbage=1 drops what the pages no longer use; deduplicating objects (garbage=3) took seconds per paper and
+            # made the file no smaller
+            pdf = doc.tobytes(garbage=1, deflate=True)
+        meta = {"v": TR_PDF_VERSION, "style": style, "pages": {str(k): v for k, v in built.items()}, "kept": kept}
+        if lib.cache_derived_file(pid, "translation.pdf", pdf, "ai/translated_pdf", meta):
+            return path, meta
+        return pdf, meta
 
 
 # ---- selection translations are kept as notes on the paper (shown in the margin and in the panel)
 def job_translate_note(lib, cfg, pid, text: str, page: int | None) -> Job:
+    pending = lib.pending(pid)
+    @pending
     def fin(out, prov):
         notes = lib.read_blob(pid, "ai/translation_notes", {"items": []}) or {"items": []}
         note = {"id": "t_" + uuid.uuid4().hex[:8], "source": text, "page": page, "text": out, "provider": prov, "at": time.time()}
@@ -622,15 +640,17 @@ def job_translate_note(lib, cfg, pid, text: str, page: int | None) -> Job:
 
 
 def delete_translation_note(lib, pid, nid: str) -> None:
-    notes = lib.read_blob(pid, "ai/translation_notes", {"items": []}) or {"items": []}
-    notes["items"] = [n for n in notes["items"] if n.get("id") != nid]
-    lib.write_blob(pid, "ai/translation_notes", notes)
+    with lib.locked(pid):
+        notes = lib.read_blob(pid, "ai/translation_notes", {"items": []}) or {"items": []}
+        notes["items"] = [n for n in notes["items"] if n.get("id") != nid]
+        lib.write_blob(pid, "ai/translation_notes", notes)
 
 
 HL_CATS = ["contribution", "method", "result", "limitation"]
 
 
 def job_highlights(lib, cfg, pid) -> Job:
+    pending = lib.pending(pid)
     sys = ("You select key sentences from research papers. Respond with JSON only, shaped like "
            '{"highlights": [{"text": "...", "category": "contribution|method|result|limitation", "page": 3}]}.')
     prompt = ("Pick 8-14 sentences a researcher should not miss: main contributions, the core method, "
@@ -638,6 +658,7 @@ def job_highlights(lib, cfg, pid) -> Job:
               "text below (same words and order; you may drop a trailing citation). Prefer sentences "
               "under 40 words. Include the page number from the [p.N] markers.\n\n" + paper_context(lib, pid))
 
+    @pending
     def fin(text, prov):
         out = {"items": _anchor(_parse_highlights(text), pages(lib, pid)), "provider": prov, "at": time.time()}
         lib.write_blob(pid, "ai/highlights", out)
@@ -699,19 +720,22 @@ def _save_chats(lib, pid, chats):
 
 
 def new_chat(lib, pid, title=None):
-    chats = list_chats(lib, pid)
-    c = {"id": "c_" + uuid.uuid4().hex[:8], "title": title or tr("chat.newTitle"), "messages": [], "created_at": time.time()}
-    chats.insert(0, c)
-    _save_chats(lib, pid, chats)
-    return c
+    with lib.locked(pid):
+        chats = list_chats(lib, pid)
+        c = {"id": "c_" + uuid.uuid4().hex[:8], "title": title or tr("chat.newTitle"), "messages": [], "created_at": time.time()}
+        chats.insert(0, c)
+        _save_chats(lib, pid, chats)
+        return c
 
 
 def delete_chat(lib, pid, cid):
-    _save_chats(lib, pid, [c for c in list_chats(lib, pid) if c["id"] != cid])
+    with lib.locked(pid):
+        _save_chats(lib, pid, [c for c in list_chats(lib, pid) if c["id"] != cid])
 
 
 async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | None = None,
                    quote: str = "", page: int | None = None) -> Job:
+    pending = lib.pending(pid)
     if not any(c["id"] == cid for c in list_chats(lib, pid)):
         raise KeyError(cid)
     meta = lib.get(pid)
@@ -733,6 +757,7 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
         lib, pid, query=f"{quote}\n{message}" if quote else message, page=page)
     msgs = history + [Msg("user", user_text + ("\n\n(See the attached image of a region from the paper.)" if images else ""))]
 
+    @pending
     def fin(answer, prov):
         chats = list_chats(lib, pid)
         c = next(x for x in chats if x["id"] == cid)

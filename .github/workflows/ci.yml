@@ -158,7 +158,7 @@ jobs:
           elif [ "$RUNNER_OS" = Windows ]; then
             python desktop/scripts/smoke_app.py "$APP" --screenshot shot-windows.png
             python desktop/scripts/release_files.py portable  # the portable zip, unpacked elsewhere, runs too
-            mkdir -p "$RUNNER_TEMP/portable" && unzip -q $BUNDLE/portable/*.zip -d "$RUNNER_TEMP/portable"
+            mkdir -p "$RUNNER_TEMP/portable" && python -m zipfile -e "$BUNDLE"/portable/*.zip "$RUNNER_TEMP/portable"
             python desktop/scripts/smoke_app.py "$RUNNER_TEMP/portable/Snowlit/snowlit-desktop.exe" --offline --screenshot shot-windows-portable.png
           else
             python desktop/scripts/smoke_app.py "$APP"  # no screen capture permission on the macOS runner

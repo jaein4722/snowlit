@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import hmac
 import os
+import re
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -21,7 +22,7 @@ from .ai import features as ai
 from .ai import chatgpt
 from .ai.providers import Msg, ProviderError, make_provider, preview
 from .bib.bibtex import parse_entry
-from .storage import Library
+from .storage import Library, LibraryReadOnly
 from . import i18n
 from .i18n import t as tr
 
@@ -44,38 +45,51 @@ class Shown(JSONResponse):
 
 
 app = FastAPI(title="Snowlit", version=_version(), default_response_class=Shown)
+LOCAL_ORIGIN = r"(?:chrome-extension://[a-p]{32}|moz-extension://[0-9a-fA-F-]+|https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?)"
 app.add_middleware(
     CORSMiddleware,
-    allow_origin_regex=r"^(chrome-extension://[a-p]{32}|moz-extension://[0-9a-f\-]+|https?://(localhost|127\.0\.0\.1)(:\d+)?)$",
+    allow_origin_regex=LOCAL_ORIGIN,
     allow_methods=["*"], allow_headers=["*"],
 )
 
 _state: dict = {}
+_state_lock = threading.RLock()
 
 
 def cfg() -> dict:
-    if "cfg" not in _state:
-        _state["cfg"] = config.load()
-    return _state["cfg"]
+    with _state_lock:
+        if "cfg" not in _state:
+            _state["cfg"] = config.runtime(config.load_stored(), **_state.get("overrides", {}))
+        return _state["cfg"]
 
 
 def lib() -> Library:
-    root = cfg()["library_dir"]
-    if _state.get("lib_root") != root:
-        _state["lib"] = Library(root)
-        _state["lib_root"] = root
-        from .bib import bib_store
-        bib_store.READ_ONLY = bool(cfg().get("bib_readonly_files", True))
-        bib_store.migrate(_state["lib"])  # bibliographic data out of meta.json (backed up first; once)
+    from .bib import bib_store
+    with _state_lock:
+        c = cfg()
+        root = c["library_dir"]
+        if _state.get("lib_root") == root and not _state["lib"].read_only:
+            return _state["lib"]
+        candidate = Library(root)
+        candidate.bib_readonly_files = bool(c.get("bib_readonly_files", True))
+        if candidate.read_only:
+            return candidate  # an incomplete sync may be repaired by the next request
         try:
-            _state["lib"].purge_trash()  # papers trashed more than 30 days ago
-        except Exception:
+            bib_store.migrate(candidate)
+        except Exception as exc:
+            candidate.read_only_reason = tr("library.migrationFailed", error=exc)
+            return candidate
+        # Maintenance is best effort. A busy file must not take the reader offline.
+        try:
+            candidate.purge_trash()
+        except (OSError, ValueError):
             pass
-        try:  # stored entries follow the current renderer and settings (keys unchanged)
-            service.rerender_all(_state["lib"], cfg())
-        except Exception:
+        try:
+            service.rerender_all(candidate, c)
+        except (OSError, ValueError):
             pass
-    return _state["lib"]
+        _state.update(lib=candidate, lib_root=root)
+        return candidate
 
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "::1"}
@@ -88,6 +102,17 @@ async def guard(request: Request, call_next):
                       or i18n.pick(request.headers.get("accept-language")) or "ko")
     path = request.url.path
     if path.startswith("/api") and request.method != "OPTIONS":
+        if request.method != "GET":
+            origin = request.headers.get("origin")
+            own = f"{request.url.scheme}://{request.url.netloc}"
+            if origin is not None and origin != own and not re.fullmatch(LOCAL_ORIGIN, origin):
+                return JSONResponse({"detail": tr("server.foreignOrigin")}, status_code=403)
+            media = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+            has_body = request.headers.get("content-length", "0") != "0" or "transfer-encoding" in request.headers
+            upload = request.method == "POST" and (path == "/api/import/upload"
+                        or re.fullmatch(r"/api/papers/[^/]+/pdf", path))
+            if (media or has_body) and media != "application/json" and not (upload and media == "multipart/form-data"):
+                return JSONResponse({"detail": tr("server.contentType")}, status_code=415)
         token = cfg()["server"].get("token") or ""
         if token:
             got = (request.headers.get("x-snowlit-token") or request.headers.get("x-folio-token")  # pre-rename extension
@@ -103,7 +128,19 @@ async def guard(request: Request, call_next):
     return await call_next(request)
 
 
+@app.exception_handler(KeyError)
+async def missing_item(request, exc):
+    return JSONResponse({"detail": tr("server.notFound")}, status_code=404)
+
+
+@app.exception_handler(LibraryReadOnly)
+async def library_read_only(request, exc):
+    return JSONResponse({"detail": str(exc)}, status_code=409)
+
+
 def _err(e: Exception):
+    if isinstance(e, LibraryReadOnly):
+        raise e
     if isinstance(e, KeyError):
         raise HTTPException(404, tr("server.notFound"))
     if isinstance(e, (ValueError, ProviderError)):
@@ -114,7 +151,9 @@ def _err(e: Exception):
 # ---------------- health / settings ----------------
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version": app.version, "library": str(lib().root)}
+    library = lib()
+    return {"ok": True, "version": app.version, "library": str(library.root),
+            "read_only": library.read_only, "read_only_reason": library.read_only_reason}
 
 
 @app.get("/api/settings")
@@ -127,10 +166,23 @@ async def put_settings(request: Request):
     upd = await request.json()
     old = cfg()
     new = config.apply_update(old, upd)
-    config.save(new)
+    overrides = _state.get("overrides", {})
+    config.save(new, **overrides)
+    new = config.runtime(new, **overrides)
     _state["cfg"] = new
-    if any(new.get(k) != old.get(k) for k in service.STYLE_KEYS):
-        service.rerender_all(lib(), new)  # generated entries follow the field settings
+    style = any(new.get(k) != old.get(k) for k in service.STYLE_KEYS)
+    mode = new.get("bib_readonly_files") != old.get("bib_readonly_files")
+    if style or mode:
+        library = lib()
+        try:
+            library.check_writable()
+            if mode:
+                from .bib import bib_store
+                bib_store.set_readonly_files(library, bool(new["bib_readonly_files"]))
+            if style:
+                service.rerender_all(library, new)
+        except LibraryReadOnly:
+            pass  # per-machine settings were saved; a newer library cannot be re-rendered
     return config.masked(new)
 
 
@@ -214,18 +266,19 @@ def get_paper(pid: str):
 async def patch_paper(pid: str, request: Request):
     body = await request.json()
     L = lib()
-    try:
-        meta = L.get(pid)
-    except Exception as e:
-        _err(e)
-    for k in ("folders", "tags", "title", "authors", "year"):
-        if k in body:
-            meta[k] = body[k]
-    L.save_meta(meta)
-    if "arxiv_id" in body or "doi" in body:  # identifiers are bibliographic data: through bib_store only
-        from .bib import bib_store
-        bib_store.set_identifiers(L, meta, arxiv_id=body.get("arxiv_id"), doi=body.get("doi"))
-    return meta
+    with L.locked(pid):
+        try:
+            meta = L.get(pid)
+        except Exception as e:
+            _err(e)
+        for k in ("folders", "tags", "title", "authors", "year"):
+            if k in body:
+                meta[k] = body[k]
+        L.save_meta(meta)
+        if "arxiv_id" in body or "doi" in body:  # identifiers are bibliographic data: through bib_store only
+            from .bib import bib_store
+            bib_store.set_identifiers(L, meta, arxiv_id=body.get("arxiv_id"), doi=body.get("doi"))
+        return meta
 
 
 @app.delete("/api/papers/{pid}")
@@ -246,7 +299,8 @@ def trash_list():
 @app.post("/api/trash/{pid}/restore")
 def trash_restore(pid: str):
     try:
-        return _summary(lib().restore_paper(pid))
+        meta = lib().restore_paper(pid)
+        return _summary(meta) | ({"key_renamed": meta["key_renamed"]} if "key_renamed" in meta else {})
     except Exception as e:
         _err(e)
 
@@ -276,7 +330,10 @@ async def attach_pdf(pid: str, file: UploadFile = File(...)):
     data = await file.read()
     if data[:4] != b"%PDF":
         raise HTTPException(400, tr("import.notPdf"))
-    return lib().attach_pdf(pid, data)
+    try:
+        return lib().attach_pdf(pid, data)
+    except Exception as e:
+        _err(e)
 
 
 # ---------------- import ----------------
@@ -328,21 +385,23 @@ class FieldIn(BaseModel):
 @app.put("/api/papers/{pid}/bib/field")
 def bib_field(pid: str, body: FieldIn):
     """The user corrects one field of a fetched entry (kept apart from the record, survives re-lookups)."""
-    L = lib()
+    L, C = lib(), cfg()
     try:
-        meta = service.apply_edit(L, cfg(), L.get(pid), service.UserEdit(body.field, body.value))
-        return L.save_meta(meta)
+        with L.locked(pid):
+            meta = service.apply_edit(L, C, L.get(pid), service.UserEdit(body.field, body.value))
+            return L.save_meta(meta)
     except Exception as e:
         _err(e)
 
 
 @app.put("/api/papers/{pid}/bib")
 def bib_put(pid: str, body: BibIn):
-    L = lib()
+    L, C = lib(), cfg()
     try:
-        meta = L.get(pid)
-        meta = service.apply_paste(L, cfg(), meta, service.UserPaste(body.raw, body.use_raw_key))
-        return L.save_meta(meta)
+        with L.locked(pid):
+            meta = L.get(pid)
+            meta = service.apply_paste(L, C, meta, service.UserPaste(body.raw, body.use_raw_key))
+            return L.save_meta(meta)
     except Exception as e:
         _err(e)
 
@@ -441,18 +500,16 @@ def translation_status(pid: str):
         _err(e)
 
 
-_tr_locks: dict[str, threading.Lock] = {}
-
-
 @app.get("/api/papers/{pid}/translated.pdf")
 def translated_pdf(pid: str):
     """The paper with its translated pages set in (built on demand from the cached paragraph translations)."""
     L = lib()
     try:
         L.get(pid)
-        with _tr_locks.setdefault(pid, threading.Lock()):
-            path, _meta = ai.translated_pdf(L, cfg(), pid)
-        return FileResponse(path, media_type="application/pdf", headers={"Cache-Control": "no-cache"})
+        result, _meta = ai.translated_pdf(L, cfg(), pid)
+        if isinstance(result, bytes):
+            return Response(result, media_type="application/pdf", headers={"Cache-Control": "no-cache"})
+        return FileResponse(result, media_type="application/pdf", headers={"Cache-Control": "no-cache"})
     except Exception as e:
         _err(e)
 
@@ -821,11 +878,9 @@ def main():
     ap.add_argument("--token", help="require this token (use when exposing the server)")
     ap.add_argument("--no-browser", action="store_true", help="don't open the browser")
     a = ap.parse_args()
+    _state["overrides"] = {"library": a.library, "token": a.token}
+    _state.pop("cfg", None)
     c = cfg()
-    if a.library:
-        c["library_dir"] = a.library
-    if a.token:
-        c["server"]["token"] = a.token
     host = a.host or c["server"]["host"]
     if host not in ("127.0.0.1", "localhost") and not c["server"].get("token"):
         raise SystemExit(tr("server.hostNeedsToken"))

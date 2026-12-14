@@ -20,11 +20,10 @@ There is no function here that takes AI output.
 """
 from __future__ import annotations
 
-import os
 import re
 import shutil
-import stat
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -83,22 +82,61 @@ class UserPaste:
 # Read-only file mode is a bonus, not a guarantee (detection is): it stops editors that write in place.
 # Every OS: clear it right before Snowlit replaces the file, set it after, and never fail on either step.
 # Off with "bib_readonly_files": false (e.g. if a sync client cannot update read-only files).
-READ_ONLY = True
+def _mode(path: Path, read_only: bool) -> None:
+    try:
+        path.chmod(0o444 if read_only else 0o600)
+    except OSError:
+        pass
+
+
+def set_readonly_files(lib: Library, enabled: bool) -> None:
+    """Apply the user's permission preference to existing files and subsequent writes."""
+    lib.bib_readonly_files = enabled
+    for area in ("papers", "trash"):
+        for directory in lib.paper_dirs(area):
+            with lib.locked(directory.name):
+                if directory.exists():
+                    lib.check_writable(directory)
+                    for name in (BIB_FILE, ID_FILE):
+                        _mode(directory / name, enabled)
+
+
+def missing_meta(lib: Library, directory: Path):
+    path = directory / "meta.json"
+    if not path.exists() and any((directory / f).is_file() for f in (BIB_FILE, ID_FILE)):
+        return tr("library.missingFile", file=path.relative_to(lib.root))
+    return None
+
+
+def version_problem(lib: Library, directory: Path, *, creating: bool = False):
+    """Check the complete pair before any file is changed, including on a synced or trashed paper."""
+    paths = [directory / BIB_FILE, directory / ID_FILE]
+    for path in paths:
+        if not path.exists():
+            # A v1 migration can resume a partial pair while its original entry is still in meta.json.
+            partial = any(other.exists() for other in paths)
+            legacy = (read_json(directory / "meta.json") or {}).get("bib") or {}
+            if not creating and (lib.format >= FORMAT or (partial and "raw" not in legacy)):
+                return tr("library.missingFile", file=path.relative_to(lib.root))
+            continue
+        data = read_json(path)
+        version = data.get("version", 1) if isinstance(data, dict) else None
+        if type(version) is not int or version > VERSION:
+            return tr("library.newerFormat", format=f"{path.relative_to(lib.root)} ({version})")
+    return None
 
 
 def _write(path: Path, data: dict, lib: Library) -> None:
     lib.check_writable()
+    if read_json(path) == data:
+        return
     if path.exists():
-        try:
-            os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)  # Windows refuses to replace a read-only file
-        except OSError:
-            pass
-    atomic_write_json(path, data)
-    if READ_ONLY:
-        try:
-            os.chmod(path, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
-        except OSError:
-            pass
+        _mode(path, False)  # Windows refuses to replace a read-only file
+    try:
+        atomic_write_json(path, data, mkdir=False)
+    finally:
+        if lib.bib_readonly_files:
+            _mode(path, True)
 
 
 def read_core(lib: Library, pid: str) -> dict | None:
@@ -109,14 +147,24 @@ def read_identity(lib: Library, pid: str) -> dict:
     return read_json(lib.pdir(pid) / ID_FILE) or {}
 
 
-def _store(lib: Library, meta: dict) -> dict:
+@contextmanager
+def _current_entry(lib: Library, meta: dict):
+    """Refresh the caller's paper in place and hold it through a bibliographic change."""
+    with lib.locked(meta["id"]):
+        meta.update(lib.get(meta["id"]))
+        yield
+
+
+def _store(lib: Library, meta: dict, directory: Path | None = None, *, creating: bool = False) -> dict:
+    directory = directory or lib.pdir(meta["id"])
+    lib.check_writable(directory, creating=creating)
     b = meta.get("bib") or {}
     core = {"_notice": NOTICE, "version": VERSION} | {k: b.get(k) for k in CORE if k in b}
     record = b.get("record") or {}
     identity = {"_notice": NOTICE, "version": VERSION, "arxiv_id": meta.get("arxiv_id", ""), "doi": meta.get("doi", ""),
                 "dblp_key": record.get("dblp_key", ""), "key": b.get("key", "")}
-    _write(lib.pdir(meta["id"]) / BIB_FILE, core, lib)
-    _write(lib.pdir(meta["id"]) / ID_FILE, identity, lib)
+    _write(directory / BIB_FILE, core, lib)
+    _write(directory / ID_FILE, identity, lib)
     lib.forget(meta["id"])
     return meta
 
@@ -158,15 +206,31 @@ def render_entry_full(cfg: dict, meta: dict, preset: str | None = None) -> tuple
     return set_key(raw, b.get("key") or "snowlit"), warn
 
 
+def entry_key(bib: dict) -> str:
+    if not isinstance(bib, dict):
+        return ""
+    if bib.get("key"):
+        return bib["key"]
+    entry = parse_entry(bib["raw"]) if bib.get("raw") else None
+    return entry.key if entry else ""
+
+
 def unique_key(lib: Library, key: str, pid: str) -> str:
-    taken = {(parse_entry(p["bib"]["raw"]).key if p.get("bib", {}).get("raw") and parse_entry(p["bib"]["raw"]) else "")
-             for p in lib.papers() if p["id"] != pid}
-    if key not in taken:
-        return key
-    for suf in "bcdefghijklmnopqrstuvwxyz":
-        if key + suf not in taken:
-            return key + suf
-    return key + pid[-4:]
+    with lib.key_lock:
+        taken = set()
+        for area in ("papers", "trash"):
+            for d in lib.paper_dirs(area):
+                if d.name != pid:
+                    taken.add(entry_key(read_json(d / BIB_FILE) or {}))
+        if key not in taken:
+            return key
+        for suffix in "bcdefghijklmnopqrstuvwxyz":
+            if key + suffix not in taken:
+                return key + suffix
+        suffix = 2
+        while f"{key}{suffix}" in taken:
+            suffix += 1
+        return f"{key}{suffix}"
 
 
 REQUIRED = {
@@ -191,7 +255,8 @@ def validate_entry(e) -> None:
 
 # ---------------- the allowed operations ----------------
 def _apply(lib: Library, cfg: dict, meta: dict, raw: str, status: str, source_url: str = "",
-           is_preprint: bool = False, key_from_raw: bool = False, record: dict | None = None) -> dict:
+           is_preprint: bool = False, key_from_raw: bool = False, record: dict | None = None,
+           details: dict | None = None) -> dict:
     """Store an entry (rendered from `record`, or pasted) and refresh display fields.
 
     Citation-key policy (protects existing LaTeX manuscripts):
@@ -247,6 +312,9 @@ def _apply(lib: Library, cfg: dict, meta: dict, raw: str, status: str, source_ur
                    "record": record, "generated": record is not None, "alternates": [], "lookup_error": None,
                    "key_history": old.get("key_history") or [], "history": history[-10:],
                    "versions": list(old.get("versions") or [])}
+    if details:
+        meta["bib"].update(details)
+        _show_edits(meta)
     return _store(lib, meta)
 
 
@@ -280,34 +348,35 @@ def apply_resolved(lib: Library, cfg: dict, meta: dict, res: Resolved, notes: li
     """Render a record from dblp / Crossref / arXiv in the house style and store it."""
     if not isinstance(res, Resolved):
         raise TypeError("apply_resolved takes a Resolved from bib/resolver.py")
-    old = meta.get("bib") or {}
-    overrides = _reconcile(old.get("overrides"), res.record) if old.get("status") != "manual" else {}
-    versions = [v for v in old.get("versions") or [] if v.get("status") != res.status]
-    if not res.is_preprint and old.get("is_preprint") and (old.get("record") or {}).get("eprint"):
-        # upgraded to the published version: the preprint (arXiv, or dblp's CoRR copy of it) stays as the
-        # paper's other version
-        versions = [v for v in versions if v.get("status") != "arxiv"] + [
-            {"status": "arxiv", "source_url": old.get("source_url", ""), "record": old["record"], "at": time.time()}]
-    b = {"record": res.record, "overrides": overrides, "versions": versions, "is_preprint": res.is_preprint}
-    raw, warn = render_full(effective_record(b, meta.get("arxiv_id", "")), "snowlit", **bib_style(cfg))
-    meta = _apply(lib, cfg, meta, raw, res.status, res.source_url, res.is_preprint, record=res.record)
-    meta["bib"].update({"alternates": res.alternates or [], "lookup_error": i18n.stored(notes) if notes else None,
-                        "render_warnings": warn, "overrides": overrides, "versions": versions})
-    _show_edits(meta)
-    return _store(lib, meta)
+    with _current_entry(lib, meta), lib.key_lock:
+        old = meta.get("bib") or {}
+        overrides = _reconcile(old.get("overrides"), res.record) if old.get("status") != "manual" else {}
+        versions = [v for v in old.get("versions") or [] if v.get("status") != res.status]
+        if not res.is_preprint and old.get("is_preprint") and (old.get("record") or {}).get("eprint"):
+            # upgraded to the published version: the preprint (arXiv, or dblp's CoRR copy of it) stays as the
+            # paper's other version
+            versions = [v for v in versions if v.get("status") != "arxiv"] + [
+                {"status": "arxiv", "source_url": old.get("source_url", ""), "record": old["record"], "at": time.time()}]
+        b = {"record": res.record, "overrides": overrides, "versions": versions, "is_preprint": res.is_preprint}
+        raw, warn = render_full(effective_record(b, meta.get("arxiv_id", "")), "snowlit", **bib_style(cfg))
+        details = {"alternates": res.alternates or [], "lookup_error": i18n.stored(notes) if notes else None,
+                   "render_warnings": warn, "overrides": overrides, "versions": versions}
+        return _apply(lib, cfg, meta, raw, res.status, res.source_url, res.is_preprint, record=res.record, details=details)
+
 
 
 def keep_version(lib: Library, meta: dict, res: Resolved) -> dict:
     """Keep another version of the same work next to the entry (the arXiv record of a published paper)."""
     if not isinstance(res, Resolved):
         raise TypeError("keep_version takes a Resolved from bib/resolver.py")
-    b = meta.get("bib") or {}
-    if not b.get("record") or b.get("status") == res.status:
-        return meta
-    b["versions"] = [v for v in b.get("versions") or [] if v.get("status") != res.status] + [
-        {"status": res.status, "source_url": res.source_url, "record": res.record, "at": time.time()}]
-    meta["bib"] = b
-    return _store(lib, meta)
+    with _current_entry(lib, meta):
+        b = meta.get("bib") or {}
+        if not b.get("record") or b.get("status") == res.status:
+            return meta
+        b["versions"] = [v for v in b.get("versions") or [] if v.get("status") != res.status] + [
+            {"status": res.status, "source_url": res.source_url, "record": res.record, "at": time.time()}]
+        meta["bib"] = b
+        return _store(lib, meta)
 
 
 def _authors_value(v) -> list[str]:
@@ -322,95 +391,105 @@ def apply_edit(lib: Library, cfg: dict, meta: dict, edit: UserEdit) -> dict:
         raise TypeError("apply_edit takes a UserEdit from the server's request handler")
     if edit.field not in EDITABLE:
         raise ValueError(tr("bib.editField", field=edit.field))
-    b = meta.get("bib") or {}
-    if not b.get("record") or b.get("status") == "manual":
-        raise ValueError(tr("bib.editNeedsRecord"))
-    original = b["record"].get(edit.field, [] if edit.field == "authors" else "")
-    value = None if edit.value is None else (
-        _authors_value(edit.value) if edit.field == "authors" else re.sub(r"\s+", " ", str(edit.value)).strip())
-    ov = dict(b.get("overrides") or {})
-    if value is None or value == original:
-        ov.pop(edit.field, None)
-    else:
-        ov[edit.field] = {"value": value, "replaced": original, "at": time.time()}
-    trial = {**b, "overrides": ov}
-    raw, warn = render_full(effective_record(trial, meta.get("arxiv_id", "")), b.get("key") or "snowlit",
-                            **bib_style(cfg))
-    raw = set_key(raw, b.get("key") or "snowlit")
-    e = parse_entry(raw)
-    if not e:
-        raise ValueError(tr("bib.unparsable"))
-    validate_entry(e)  # e.g. an emptied year is refused, nothing is stored
-    b.update({"raw": raw, "overrides": ov, "render_warnings": warn})
-    meta["bib"] = b
-    rec = b["record"]  # display fields: the record, then the corrections on top
-    meta["title"], meta["year"] = rec.get("title") or meta.get("title", ""), rec.get("year") or meta.get("year", "")
-    meta["authors"] = list(rec.get("authors") or meta.get("authors") or [])
-    meta["venue"] = rec.get("booktitle") or rec.get("journal") or meta.get("venue", "")
-    _show_edits(meta)
-    return _store(lib, meta)
+    with _current_entry(lib, meta):
+        b = meta.get("bib") or {}
+        if not b.get("record") or b.get("status") == "manual":
+            raise ValueError(tr("bib.editNeedsRecord"))
+        original = b["record"].get(edit.field, [] if edit.field == "authors" else "")
+        value = None if edit.value is None else (
+            _authors_value(edit.value) if edit.field == "authors" else re.sub(r"\s+", " ", str(edit.value)).strip())
+        ov = dict(b.get("overrides") or {})
+        if value is None or value == original:
+            ov.pop(edit.field, None)
+        else:
+            ov[edit.field] = {"value": value, "replaced": original, "at": time.time()}
+        trial = {**b, "overrides": ov}
+        raw, warn = render_full(effective_record(trial, meta.get("arxiv_id", "")), b.get("key") or "snowlit",
+                                **bib_style(cfg))
+        raw = set_key(raw, b.get("key") or "snowlit")
+        e = parse_entry(raw)
+        if not e:
+            raise ValueError(tr("bib.unparsable"))
+        validate_entry(e)  # e.g. an emptied year is refused, nothing is stored
+        b.update({"raw": raw, "overrides": ov, "render_warnings": warn})
+        meta["bib"] = b
+        rec = b["record"]  # display fields: the record, then the corrections on top
+        meta["title"], meta["year"] = rec.get("title") or meta.get("title", ""), rec.get("year") or meta.get("year", "")
+        meta["authors"] = list(rec.get("authors") or meta.get("authors") or [])
+        meta["venue"] = rec.get("booktitle") or rec.get("journal") or meta.get("venue", "")
+        _show_edits(meta)
+        return _store(lib, meta)
 
 
 def apply_paste(lib: Library, cfg: dict, meta: dict, paste: UserPaste) -> dict:
     """Store an entry the user pasted, as pasted (never re-rendered)."""
     if not isinstance(paste, UserPaste):
         raise TypeError("apply_paste takes a UserPaste from the server's request handler")
-    return _apply(lib, cfg, meta, paste.raw.strip(), "manual", "", False, key_from_raw=paste.use_pasted_key)
+    with _current_entry(lib, meta), lib.key_lock:
+        return _apply(lib, cfg, meta, paste.raw.strip(), "manual", "", False, key_from_raw=paste.use_pasted_key)
 
 
 _KEY_RE = re.compile(r"^[A-Za-z0-9_:\-./+]+$")
 
 
 def rename_key(lib: Library, pid: str, new_key: str) -> dict:
-    new_key = new_key.strip()
-    if not _KEY_RE.match(new_key):
-        raise ValueError(tr("bib.keyChars"))
-    if unique_key(lib, new_key, pid) != new_key:
-        raise ValueError(tr("bib.keyTaken", key=new_key))
-    meta = lib.get(pid)
-    b = meta.get("bib") or {}
-    if not b.get("raw"):
-        raise ValueError(tr("bib.none"))
-    old_key = b.get("key", "")
-    b["raw"] = set_key(b["raw"], new_key)
-    b["key"] = new_key
-    b.setdefault("key_history", []).append({"from": old_key, "to": new_key, "at": time.time()})
-    meta["bib"] = b
-    _store(lib, meta)
-    return lib.save_meta(meta)
+    with lib.locked(pid), lib.key_lock:
+        new_key = new_key.strip()
+        if not _KEY_RE.match(new_key):
+            raise ValueError(tr("bib.keyChars"))
+        if unique_key(lib, new_key, pid) != new_key:
+            raise ValueError(tr("bib.keyTaken", key=new_key))
+        meta = lib.get(pid)
+        b = meta.get("bib") or {}
+        if not b.get("raw"):
+            raise ValueError(tr("bib.none"))
+        old_key = entry_key(b)
+        b["raw"] = set_key(b["raw"], new_key)
+        b["key"] = new_key
+        b.setdefault("key_history", []).append({"from": old_key, "to": new_key, "at": time.time()})
+        meta["bib"] = b
+        _store(lib, meta)
+        return lib.save_meta(meta)
 
 
 def rerender(lib: Library, cfg: dict, meta: dict) -> bool:
     """Re-render a generated entry with the current field settings (key and record unchanged)."""
-    b = meta.get("bib") or {}
-    if not b.get("record") or not b.get("raw"):
-        return False
-    raw, warn = render_entry_full(cfg, meta)
-    if raw == b["raw"] and b.get("render_warnings") == warn:
-        return False
-    b["raw"], b["render_warnings"] = raw, warn
-    _store(lib, meta)
-    return True
+    with _current_entry(lib, meta):
+        b = meta.get("bib") or {}
+        if not b.get("record") or not b.get("raw"):
+            return False
+        raw, warn = render_entry_full(cfg, meta)
+        if raw == b["raw"]:
+            return False
+        b["raw"], b["render_warnings"] = raw, warn
+        _store(lib, meta)
+        return True
 
 
 def rerender_all(lib: Library, cfg: dict) -> int:
-    return sum(1 for m in lib.papers() if rerender(lib, cfg, m))
+    changed = 0
+    for d in lib.paper_dirs():
+        with lib.locked(d.name):
+            if d.is_dir() and rerender(lib, cfg, lib.get(d.name)):
+                changed += 1
+    return changed
 
 
-def init_paper(lib: Library, meta: dict) -> dict:
+def init_paper(lib: Library, meta: dict, *, directory: Path | None = None) -> dict:
     """A new paper: an empty (unresolved) entry and the identifiers it was created with."""
     meta["bib"] = {"raw": "", "status": "unresolved", "source_url": "", "is_preprint": False} | {
         k: v for k, v in (meta.get("bib") or {}).items() if k not in CORE}
-    return _store(lib, meta)
+    return _store(lib, meta, directory, creating=True)
 
 
 def set_identifiers(lib: Library, meta: dict, *, arxiv_id: str | None = None, doi: str | None = None) -> dict:
     """Identifiers found by code (import, PDF sniffing) or typed by the user in the UI."""
-    if arxiv_id is not None:
-        meta["arxiv_id"] = arxiv_id.strip()
-    if doi is not None:
-        meta["doi"] = doi.strip()
-    return _store(lib, meta)
+    with _current_entry(lib, meta):
+        if arxiv_id is not None:
+            meta["arxiv_id"] = arxiv_id.strip()
+        if doi is not None:
+            meta["doi"] = doi.strip()
+        return _store(lib, meta)
 
 
 # ---------------- migration from the single meta.json layout ----------------
@@ -423,26 +502,32 @@ def migrate(lib: Library) -> int:
     Update Snowlit on every device before the first run: an old Snowlit does not know bib.json."""
     if lib.format >= FORMAT or lib.read_only:
         return 0
+    lib.scan_versions()
+    lib.check_writable()
     stamp = time.strftime("%Y%m%d-%H%M%S")
     moved = 0
-    for d in sorted((lib.root / "papers").iterdir()):
+    for d in sorted([*lib.paper_dirs(), *lib.paper_dirs("trash")]):
         meta_path = d / "meta.json"
-        if not d.is_dir() or not meta_path.exists():
-            continue
-        old = read_json(meta_path) or {}
-        if not old.get("id"):
+        old = lib._paper_meta(d)
+        if not old:
             continue
         done = (d / BIB_FILE).exists() and (d / ID_FILE).exists() and "raw" not in (old.get("bib") or {})
         if done:
             continue
-        backup = lib.root / "backups" / f"layout-v2-{stamp}" / d.name
+        backup = lib.root / "backups" / f"layout-v2-{stamp}"
+        if d.parent.name == "trash":
+            backup = backup / "trash"
+        backup = backup / d.name
         backup.mkdir(parents=True, exist_ok=True)
         shutil.copy2(meta_path, backup / "meta.json")
-        _store(lib, old)
-        lib.save_meta(old)  # rewrites meta.json without the bibliographic fields
+        _store(lib, old, d)
+        if d.parent.name == "trash":
+            lib._save_meta_at(d, old)
+        else:
+            lib.save_meta(old)  # rewrites meta.json without the bibliographic fields
         moved += 1
-    lib.set_format(FORMAT)
     notice = lib.root / "AGENTS.md"
     if not notice.exists():  # advisory, for coding agents that open the folder (not counted as a guard)
         notice.write_text(LIBRARY_NOTICE, encoding="utf-8")
+    lib.set_format(FORMAT)  # publish only after all migration writes have succeeded
     return moved
