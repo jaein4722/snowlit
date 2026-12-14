@@ -18,7 +18,6 @@ import contextlib
 import json
 import os
 import shlex
-import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -27,6 +26,7 @@ from typing import AsyncIterator
 
 import httpx
 
+from . import catalog
 from ..config import secret
 from ..i18n import t as tr
 
@@ -168,7 +168,7 @@ class CLIProvider(Provider):
             cmd = self.build(Path("."), [])
         except ProviderError as e:
             return False, str(e)
-        if not shutil.which(cmd[0]):
+        if not catalog.find_executable(cmd[0])[0]:
             return False, tr("ai.noCommand", command=cmd[0])
         return True, ""
 
@@ -176,7 +176,7 @@ class CLIProvider(Provider):
         return self.build(Path(tr("ai.previewTmp")), [tr("ai.previewImage")] if self.conf.get("_preview_images") else [])
 
     async def _spawn(self, cmd: list[str], cwd: Path):
-        exe = shutil.which(cmd[0])
+        exe = catalog.find_executable(cmd[0])[0]  # PATH, then the usual install folders
         if not exe:
             raise ProviderError(tr("ai.commandNotFound", command=cmd[0]))
         return await asyncio.create_subprocess_exec(
@@ -232,20 +232,19 @@ class CLIProvider(Provider):
 class ClaudeCLI(CLIProvider):
     """`claude -p --output-format stream-json --verbose --include-partial-messages`.
 
+    Never saves a session (--no-session-persistence): Snowlit keeps what the AI answered itself, and every
+    call runs in a new temporary folder, which would otherwise leave one session per call behind.
     lean=True: replace Claude Code's agent system prompt with a short one, expose no
-    tools (only Read when an image is attached), skip non-explicit MCP servers and
-    don't save the session. Uses your normal login (unlike --bare, which needs an API key).
+    tools (only Read when an image is attached) and skip non-explicit MCP servers.
+    Uses your normal login (unlike --bare, which needs an API key).
     """
     kind = "claude_cli"
 
     def build(self, workdir, image_paths):
         c = self.conf
-        cmd = _split(c.get("command") or "claude") + [
-            "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
-        if c.get("model"):
-            cmd += ["--model", c["model"]]
+        cmd = spec_command(catalog.SPECS[self.kind], c)
         if c.get("lean"):
-            cmd += ["--system-prompt", LEAN_SYSTEM, "--strict-mcp-config", "--no-session-persistence",
+            cmd += ["--system-prompt", LEAN_SYSTEM, "--strict-mcp-config",
                     "--tools", "Read" if image_paths else ""]
         elif image_paths:
             cmd += ["--allowedTools", "Read"]
@@ -292,6 +291,46 @@ class ClaudeCLI(CLIProvider):
                     return
                 raise ProviderError(tr("ai.claudeFailed", code=getattr(self, "returncode", "?"),
                                       stderr=(getattr(self, "stderr", "") or "")[-800:]))
+
+
+# ---------------------------------------------------------------- any CLI described by a spec
+def spec_command(spec: "catalog.Spec", conf: dict) -> list[str]:
+    """The binary (or the command the user typed), the spec's fixed arguments, then the model and effort flags."""
+    cli = spec.cli
+    cmd = _split(conf.get("command") or cli.binary) + list(cli.args)
+    if conf.get("model") and cli.model_flag:
+        cmd += [cli.model_flag, conf["model"]]
+    if conf.get("effort") and cli.effort_flag:
+        cmd += [cli.effort_flag, conf["effort"]]
+    return cmd
+
+
+class SpecCLI(CLIProvider):
+    """A command-line program whose spec (catalog.SPECS) is enough to run it: plain text on stdout.
+    Adding such a program to Snowlit is adding its spec."""
+
+    def __init__(self, conf: dict):
+        super().__init__(conf)
+        self.kind = conf.get("type", "")
+        self.spec = catalog.SPECS[self.kind]
+
+    def build(self, workdir, image_paths):
+        return spec_command(self.spec, self.conf) + _split(self.conf.get("extra_args"))
+
+    async def stream(self, system, messages, images=None, max_tokens=4000):
+        if images:
+            yield {"t": "status", "text": tr("ai.noImages")}
+        prompt = _flatten(system, messages)
+        by_arg = self.spec.cli.prompt == "arg"
+        with tempfile.TemporaryDirectory(prefix="snowlit-cli-", ignore_cleanup_errors=True) as td:
+            cmd = self.build(Path(td), []) + ([prompt] if by_arg else [])
+            got = False
+            async with self._run(cmd, Path(td), "" if by_arg else prompt) as lines:
+                async for line in lines:
+                    got = got or bool(line.strip())
+                    yield {"t": "delta", "text": line}
+            if getattr(self, "returncode", 0) not in (0, None) and not got:
+                raise ProviderError(tr("ai.commandFailed", code=self.returncode, stderr=(self.stderr or "")[-800:]))
 
 
 # ---------------------------------------------------------------- custom CLI
@@ -359,6 +398,8 @@ class AnthropicAPI(Provider):
         base = (self.conf.get("base_url") or "https://api.anthropic.com").rstrip("/")
         body = {"model": self.conf.get("model") or "claude-sonnet-5-5", "max_tokens": max_tokens,
                 "system": system, "messages": msgs, "stream": True}
+        if self.conf.get("effort"):  # sent only when set: the model's own default otherwise
+            body["output_config"] = {"effort": self.conf["effort"]}
         headers = {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
         async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=20)) as c:
             async with c.stream("POST", f"{base}/v1/messages", headers=headers, json=body) as r:
@@ -437,16 +478,12 @@ def make_provider(conf: dict) -> Provider:
         from .chatgpt import ChatGPTPlan  # imports this module; keep the import lazy
         return ChatGPTPlan(conf)
     cls = TYPES.get(conf.get("type", ""))
+    s = catalog.spec(conf.get("type", ""))
+    if not cls and s and s.cli and s.cli.output == "text":
+        cls = SpecCLI
     if not cls:
         raise ProviderError(tr("ai.badType", type=conf.get("type")))
     return cls(conf)
-
-
-def get_provider(cfg: dict, name: str) -> Provider:
-    conf = cfg["providers"].get(name)
-    if not conf:
-        raise ProviderError(tr("ai.unknownProvider", name=name))
-    return make_provider(conf)
 
 
 def preview(conf: dict) -> str | None:

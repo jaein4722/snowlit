@@ -57,6 +57,8 @@ DEFAULT: dict[str, Any] = {
         "summary": "codex", "explain": "codex", "translate": "codex",
         "chat": "codex", "highlights": "codex", "equation": "codex-light",
     },
+    # per feature, on top of its connection: {"model": "", "effort": ""}; empty = the connection's own setting
+    "feature_models": {},
     "jev": {
         "enabled": False,
         "api_key": "env:OPENROUTER_API_KEY",
@@ -141,7 +143,29 @@ def _migrate(cfg: dict) -> dict:
             effort = conf.get("effort") or "medium"
             conf.clear()
             conf.update({"type": "chatgpt", "model": "", "effort": effort})
+        elif isinstance(conf, dict) and conf.get("type") == "claude_cli" and not conf.get("effort"):
+            _move_effort(conf)
     return cfg
+
+
+def _move_effort(conf: dict) -> None:
+    """0.2.x had no effort field and suggested `--effort low` in the Claude CLI's extra arguments. Move it into the
+    field, so the field, the per-feature effort and the command agree (the command runs as before)."""
+    import shlex
+    try:
+        args = shlex.split(conf.get("extra_args") or "", posix=os.name != "nt")
+    except ValueError:
+        return
+    for i, a in enumerate(args):
+        if a == "--effort" and i + 1 < len(args):
+            level, rest = args[i + 1], args[:i] + args[i + 2:]
+        elif a.startswith("--effort="):
+            level, rest = a.split("=", 1)[1], args[:i] + args[i + 1:]
+        else:
+            continue
+        conf["effort"] = level
+        conf["extra_args"] = " ".join(rest if os.name == "nt" else (shlex.quote(x) for x in rest))
+        return
 
 
 def load_stored() -> dict:

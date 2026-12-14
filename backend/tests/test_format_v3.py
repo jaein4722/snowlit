@@ -263,7 +263,7 @@ def test_ai_features_that_keep_their_answer_do_not_call_the_model_when_read_only
     cid = features.new_chat(L, pid)["id"]
     atomic_write_json(tmp_path / "library.json", {"format": FORMAT + 1})
     called = []
-    monkeypatch.setattr(features, "get_provider", lambda cfg, name: called.append(name))
+    monkeypatch.setattr(features, "make_provider", lambda conf: called.append(conf))
     cfg = {"features": {}, "jev": {"enabled": True, "route_chat": True}, "ui_language": "en"}
     for go in (lambda: features.summary3(L, cfg, pid, force=True), lambda: features.highlights(L, cfg, pid, force=True),
                lambda: features.chat(L, cfg, pid, cid, "what is new here?")):

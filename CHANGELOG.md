@@ -49,6 +49,15 @@
 - Concurrent edits survive slow lookups and AI requests. Citation keys stay reserved in the trash, and replacing a PDF clears results derived from its previous contents.
 - Automatic trash expiry waits for a readable deletion timestamp. Replacing a PDF keeps corrected LaTeX for matching equation regions, and a failed PDF write preserves the previous paper and its corrections.
 - Snowlit opens incompatible or incomplete synced libraries read-only and keeps papers readable while settings are saved. Launch overrides stay local to the running server, and the local API checks browser origins.
+- Each AI feature can pick its own model and reasoning effort from its connection's model list, on top of the
+  connection's own settings; Settings shows which connection, model and effort answer each feature.
+- Connections list their models: the Claude CLI's models with their effort levels, the Anthropic and
+  OpenAI-compatible APIs' model lists, and the ChatGPT account's models. The Claude CLI and the Anthropic API
+  get a reasoning effort setting.
+- Settings lists the command-line programs on this computer, installed and not installed (with an install link),
+  and whether the Claude CLI is signed in. Programs are also found in the usual install folders when they are
+  not on PATH.
+- The Claude CLI no longer leaves a saved session behind for each request, also outside lean mode.
 
 ## 0.2.1 - 2026-12-11
 

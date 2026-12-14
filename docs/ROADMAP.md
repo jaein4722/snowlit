@@ -172,7 +172,7 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
     stored in the library (`lookup_error`, `upgrade_error`, `render_warnings`) become key + values.
 ## Smaller features (0.2.0 if there is time)
 
-30. Per-feature AI settings: model and effort per feature (equation, translation, summary…) on top of the
+30. (0.3.0, done) Per-feature AI settings: model and effort per feature (equation, translation, summary…) on top of the
     connection, so small jobs can use a light model without a separate connection. Today a dedicated
     connection does it (`codex-light`: the lightest current ChatGPT model, effort low, used for equations).
 31. MCP `get_current_paper`: the paper open in the reader (id, title, page, current selection if any), so an

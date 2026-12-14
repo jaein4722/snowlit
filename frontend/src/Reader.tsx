@@ -176,8 +176,11 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
     const name = stored || cfg?.features?.[feature];
     const p = name && cfg?.providers?.[name];
     if (!p) return stored || "";
-    const model = p.model === "@light" ? t("ai.lightModel") : p.model;
-    return [name, typeLabel(p), model].filter(Boolean).join(" · ");
+    // the feature's own model and effort, when it runs on its own connection (AI settings, per feature)
+    const own = name === cfg?.features?.[feature] ? cfg?.feature_models?.[feature] || {} : {};
+    const m = own.model || p.model;
+    const model = m === "@light" ? t("ai.lightModel") : m;
+    return [name, typeLabel(p), model, own.effort].filter(Boolean).join(" · ");
   };
   whoRef.current = who;
   useEffect(() => { try { localStorage.setItem("snowlit.zoom", String(zoom)); } catch { /* ignore */ } }, [zoom]);
