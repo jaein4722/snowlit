@@ -22,6 +22,7 @@ import threading
 import time
 import uuid
 import weakref
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -68,6 +69,15 @@ def atomic_write_json(path: Path, data: Any, *, mkdir: bool = True) -> None:
     _replace(tmp, path)
 
 
+def atomic_write_bytes(path: Path, data: bytes) -> None:
+    tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        tmp.write_bytes(data)
+        _replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def _replace(tmp: Path, path: Path) -> None:
     """Swap the temporary file in. A sync app (or antivirus) briefly holding the target makes the swap
     fail with PermissionError, mostly on Windows: wait a little and try again (docs/STORAGE_SYNC.md)."""
@@ -106,12 +116,32 @@ def check_id(pid: str) -> str:
     return pid
 
 
+class _PaperLock:
+    def __init__(self, directory: Path):
+        self.directory = directory
+        self.lock = threading.RLock()
+        self.revision = 0
+
+    @contextmanager
+    def hold(self, expected: int | None = None):
+        with self.lock:
+            if expected is not None and expected != self.revision:
+                if not self.directory.is_dir():
+                    raise KeyError(self.directory.name)
+                raise ValueError(tr("library.paperChanged"))
+            yield self
+
+
+# A settings change can reopen a root while a request still holds the previous Library.
+_paper_locks = weakref.WeakValueDictionary()
+_locks_guard = threading.Lock()
+_key_lock = threading.RLock()
+
+
 class Library:
     def __init__(self, root: str | Path):
-        self.root = Path(root).expanduser()
-        self._paper_locks = weakref.WeakValueDictionary()
-        self._locks_guard = threading.Lock()
-        self.key_lock = threading.RLock()
+        self.root = Path(root).expanduser().resolve()
+        self.key_lock = _key_lock
         self.bib_readonly_files = True
         self.format = 1
         self.read_only_reason = None
@@ -129,14 +159,25 @@ class Library:
             if not (self.root / "folders.json").exists():
                 atomic_write_json(self.root / "folders.json", {"folders": []})
 
+    def _paper_lock(self, pid: str) -> _PaperLock:
+        directory = self.pdir(pid)
+        with _locks_guard:
+            lock = _paper_locks.get(directory)
+            if lock is None:
+                lock = _paper_locks[directory] = _PaperLock(directory)
+            return lock
+
     def locked(self, pid: str):
         """Hold across a paper read, change and save, never across await. Take key_lock last when needed."""
-        check_id(pid)
-        with self._locks_guard:
-            lock = self._paper_locks.get(pid)
-            if lock is None:
-                lock = self._paper_locks[pid] = threading.RLock()
-            return lock
+        return self._paper_lock(pid).hold()
+
+    def pending(self, pid: str):
+        """Capture before async work. Enter on completion to discard results after trash or PDF replacement."""
+        lock = self._paper_lock(pid)
+        with lock.hold():
+            if not lock.directory.is_dir():
+                raise KeyError(pid)
+            return lock.hold(lock.revision)
 
     @property
     def read_only(self) -> bool:
@@ -350,23 +391,30 @@ class Library:
         with self.locked(pid):
             d.mkdir(parents=True)
             if pdf is not None:
-                (d / "paper.pdf").write_bytes(pdf)
+                atomic_write_bytes(d / "paper.pdf", pdf)
             from .bib import bib_store  # the one writer of bib.json / identity.json (imports this module)
             bib_store.init_paper(self, base)
             return self._save_meta_at(d, base)
 
     def attach_pdf(self, pid: str, pdf: bytes) -> dict:
-        with self.locked(pid):
-            self.check_writable(self.pdir(pid))
-            (self.pdir(pid) / "paper.pdf").write_bytes(pdf)
-            (self.pdir(pid) / "text.json").unlink(missing_ok=True)
+        with self.locked(pid) as paper:
+            d = self.pdir(pid)
+            self.check_writable(d)
+            # Invalidate before replacement: interruption leaves either the old PDF or a clean new one.
+            for name in ("text", "references", "equations", "ai/equations", "ai/translate_blocks",
+                         "ai/translated_pdf", "ai/summary3", "ai/summary", "ai/highlights"):
+                self._blob_path(pid, name).unlink(missing_ok=True)
+            for name in self.DERIVED_FILES:
+                self.derived_path(pid, name).unlink(missing_ok=True)
+            atomic_write_bytes(d / "paper.pdf", pdf)
+            paper.revision += 1
             meta = self.get(pid)
             meta["has_pdf"] = True
             return self.save_meta(meta)
 
     def delete_paper(self, pid: str, permanent: bool = False) -> None:
         """Move a paper to <library>/trash (restorable for TRASH_DAYS), or remove it for good."""
-        with self.locked(pid), self.key_lock:
+        with self.locked(pid) as paper, self.key_lock:
             src = self.pdir(pid)
             self.check_writable(src)
             if permanent:
@@ -379,6 +427,7 @@ class Library:
                     raise ValueError(tr("library.restoreExists"))
                 atomic_write_json(src / "trashed.json", {"at": _now()}, mkdir=False)
                 shutil.move(str(src), str(dst))
+            paper.revision += 1
             self.forget(pid)
 
     def trashed(self) -> list[dict]:
@@ -465,9 +514,7 @@ class Library:
         with self.locked(pid):
             self.check_writable(self.pdir(pid))
             p = self.derived_path(pid, name)
-            tmp = p.with_name(f".{p.name}.{uuid.uuid4().hex[:8]}.tmp")
-            tmp.write_bytes(data)
-            _replace(tmp, p)
+            atomic_write_bytes(p, data)
 
     def derived_path(self, pid: str, name: str) -> Path:
         if name not in self.DERIVED_FILES:

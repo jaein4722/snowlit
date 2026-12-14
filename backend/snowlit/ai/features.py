@@ -220,6 +220,7 @@ async def stream_job(cfg: dict, job: Job) -> AsyncIterator[dict]:
 
 
 def _cache_finish(lib: Library, pid: str, name: str):
+    @lib.pending(pid)
     def fin(text, prov):
         out = {"text": text, "provider": prov, "at": time.time()}
         lib.write_blob(pid, f"ai/{name}", out)
@@ -228,6 +229,7 @@ def _cache_finish(lib: Library, pid: str, name: str):
 
 
 def job_summary3(lib, cfg, pid) -> Job:
+    finish = _cache_finish(lib, pid, "summary3")
     return Job(_provider_for(cfg, "summary"), _sys(cfg), [Msg("user",
         "Write a 3-line summary so a researcher can decide whether to keep reading. Exactly three bullet "
         "lines starting with '- ', one sentence each:\n"
@@ -235,10 +237,11 @@ def job_summary3(lib, cfg, pid) -> Job:
         "headline number if the paper gives one).\n"
         "If this is a survey/review or a purely theoretical paper, adapt the three lines to that kind of "
         "paper (e.g. scope / organizing framework / main takeaway). No preamble.\n\n" + paper_context(lib, pid))],
-        finish=_cache_finish(lib, pid, "summary3"), lock=f"{pid}:summary3")
+        finish=finish, lock=f"{pid}:summary3")
 
 
 def job_summary(lib, cfg, pid) -> Job:
+    finish = _cache_finish(lib, pid, "summary")
     return Job(_provider_for(cfg, "summary"), _sys(cfg), [Msg("user",
         "Write a structured summary of this paper in Markdown with these sections, as ### headings written in "
         f"{_lang(cfg)}: Problem / Key idea / Method / Experiments and results / Limitations / Contributions.\n"
@@ -246,7 +249,7 @@ def job_summary(lib, cfg, pid) -> Job:
         "explain the pipeline step by step and define important symbols. Under Experiments and results, name datasets, "
         "baselines and the main numbers, and point to where they are shown (e.g. 'Table 2', 'Fig. 4', "
         "'§4.2') together with the page [p.N]. Be concrete and concise; skip filler.\n\n" + paper_context(lib, pid))],
-        max_tokens=6000, finish=_cache_finish(lib, pid, "summary"), lock=f"{pid}:summary")
+        max_tokens=6000, finish=finish, lock=f"{pid}:summary")
 
 
 async def cached_or_run(lib, cfg, pid, name: str, force: bool, make_job) -> dict:
@@ -329,6 +332,7 @@ async def equation(lib, cfg, pid, image: bytes, page: int, rect: list[float] | N
     if not image or len(image) > 8 * 1024 * 1024 or image[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError(tr("eq.needPng"))
     key = _eq_key(page, rect) if rect and len(rect) == 4 else None
+    pending = lib.pending(pid)
     store = lib.read_blob(pid, "ai/equations") or {"items": []}
     if key and not force:
         hit = next((it for it in store["items"] if it["key"] == key), None)
@@ -343,7 +347,8 @@ async def equation(lib, cfg, pid, image: bytes, page: int, rect: list[float] | N
     item = {"key": key, "page": page, "latex": latex, "provider": out.get("provider") if isinstance(out, dict) else "",
             "at": time.time()}
     if key:
-        _store_equation(lib, pid, item)
+        with pending:
+            _store_equation(lib, pid, item)
     return {**item, "cached": False}
 
 
@@ -515,6 +520,7 @@ def store_empty_page(lib, pid, page: int, cfg=None) -> dict:
 
 
 def job_translate_blocks(lib, cfg, pid, page: int) -> Job:
+    pending = lib.pending(pid)
     paras, _w, _h = page_paragraphs(lib.pdf_path(pid), page)
     if not paras:
         raise ValueError(tr("ai.noParagraphs", page=page))
@@ -530,18 +536,18 @@ def job_translate_blocks(lib, cfg, pid, page: int) -> Job:
               "- Keep citation numbers, figure/table/equation numbers, model and dataset names, abbreviations and "
               "symbols exactly as written.\n\n" + listing)
 
+    @pending
     def fin(text, prov):
         src = {p["id"]: p["marked"] for p in paras}
         raw = {k: _repair(src[k], _fix_bold(v)) for k, v in _parse_blocks(text, set(src)).items()}
         bad = [p["id"] for p in paras if p["id"] in raw and not _valid(p["marked"], raw[p["id"]])]
         items = {p["id"]: _readable(p, raw[p["id"]]) for p in paras if p["id"] in raw}
-        with lib.locked(pid):
-            store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
-            store[str(page)] = {"items": items, "raw": raw, "bad": bad, "src": {p["id"]: _src_key(p) for p in paras},
-                                "provider": prov, "at": time.time(), "v": BLOCKS_VERSION, "style": translation_style(cfg)}
-            lib.write_blob(pid, "ai/translate_blocks", store)
-            return {"page": page, "blocks": page_blocks(lib.pdf_path(pid), page),
-                    **{k: v for k, v in store[str(page)].items() if k != "raw"}}
+        store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
+        store[str(page)] = {"items": items, "raw": raw, "bad": bad, "src": {p["id"]: _src_key(p) for p in paras},
+                            "provider": prov, "at": time.time(), "v": BLOCKS_VERSION, "style": translation_style(cfg)}
+        lib.write_blob(pid, "ai/translate_blocks", store)
+        return {"page": page, "blocks": page_blocks(lib.pdf_path(pid), page),
+                **{k: v for k, v in store[str(page)].items() if k != "raw"}}
     j = Job(_provider_for(cfg, "translate"), _translate_sys(cfg), [Msg("user", prompt)])
     j.finish = fin
     j.lock = f"{pid}:tb{page}"
@@ -598,24 +604,23 @@ def translated_pdf(lib, cfg, pid):
             built, kept = {}, {}
         else:
             kept = dict(meta.get("kept") or {})
-        doc = pymupdf.open(path if fresh else lib.pdf_path(pid))
-        changed = not fresh
-        for n in sorted(set(want) - set(built)):
-            paras, _w, _h = page_paragraphs(lib.pdf_path(pid), n)        # once per page, for both steps
-            c = page_translation(lib, pid, n, cfg, paras)
-            if not c or not c.get("raw"):
-                continue                    # the page's paragraphs were found differently since: translated again later
-            res = tr_pdf.set_page(doc, n - 1, paras, {k: v for k, v in c["raw"].items() if k not in (c.get("bad") or [])})
-            built[n] = c["at"]
-            kept[str(n)] = res["kept"] + [b for b in c.get("bad") or [] if b not in res["kept"]]
-            changed = True
-        if not changed:
-            return path, meta
-        doc.subset_fonts()
-        # garbage=1 drops what the pages no longer use; deduplicating objects (garbage=3) took seconds per paper and
-        # made the file no smaller
-        pdf = doc.tobytes(garbage=1, deflate=True)
-        doc.close()
+        with pymupdf.open(path if fresh else lib.pdf_path(pid)) as doc:
+            changed = not fresh
+            for n in sorted(set(want) - set(built)):
+                paras, _w, _h = page_paragraphs(lib.pdf_path(pid), n)        # once per page, for both steps
+                c = page_translation(lib, pid, n, cfg, paras)
+                if not c or not c.get("raw"):
+                    continue                    # the page's paragraphs were found differently since: translated again later
+                res = tr_pdf.set_page(doc, n - 1, paras, {k: v for k, v in c["raw"].items() if k not in (c.get("bad") or [])})
+                built[n] = c["at"]
+                kept[str(n)] = res["kept"] + [b for b in c.get("bad") or [] if b not in res["kept"]]
+                changed = True
+            if not changed:
+                return path, meta
+            doc.subset_fonts()
+            # garbage=1 drops what the pages no longer use; deduplicating objects (garbage=3) took seconds per paper and
+            # made the file no smaller
+            pdf = doc.tobytes(garbage=1, deflate=True)
         meta = {"v": TR_PDF_VERSION, "style": style, "pages": {str(k): v for k, v in built.items()}, "kept": kept}
         if not lib.can_cache(pid):
             return pdf, meta
@@ -626,13 +631,14 @@ def translated_pdf(lib, cfg, pid):
 
 # ---- selection translations are kept as notes on the paper (shown in the margin and in the panel)
 def job_translate_note(lib, cfg, pid, text: str, page: int | None) -> Job:
+    pending = lib.pending(pid)
+    @pending
     def fin(out, prov):
-        with lib.locked(pid):
-            notes = lib.read_blob(pid, "ai/translation_notes", {"items": []}) or {"items": []}
-            note = {"id": "t_" + uuid.uuid4().hex[:8], "source": text, "page": page, "text": out, "provider": prov, "at": time.time()}
-            notes["items"].append(note)
-            lib.write_blob(pid, "ai/translation_notes", notes)
-            return note
+        notes = lib.read_blob(pid, "ai/translation_notes", {"items": []}) or {"items": []}
+        note = {"id": "t_" + uuid.uuid4().hex[:8], "source": text, "page": page, "text": out, "provider": prov, "at": time.time()}
+        notes["items"].append(note)
+        lib.write_blob(pid, "ai/translation_notes", notes)
+        return note
     return job_translate(lib, cfg, pid, text, page, fin)
 
 
@@ -647,6 +653,7 @@ HL_CATS = ["contribution", "method", "result", "limitation"]
 
 
 def job_highlights(lib, cfg, pid) -> Job:
+    pending = lib.pending(pid)
     sys = ("You select key sentences from research papers. Respond with JSON only, shaped like "
            '{"highlights": [{"text": "...", "category": "contribution|method|result|limitation", "page": 3}]}.')
     prompt = ("Pick 8-14 sentences a researcher should not miss: main contributions, the core method, "
@@ -654,11 +661,11 @@ def job_highlights(lib, cfg, pid) -> Job:
               "text below (same words and order; you may drop a trailing citation). Prefer sentences "
               "under 40 words. Include the page number from the [p.N] markers.\n\n" + paper_context(lib, pid))
 
+    @pending
     def fin(text, prov):
-        with lib.locked(pid):
-            out = {"items": _anchor(_parse_highlights(text), pages(lib, pid)), "provider": prov, "at": time.time()}
-            lib.write_blob(pid, "ai/highlights", out)
-            return out
+        out = {"items": _anchor(_parse_highlights(text), pages(lib, pid)), "provider": prov, "at": time.time()}
+        lib.write_blob(pid, "ai/highlights", out)
+        return out
     return Job(_provider_for(cfg, "highlights"), sys, [Msg("user", prompt)], finish=fin, lock=f"{pid}:highlights")
 
 
@@ -731,6 +738,7 @@ def delete_chat(lib, pid, cid):
 
 async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | None = None,
                    quote: str = "", page: int | None = None) -> Job:
+    pending = lib.pending(pid)
     if not any(c["id"] == cid for c in list_chats(lib, pid)):
         raise KeyError(cid)
     meta = lib.get(pid)
@@ -752,17 +760,17 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
         lib, pid, query=f"{quote}\n{message}" if quote else message, page=page)
     msgs = history + [Msg("user", user_text + ("\n\n(See the attached image of a region from the paper.)" if images else ""))]
 
+    @pending
     def fin(answer, prov):
-        with lib.locked(pid):
-            chats = list_chats(lib, pid)
-            c = next(x for x in chats if x["id"] == cid)
-            c["messages"].append({"role": "user", "content": user_text, "has_image": bool(images), "at": time.time()})
-            c["messages"].append({"role": "assistant", "content": answer, "provider": prov,
-                                  "routed": routed, "at": time.time()})
-            if c["title"] == tr("chat.newTitle"):
-                c["title"] = message.strip().splitlines()[0][:40] or c["title"]
-            _save_chats(lib, pid, chats)
-            return c
+        chats = list_chats(lib, pid)
+        c = next(x for x in chats if x["id"] == cid)
+        c["messages"].append({"role": "user", "content": user_text, "has_image": bool(images), "at": time.time()})
+        c["messages"].append({"role": "assistant", "content": answer, "provider": prov,
+                              "routed": routed, "at": time.time()})
+        if c["title"] == tr("chat.newTitle"):
+            c["title"] = message.strip().splitlines()[0][:40] or c["title"]
+        _save_chats(lib, pid, chats)
+        return c
     job = Job(provider, system, msgs, images=images, finish=fin, lock=f"{pid}:chat:{cid}")
     if is_bib_change_request(message):  # Layer 0: answer at once, no model call
         refused("chat")

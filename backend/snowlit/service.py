@@ -82,6 +82,7 @@ def render_entry(cfg: dict, meta: dict, preset: str | None = None) -> str:
 
 
 async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClient | None = None) -> dict:
+    pending = lib.pending(pid)
     meta = lib.get(pid)
     own = client is None
     client = client or _client()
@@ -94,7 +95,7 @@ async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClie
     finally:
         if own:
             await client.aclose()
-    with lib.locked(pid):
+    with pending:
         meta = lib.get(pid)
         old = meta.get("bib") or {}
         if res and old.get("raw") and old.get("status") != "manual" and r.notes and \
@@ -122,6 +123,7 @@ async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClie
 
 
 async def check_upgrade(lib: Library, cfg: dict, pid: str, client=None) -> dict:
+    pending = lib.pending(pid)
     meta = lib.get(pid)
     if not meta.get("bib", {}).get("is_preprint"):
         return meta
@@ -135,7 +137,7 @@ async def check_upgrade(lib: Library, cfg: dict, pid: str, client=None) -> dict:
     finally:
         if own:
             await client.aclose()
-    with lib.locked(pid):
+    with pending:
         meta = lib.get(pid)
         if meta["bib"].get("is_preprint"):
             meta["bib"].update(update, upgrade_checked_at=time.time())
@@ -145,6 +147,7 @@ async def check_upgrade(lib: Library, cfg: dict, pid: str, client=None) -> dict:
 
 async def apply_dblp_key(lib: Library, cfg: dict, pid: str, dblp_key: str, client=None) -> dict:
     """Accept a DBLP record (an upgrade or a reviewed candidate)."""
+    pending = lib.pending(pid)
     lib.get(pid)
     own = client is None
     client = client or _client()
@@ -153,7 +156,7 @@ async def apply_dblp_key(lib: Library, cfg: dict, pid: str, dblp_key: str, clien
     finally:
         if own:
             await client.aclose()
-    with lib.locked(pid):
+    with pending:
         meta = lib.get(pid)
         old = meta.get("bib") or {}
         old_alts = [a for a in old.get("alternates") or [] if a.get("key") != dblp_key]
@@ -201,9 +204,10 @@ async def import_query(lib: Library, cfg: dict, query: str, folder: str | None =
         meta = _merge_same_work(lib, meta, folder) or meta
         if arx and (meta.get("bib") or {}).get("record") and not meta["bib"].get("is_preprint"):
             # published: the arXiv record fetched above stays next to it (roadmap 7), no extra request
+            pending = lib.pending(meta["id"])
             arec = await r.arxiv_record(arx, m)
             duplicate = meta.get("duplicate")
-            with lib.locked(meta["id"]):
+            with pending:
                 meta = lib.get(meta["id"])
                 keep_version(lib, meta, Resolved(arec, "arxiv", f"https://arxiv.org/abs/{arx}", True))
                 rerender(lib, cfg, lib.get(meta["id"]))  # the arXiv option, if on, now has the arXiv category
@@ -221,17 +225,19 @@ async def import_pdf(lib: Library, cfg: dict, pdf: bytes, folder: str | None = N
     if pdf[:4] != b"%PDF":
         raise ValueError(tr("import.notPdf"))
     meta = lib.create_paper({"url": url, "folders": [folder] if folder else []}, pdf)
+    pending = lib.pending(meta["id"])
     s = sniff(lib.pdf_path(meta["id"]))
     if s.get("doi"):  # before anything uses it: a DOI on page 1 may belong to a cited or related work
         s["doi"] = await _own_doi(s["doi"], s.get("title", ""), first_page_text(lib.pdf_path(meta["id"])), client)
     dup = lib.find_duplicate(arxiv_id=s["arxiv_id"], doi=s["doi"], norm=norm_title(s["title"]))
     if dup and dup["id"] != meta["id"]:
-        lib.delete_paper(meta["id"], permanent=True)  # the copy we just made, not the user's paper
+        with pending:
+            lib.delete_paper(meta["id"], permanent=True)  # the copy we just made, not the user's paper
         with lib.locked(dup["id"]):
             if not lib.get(dup["id"]).get("has_pdf"):
                 lib.attach_pdf(dup["id"], pdf)
             return _file_into(lib, dup, folder) | {"duplicate": True}
-    with lib.locked(meta["id"]):
+    with pending:
         meta = lib.get(meta["id"])
         meta.update({k: v for k, v in s.items() if v and k not in ("arxiv_id", "doi")})
         lib.save_meta(meta)

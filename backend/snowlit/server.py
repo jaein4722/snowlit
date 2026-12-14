@@ -318,7 +318,10 @@ async def attach_pdf(pid: str, file: UploadFile = File(...)):
     data = await file.read()
     if data[:4] != b"%PDF":
         raise HTTPException(400, tr("import.notPdf"))
-    return lib().attach_pdf(pid, data)
+    try:
+        return lib().attach_pdf(pid, data)
+    except Exception as e:
+        _err(e)
 
 
 # ---------------- import ----------------

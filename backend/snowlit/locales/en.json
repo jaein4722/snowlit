@@ -1,4 +1,5 @@
 {
+  "library.paperChanged": "The paper changed while this request was running. Try again.",
   "library.migrationFailed": "The library is read-only because migration failed ({error}).",
   "library.missingFile": "The library is read-only because {file} is missing.",
   "library.invalidFile": "Cannot safely read {file}. The library is read-only.",
