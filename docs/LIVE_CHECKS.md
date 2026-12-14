@@ -12,6 +12,12 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 | --- | --- | --- |
 | ChatGPT plan line under the chat box | The chat feature set to a ChatGPT connection, with a simulated sign-in (a made-up token in the file secret store; no real account) | verified: "Using your ChatGPT plan" shows under the chat box with a link to the plan's usage page that opens in a new tab. Not verified with a real ChatGPT account |
 
+## 2026-12-14 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library; opening a paper in the translated view)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Opening a paper with the translated view on | A paper with a saved translation, view set to "translation in place", reloaded and scrolled ten times; then switched to the original and back | fixed: the original was replaced by the translated file while it loaded, and pdf.js then used a destroyed document ("reading 'sendWithPromise'"), which blanked the whole app on some reloads. Now the new file waits for the one loading: ten reloads with no error, pages drawn each time, switching works both ways |
+
 ## 2026-12-14 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library; vite 6 and one KaTeX)
 
 | Area | How it was checked | Result |

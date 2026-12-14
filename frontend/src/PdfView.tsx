@@ -299,6 +299,21 @@ const PdfView = forwardRef<PdfHandle, {
   // being read once the new file is loaded.
   const restoreTo = useRef<number | null>(null);
   const [loads, setLoads] = useState(0);
+  // The file shown. If the file changes while react-pdf is still loading one, it resolves that document late and then
+  // destroys it while the pages use it, and the app goes blank (opening a paper in the translated view did this: the
+  // original, then the translated file mid-load). So a new file waits until the one loading has loaded or failed, and
+  // then the latest one asked for is shown.
+  const [shownFile, setShownFile] = useState(url);
+  const fileLoading = useRef(true);
+  const wantedFile = useRef(url);
+  wantedFile.current = url;
+  useEffect(() => {
+    if (!fileLoading.current && url !== shownFile) { fileLoading.current = true; setShownFile(url); }
+  }, [url, shownFile]);
+  const fileSettled = () => {
+    fileLoading.current = false;
+    if (wantedFile.current !== shownFile) { fileLoading.current = true; setShownFile(wantedFile.current); }
+  };
   const prevUrl = useRef(url);
   if (prevUrl.current !== url) {
     if (currentRef.current > 1) restoreTo.current = currentRef.current;
@@ -700,8 +715,8 @@ const PdfView = forwardRef<PdfHandle, {
       }}
       onPointerDownCapture={(e) => { pointer.current = { x: e.clientX, y: e.clientY }; }}
       onPointerOver={onLinkOver} onPointerOut={onLinkOut}>
-      <Document file={url} onLoadSuccess={(d) => { setLoadError(""); pdfDoc.current = d; setNum(d.numPages); onNumPages(d.numPages); setLoads((k) => k + 1); }}
-        onLoadError={(error) => { pdfDoc.current = null; setLoadError(pdfLoadMessage(error)); onNumPages(0); }}
+      <Document file={shownFile} onLoadSuccess={(d) => { setLoadError(""); pdfDoc.current = d; setNum(d.numPages); onNumPages(d.numPages); setLoads((k) => k + 1); fileSettled(); }}
+        onLoadError={(error) => { pdfDoc.current = null; setLoadError(pdfLoadMessage(error)); onNumPages(0); fileSettled(); }}
         onItemClick={followLink} externalLinkTarget="_blank" externalLinkRel="noopener noreferrer"
         loading={<div className="center-msg"><span className="spin" /> {t("pdf.loading")}</div>}
         error={<div className="center-msg err" role="alert">{loadError || t("pdf.loadError")}</div>}>
