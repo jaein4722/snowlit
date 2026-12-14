@@ -76,6 +76,18 @@ def test_equation_result_keeps_concurrent_edit(tmp_path, monkeypatch):
     assert {x["latex"] for x in lib.read_blob(pid, "ai/equations")["items"]} == {"x", "y"}
 
 
+def test_manual_equation_edit_wins_over_in_flight_transcription(tmp_path, monkeypatch):
+    lib = Library(tmp_path)
+    pid = lib.create_paper({}, None)["id"]
+    rect = [0, 0, 1, 1]
+    async def fake_run(*args):
+        features.save_equation(lib, pid, 1, rect, "corrected")
+        return {"text": "transcribed"}
+    monkeypatch.setattr(features, "run_job", fake_run)
+    result = asyncio.run(features.equation(lib, config.DEFAULT, pid, png(), 1, rect, force=True))
+    assert result["latex"] == lib.read_blob(pid, "ai/equations")["items"][0]["latex"] == "corrected"
+
+
 def test_chats_preserve_parallel_creations(tmp_path, monkeypatch):
     lib = Library(tmp_path)
     pid = lib.create_paper({}, None)["id"]
@@ -110,3 +122,15 @@ def test_concurrent_papers_receive_distinct_keys(tmp_path, monkeypatch):
     with ThreadPoolExecutor(max_workers=4) as pool:
         keys = list(pool.map(assign, ps))
     assert len(set(keys)) == len(ps)
+
+
+def test_bibliographic_writer_preserves_changes_since_read(tmp_path):
+    lib = Library(tmp_path)
+    m = lib.create_paper({}, None)
+    paste(lib, m, "original")
+    before = lib.get(m["id"])
+    bib_store.rename_key(lib, m["id"], "pinned")
+    bib_store.set_identifiers(lib, before, doi="10.1000/example")
+    assert lib.get(m["id"])["bib"]["key"] == "pinned"
+    bib_store.apply_resolved(lib, {}, m, resolved())
+    assert lib.get(m["id"])["bib"]["key"] == "pinned"

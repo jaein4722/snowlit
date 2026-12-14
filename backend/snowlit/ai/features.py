@@ -334,10 +334,9 @@ async def equation(lib, cfg, pid, image: bytes, page: int, rect: list[float] | N
     key = _eq_key(page, rect) if rect and len(rect) == 4 else None
     pending = lib.pending(pid)
     store = lib.read_blob(pid, "ai/equations") or {"items": []}
-    if key and not force:
-        hit = next((it for it in store["items"] if it["key"] == key), None)
-        if hit:
-            return {**hit, "cached": True}
+    hit = next((it for it in store["items"] if it["key"] == key), None)
+    if hit and not force:
+        return {**hit, "cached": True}
     job = Job(_provider_for(cfg, "equation"), EQUATION_SYS, [Msg("user", "Transcribe this equation.")],
               images=[image], max_tokens=2000)
     out = await run_job(cfg, job)
@@ -348,6 +347,10 @@ async def equation(lib, cfg, pid, image: bytes, page: int, rect: list[float] | N
             "at": time.time()}
     if key:
         with pending:
+            latest = lib.read_blob(pid, "ai/equations", {"items": []})
+            edited = next((it for it in latest["items"] if it["key"] == key and it.get("provider") == "edited"), None)
+            if edited and edited != hit:
+                return {**edited, "cached": True}
             _store_equation(lib, pid, item)
     return {**item, "cached": False}
 

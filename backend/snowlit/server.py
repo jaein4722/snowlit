@@ -72,15 +72,22 @@ def lib() -> Library:
             return _state["lib"]
         candidate = Library(root)
         candidate.bib_readonly_files = bool(c.get("bib_readonly_files", True))
-        if not candidate.read_only:
-            try:
-                bib_store.migrate(candidate)
-            except Exception as exc:
-                # This request can still read. Leave initialization pending for the next one.
-                candidate.read_only_reason = tr("library.migrationFailed", error=exc)
-                return candidate
+        if candidate.read_only:
+            return candidate  # an incomplete sync may be repaired by the next request
+        try:
+            bib_store.migrate(candidate)
+        except Exception as exc:
+            candidate.read_only_reason = tr("library.migrationFailed", error=exc)
+            return candidate
+        # Maintenance is best effort. A busy file must not take the reader offline.
+        try:
             candidate.purge_trash()
+        except (OSError, ValueError):
+            pass
+        try:
             service.rerender_all(candidate, c)
+        except (OSError, ValueError):
+            pass
         _state.update(lib=candidate, lib_root=root)
         return candidate
 
@@ -95,7 +102,7 @@ async def guard(request: Request, call_next):
                       or i18n.pick(request.headers.get("accept-language")) or "ko")
     path = request.url.path
     if path.startswith("/api") and request.method != "OPTIONS":
-        if request.method not in ("GET", "HEAD"):
+        if request.method != "GET":
             origin = request.headers.get("origin")
             own = f"{request.url.scheme}://{request.url.netloc}"
             if origin is not None and origin != own and not re.fullmatch(LOCAL_ORIGIN, origin):
@@ -119,6 +126,11 @@ async def guard(request: Request, call_next):
                 return JSONResponse({"detail": tr("server.remoteNeedsToken")},
                                     status_code=403)
     return await call_next(request)
+
+
+@app.exception_handler(KeyError)
+async def missing_item(request, exc):
+    return JSONResponse({"detail": tr("server.notFound")}, status_code=404)
 
 
 @app.exception_handler(LibraryReadOnly)
@@ -373,10 +385,10 @@ class FieldIn(BaseModel):
 @app.put("/api/papers/{pid}/bib/field")
 def bib_field(pid: str, body: FieldIn):
     """The user corrects one field of a fetched entry (kept apart from the record, survives re-lookups)."""
-    L = lib()
+    L, C = lib(), cfg()
     try:
         with L.locked(pid):
-            meta = service.apply_edit(L, cfg(), L.get(pid), service.UserEdit(body.field, body.value))
+            meta = service.apply_edit(L, C, L.get(pid), service.UserEdit(body.field, body.value))
             return L.save_meta(meta)
     except Exception as e:
         _err(e)
@@ -384,11 +396,11 @@ def bib_field(pid: str, body: FieldIn):
 
 @app.put("/api/papers/{pid}/bib")
 def bib_put(pid: str, body: BibIn):
-    L = lib()
+    L, C = lib(), cfg()
     try:
         with L.locked(pid):
             meta = L.get(pid)
-            meta = service.apply_paste(L, cfg(), meta, service.UserPaste(body.raw, body.use_raw_key))
+            meta = service.apply_paste(L, C, meta, service.UserPaste(body.raw, body.use_raw_key))
             return L.save_meta(meta)
     except Exception as e:
         _err(e)

@@ -107,11 +107,8 @@ class LibraryReadOnly(ValueError):
     pass
 
 
-_SAFE_ID = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
-
-
 def check_id(pid: str) -> str:
-    if not _SAFE_ID.match(pid or ""):
+    if not PAPER_ID.fullmatch(pid or ""):
         raise KeyError(pid)
     return pid
 
@@ -146,18 +143,25 @@ class Library:
         self.format = 1
         self.read_only_reason = None
         self._cache: dict[str, tuple[tuple, dict]] = {}
-        self._read_format()
+        self.scan_versions()
         if not self.read_only:
-            from .bib import bib_store
-            for area in ("papers", "trash"):
-                for d in self.paper_dirs(area):
-                    reason = bib_store.version_problem(self, d)
-                    if reason:
-                        self.read_only_reason = reason
-                        return
             (self.root / "papers").mkdir(parents=True, exist_ok=True)
             if not (self.root / "folders.json").exists():
                 atomic_write_json(self.root / "folders.json", {"folders": []})
+
+    def scan_versions(self, areas=("papers", "trash")) -> None:
+        """Preflight every paper before library-wide maintenance makes its first change."""
+        from .bib import bib_store
+        self._read_format()
+        if self.read_only:
+            return
+        for area in areas:
+            for d in self._directories(area):
+                reason = (bib_store.version_problem(self, d) if self._paper_meta(d)
+                          else bib_store.missing_meta(self, d))
+                if reason:
+                    self.read_only_reason = reason
+                    return
 
     def _paper_lock(self, pid: str) -> _PaperLock:
         directory = self.pdir(pid)
@@ -224,9 +228,10 @@ class Library:
 
     def paper_dirs(self, area: str = "papers"):
         """Only canonical paper directories belong to the library. Sync conflict copies stay untouched."""
-        for d in (self.root / area).glob("p_*"):
-            if PAPER_ID.fullmatch(d.name) and d.is_dir() and self._paper_meta(d):
-                yield d
+        return (d for d in self._directories(area) if self._paper_meta(d))
+
+    def _directories(self, area: str):
+        return (d for d in (self.root / area).glob("p_*") if PAPER_ID.fullmatch(d.name) and d.is_dir())
 
     def set_format(self, fmt: int) -> None:
         self.check_writable()
@@ -305,13 +310,13 @@ class Library:
     # drops those fields, so no code path through save_meta can change bibliographic data.
     def _stamp(self, d: Path) -> tuple | None:
         try:
-            mt = (d / "meta.json").stat().st_mtime
+            mt = (d / "meta.json").stat().st_mtime_ns
         except FileNotFoundError:
             return None
         rest = []
         for name in (BIB_FILE, ID_FILE):
             try:
-                rest.append((d / name).stat().st_mtime)
+                rest.append((d / name).stat().st_mtime_ns)
             except FileNotFoundError:
                 rest.append(0)
         return (mt, *rest)
@@ -334,9 +339,7 @@ class Library:
 
     def papers(self) -> list[dict]:
         out = []
-        for d in (self.root / "papers").glob("p_*"):
-            if not PAPER_ID.fullmatch(d.name) or not d.is_dir():
-                continue
+        for d in self._directories("papers"):
             stamp = self._stamp(d)
             if stamp is None:
                 continue
@@ -352,10 +355,11 @@ class Library:
         return out
 
     def get(self, pid: str) -> dict:
-        meta = self._compose(self.pdir(pid))
-        if not meta:
-            raise KeyError(pid)
-        return meta
+        with self.locked(pid):
+            meta = self._compose(self.pdir(pid))
+            if not meta:
+                raise KeyError(pid)
+            return meta
 
     def forget(self, pid: str) -> None:
         self._cache.pop(pid, None)
@@ -447,7 +451,7 @@ class Library:
             self.check_writable(src)
             if dst.exists():
                 raise ValueError(tr("library.restoreExists"))
-            old = self._compose(src)["bib"].get("key")
+            old = bib_store.entry_key(self._compose(src)["bib"])
             key = bib_store.unique_key(self, old, pid) if old else None
             shutil.move(str(src), str(dst))
             self.forget(pid)
@@ -465,6 +469,8 @@ class Library:
 
     def purge_trash(self, pid: str | None = None, days: int = TRASH_DAYS) -> int:
         """Remove one trashed paper now, or every one trashed more than `days` ago."""
+        if pid is None:
+            self.scan_versions(("trash",))
         self.check_writable()
         gone = 0
         for d in self.paper_dirs("trash"):

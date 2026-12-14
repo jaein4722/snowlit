@@ -81,6 +81,40 @@ def test_missing_companion_is_reported(root):
         opened.create_paper({}, None)
 
 
+def test_missing_meta_is_reported_before_migration(root):
+    lib = Library(root)
+    pid = lib.create_paper({}, None)["id"]
+    (lib.pdir(pid) / "meta.json").unlink()
+    opened = server.lib()
+    with pytest.raises(ValueError, match="meta.json"):
+        opened.create_folder("Reading")
+    assert not (root / "library.json").exists()
+
+
+def test_incomplete_sync_recovers_on_next_request(root):
+    lib = Library(root)
+    pid = lib.create_paper({}, None)["id"]
+    lib.set_format(2)
+    path = lib.pdir(pid) / "identity.json"
+    data = path.read_bytes()
+    path.chmod(0o600)
+    path.unlink()
+    assert server.lib().read_only
+    path.write_bytes(data)
+    assert not server.lib().read_only
+
+
+def test_migration_preflights_changes_since_open(root):
+    _old_library(root, 2)
+    lib = Library(root)
+    last = root / "papers" / "p_000000000001"
+    atomic_write_json(last / "identity.json", {"version": 50})
+    with pytest.raises(ValueError):
+        bib_store.migrate(lib)
+    assert not (root / "backups").exists()
+    assert not (root / "papers" / "p_000000000000" / "bib.json").exists()
+
+
 def test_migration_ignores_conflicting_directories(root):
     _old_library(root, 1)
     good = root / "papers" / "p_000000000000"
