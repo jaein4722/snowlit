@@ -1,4 +1,6 @@
 {
+  "server.foreignOrigin": "This website cannot make changes to Snowlit.",
+  "server.contentType": "Send JSON as application/json or upload a PDF as multipart/form-data.",
   "library.newFolder": "New folder",
   "library.folderIntoItself": "A folder can't be moved into itself.",
   "server.tokenRequired": "An access token is required.",

@@ -1,4 +1,6 @@
 {
+  "server.foreignOrigin": "이 웹사이트에서는 Snowlit을 변경할 수 없습니다.",
+  "server.contentType": "JSON 요청은 application/json으로, PDF 업로드는 multipart/form-data로 보내세요.",
   "library.newFolder": "새 폴더",
   "library.folderIntoItself": "폴더를 자기 하위로 옮길 수 없습니다.",
   "server.tokenRequired": "인증 토큰이 필요합니다.",

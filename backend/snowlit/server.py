@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import hmac
 import os
+import re
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -44,9 +45,10 @@ class Shown(JSONResponse):
 
 
 app = FastAPI(title="Snowlit", version=_version(), default_response_class=Shown)
+LOCAL_ORIGIN = r"(?:chrome-extension://[a-p]{32}|moz-extension://[0-9a-fA-F-]+|https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?)"
 app.add_middleware(
     CORSMiddleware,
-    allow_origin_regex=r"^(chrome-extension://[a-p]{32}|moz-extension://[0-9a-f\-]+|https?://(localhost|127\.0\.0\.1)(:\d+)?)$",
+    allow_origin_regex=LOCAL_ORIGIN,
     allow_methods=["*"], allow_headers=["*"],
 )
 
@@ -88,6 +90,17 @@ async def guard(request: Request, call_next):
                       or i18n.pick(request.headers.get("accept-language")) or "ko")
     path = request.url.path
     if path.startswith("/api") and request.method != "OPTIONS":
+        if request.method not in ("GET", "HEAD"):
+            origin = request.headers.get("origin")
+            own = f"{request.url.scheme}://{request.url.netloc}"
+            if origin is not None and origin != own and not re.fullmatch(LOCAL_ORIGIN, origin):
+                return JSONResponse({"detail": tr("server.foreignOrigin")}, status_code=403)
+            media = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+            has_body = request.headers.get("content-length", "0") != "0" or "transfer-encoding" in request.headers
+            upload = request.method == "POST" and (path == "/api/import/upload"
+                        or re.fullmatch(r"/api/papers/[^/]+/pdf", path))
+            if (media or has_body) and media != "application/json" and not (upload and media == "multipart/form-data"):
+                return JSONResponse({"detail": tr("server.contentType")}, status_code=415)
         token = cfg()["server"].get("token") or ""
         if token:
             got = (request.headers.get("x-snowlit-token") or request.headers.get("x-folio-token")  # pre-rename extension
