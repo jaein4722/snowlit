@@ -117,7 +117,8 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <name> (<team>)" \
 - One house style with presets (Compact, Standard, Extended, Custom), Classic BibTeX accents that survive
   pdfLaTeX, protected acronyms in titles, checked against real BibTeX styles.
 - Citation keys never change once set, even when a preprint is upgraded to its published version.
-- Folders, trash, and `.bib` export of a folder or the whole library.
+- Folders, trash, and `.bib` export of a folder or the whole library. Check several papers to trash, file,
+  export or restore them at once.
 
 **Reading help**
 - 3-line and detailed summaries, and questions over the whole paper with `[p.N]` page citations.

@@ -98,7 +98,7 @@ button.chatgpt { background: #0d0d0d; color: #fff; border-color: #0d0d0d; border
 .toolbar { display: flex; gap: 8px; }
 .list-head { display: flex; align-items: center; gap: 10px; margin: 18px 0 6px; }
 .list-head h2 small { font-weight: 400; color: var(--ink2); font-size: var(--fs-ui-sm); margin-left: 4px; }
-.list-head .search { margin-left: auto; width: 240px; }
+.list-head .search { margin-left: auto; width: 280px; max-width: 100%; }
 .list-head .btn, .list-head button { background: transparent; color: var(--ink); border-color: var(--line); }
 .plist { flex: 1; overflow: auto; }
 .prow { display: flex; gap: 10px; padding: 12px 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
@@ -106,10 +106,13 @@ button.chatgpt { background: #0d0d0d; color: #fff; border-color: #0d0d0d; border
 .prow { border-radius: 0; }
 .pmain { flex: 1; min-width: 0; }
 .ptitle { font-weight: 600; font-size: var(--fs-read); line-height: 1.35; }
+a.ptitle { display: block; width: fit-content; color: inherit; text-decoration: none; } a.ptitle:hover { text-decoration: underline; }
 .pmeta { color: var(--ink2); font-size: var(--fs-meta); margin: 3px 0 6px; } .venue { font-style: italic; }
 .ptags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .badge.folder-b { background: var(--bg); }
-.pactions { display: none; flex-direction: column; gap: 4px; } .prow:hover .pactions { display: flex; }
+.pactions { display: none; flex-direction: column; gap: 4px; } .prow:hover .pactions, .prow:focus-within .pactions { display: flex; }
+/* on a checked row the buttons sit on their own surface, so their text keeps its contrast on the accent fill */
+.prow.picked .pactions button.ghost { background: var(--panel); }
 .pactions button { font-size: var(--fs-meta); padding: 3px 8px; }
 .empty { text-align: center; margin-top: 80px; color: var(--ink2); }
 
@@ -298,7 +301,8 @@ button.chatgpt { background: #0d0d0d; color: #fff; border-color: #0d0d0d; border
 .dialog-msg { margin: 0 0 12px; white-space: pre-line; line-height: 1.5; }
 .dialog input { width: 100%; box-sizing: border-box; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-button.danger { background: var(--warn); border-color: var(--warn); color: #fff; }
+/* the dialog's destructive OK is filled; elsewhere .danger only colours the text (ghost, link) */
+.dialog-actions button.danger { background: var(--warn); border-color: var(--warn); color: #fff !important; }
 .eqdialog .eq-src { display: block; max-width: 100%; max-height: 180px; margin: 10px auto; background: #fff; border: 1px solid var(--line); border-radius: var(--r-sm); }
 .eqdialog textarea { font: var(--fs-ui-sm) ui-monospace, SFMono-Regular, Menlo, monospace; }
 .eq-preview { overflow-x: auto; padding: 4px 8px; border: 1px dashed var(--line); border-radius: var(--r-sm); margin-bottom: 8px; }
@@ -351,3 +355,21 @@ button, .btn, .folder, .prow, .ai-row-head, .ai-kind, input, select, textarea, .
   .spin { animation: s 2.4s linear infinite !important; }
   .cursor { animation: none !important; }
 }
+
+/* library bulk actions: a checkbox on every row (always shown, so touch screens see it too) and a bar */
+.pcheck { flex: none; display: flex; justify-content: center; width: 28px; min-height: 28px; margin: -4px -4px 0 -6px; padding-top: 4px; cursor: pointer; }
+.pcheck input, .pick-all { width: 16px; height: 16px; margin: 0; accent-color: var(--acc); cursor: pointer; }
+.pcheck input:focus-visible, .pick-all:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.prow.picked, .prow.picked:hover { background: var(--acc2); }
+.list-head .pick-all { margin-left: 10px; flex: none; }
+.list-head { flex-wrap: wrap; min-height: 34px; }
+.selbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: var(--fs-ui-sm); }
+.list-head.trash .selbar { margin-left: auto; }
+.selbar .selcount { font-weight: 600; margin: 0 4px; }
+.selbar button, .selbar .btn { font-size: var(--fs-ui-sm); padding: 4px 10px; display: inline-flex; align-items: center; gap: 5px; }
+.selbar .btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); text-decoration: none; }
+.selbar button.ghost:hover, .selbar .btn.ghost:hover { background: var(--sunk); }
+.selbar button.icon { width: 28px; height: 28px; padding: 0; justify-content: center; border: 0; }
+.dialog-pick { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow: auto; }
+.dialog-pick button { text-align: left; border-color: transparent; border-radius: var(--r-sm); }
+.dialog-pick button:hover { background: var(--acc2); }

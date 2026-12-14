@@ -454,7 +454,9 @@ def _file_into(lib: Library, meta: dict, folder: str | None) -> dict:
         return meta
 
 
-def export_bib(lib: Library, folder: str | None = None, include_sub: bool = True) -> str:
+def export_bib(lib: Library, folder: str | None = None, include_sub: bool = True,
+               pids: set[str] | None = None) -> str:
+    """The stored entries, sorted by key: of a folder, of the papers `pids`, or of the whole library."""
     ids = lib.descendants(folder) if (folder and include_sub) else ({folder} if folder else None)
     entries = []
     for p in lib.papers():
@@ -462,6 +464,8 @@ def export_bib(lib: Library, folder: str | None = None, include_sub: bool = True
         if not raw:
             continue
         if ids is not None and not (set(p.get("folders", [])) & ids):
+            continue
+        if pids is not None and p["id"] not in pids:
             continue
         entries.append((p["bib"].get("key", ""), raw.strip()))
     entries.sort()
