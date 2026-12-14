@@ -51,11 +51,18 @@ start with [CONTRIBUTING.md](../CONTRIBUTING.md).
 ## Tests on GitHub
 
 `.github/workflows/ci.yml` runs on pull requests, by hand, and before every release (not on pushes to
-`main`):
+`main`). A pull request runs only the jobs its files can affect; by hand or from a release, every job runs.
 
-- pytest on Ubuntu (Python 3.10 and 3.15) and macOS (3.15); Windows runs too but does not block yet;
-- `npm ci && npm run build` must leave `backend/snowlit/web` unchanged;
-- the versions in `backend/pyproject.toml`, `frontend/package.json` and `extension/manifest.json` agree.
+| Job | What it checks | Runs on a pull request that changes |
+| --- | --- | --- |
+| backend | pytest on Ubuntu (Python 3.10, 3.15), macOS (3.15), Windows (3.10, 3.15) | `backend/` |
+| frontend build | `npm ci && npm run build` leaves `backend/snowlit/web` unchanged | `frontend/`, `backend/snowlit/web/` |
+| Chrome extension | `node --test tests/extension.test.mjs` | `extension/`, `tests/extension.test.mjs` |
+| desktop app | packaged on macOS, Windows and Linux, installed and run | `desktop/`, `backend/snowlit/`, `backend/pyproject.toml` |
+| versions agree | the six version fields match | always |
+
+A change to `ci.yml` or `.github/actions/` runs every job. Documentation and the website (`site/`) run only
+"versions agree".
 
 ## Releases
 

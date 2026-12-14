@@ -91,8 +91,10 @@ workflow or prepare a release are not approval to merge.
 
 ### Pull requests
 
-Write pull requests in English and target `main`. The title is imperative, sentence case, with no type prefix
-or trailing period, e.g. `Add BibTeX house styles and field corrections`.
+Write pull requests in English and target `main`. One topic per pull request, small enough to review in one
+sitting; split a branch that grows into several. Pull requests are squash-merged, so the title becomes the commit
+subject on `main`: imperative, sentence case, with no type prefix or trailing period, e.g.
+`Add BibTeX house styles and field corrections`.
 
 ```markdown
 One or two sentences on what changes and why.
@@ -109,9 +111,17 @@ Tested with:
 Closes #N.
 ```
 
-- List only checks that were actually run, with their results.
+- List only checks that were actually run, with their results. Say what could not be tested here (a release
+  path that needs a dry run, a service without a key, another OS).
+- When the owner should look at something before merging (a screen, a live check, a wording), end with a
+  `To check:` line saying what and how.
+- Size the description to the change: a documentation, website or CI-only pull request may be one sentence and
+  its check; code changes use the whole template.
+- Say in the first sentence when a pull request builds on another one (`Builds on #N.`) or must wait for
+  something (a release, a merge).
 - Include `Closes #N` only when the pull request fully resolves that issue.
 - No `Title`, `Body` or changed-file sections: the pull request and its diff already show them.
+- Answer review by pushing new commits to the branch; rebase on `origin/main` when it conflicts.
 
 ### Day-to-day workflow
 
@@ -120,10 +130,12 @@ Closes #N.
    from `origin/main`.
 3. Commit focused changes on that branch. When the change is finished, push it and open a pull request; the
    owner reviews and merges it.
-4. Before merging: the tests pass (`cd backend && python -m pytest -q`); after a change in `frontend/src`,
-   `npm run build` and the rebuilt `backend/snowlit/web` are committed; `README.md` / `CHANGELOG.md` are
-   updated when user-facing behavior or setup changed; a new user-facing feature was run live once
-   (docs/LIVE_CHECKS.md); the pull request checks pass and review is done.
+4. Before opening the pull request, run the local checks for what changed: `cd backend && python -m pytest -q`
+   for the backend; `npm run build`, with the rebuilt `backend/snowlit/web` committed, after a change in
+   `frontend/src`; `node --test tests/extension.test.mjs` for the extension. Documentation and the website need
+   none, but open a changed page in a browser. Update `README.md` / `CHANGELOG.md` when user-facing behavior or
+   setup changed, and run a new user-facing feature live once (docs/LIVE_CHECKS.md).
+5. Before merging: the pull request checks pass and the owner has reviewed it.
 
 ### Repository safety
 
@@ -202,7 +214,9 @@ must leave `backend/snowlit/web` unchanged (the build is deterministic with the 
 packaged on macOS, Windows and Linux, installed, and run (`desktop/scripts/smoke_app.py`: the server starts,
 imports and reads a paper, and ends with the app; screenshots are kept as artifacts); the versions in `backend/pyproject.toml`, `frontend/package.json`,
 `extension/manifest.json`, `desktop/package.json`, `desktop/src-tauri/tauri.conf.json` and
-`desktop/src-tauri/Cargo.toml` must agree.
+`desktop/src-tauri/Cargo.toml` must agree. A pull request runs only the jobs its files can affect (the
+`changes` job; table in docs/DEVELOPMENT.md): documentation and `site/` run only the version check, and a change
+to `ci.yml` or `.github/actions/` runs everything. By hand or from a release, every job runs.
 A tag is a release, cut from `main` by the maintainer: bump those six versions, add a
 `## <version> - <YYYY-MM-DD>` section to `CHANGELOG.md`, push a `v<version>` tag; `release.yml` runs the tests,
 builds the wheel/sdist, the extension zip and the desktop apps (once: those same files are installed and run, and the

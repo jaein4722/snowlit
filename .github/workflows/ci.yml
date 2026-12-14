@@ -1,5 +1,7 @@
 # Tests and build checks: on pull requests, by hand, and before every release (release.yml calls it).
 # Pushes to main do not run it; a tag is a release, and the release runs these checks first.
+# A pull request runs only the jobs its files can affect (the "changes" job); a docs or website change runs
+# none but "versions agree". By hand or from a release, every job runs.
 name: Tests
 
 on:
@@ -20,8 +22,46 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: what changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.paths.outputs.backend }}
+      frontend: ${{ steps.paths.outputs.frontend }}
+      extension: ${{ steps.paths.outputs.extension }}
+      desktop: ${{ steps.paths.outputs.desktop }}
+    steps:
+      # a pull request is checked out as its merge into the base branch: the merge's first parent is the base,
+      # so the diff between them is what the pull request changes (no extra token permission, which a release
+      # calling this workflow could not grant)
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+      - id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          all() { for k in backend frontend extension desktop; do echo "$k=true" | tee -a "$GITHUB_OUTPUT"; done; }
+          if [ "$EVENT" != pull_request ]; then all; exit 0; fi
+          # a list that can't be read runs everything
+          files=$(git diff --name-only HEAD^1 HEAD) || { all; exit 0; }
+          echo "$files"
+          hit() { if echo "$files" | grep -qE "$1"; then echo true; else echo false; fi; }
+          checks='^\.github/(workflows/ci\.yml|actions/)'  # a change to the checks themselves runs them all
+          {
+            echo "backend=$(hit "^backend/|$checks")"
+            echo "frontend=$(hit "^frontend/|^backend/snowlit/web/|$checks")"
+            echo "extension=$(hit "^extension/|^tests/extension\.test\.mjs$|$checks")"
+            # the app packages the server and the built UI, so a change there rebuilds it too
+            echo "desktop=$(hit "^desktop/|^backend/snowlit/|^backend/pyproject\.toml$|$checks")"
+          } | tee -a "$GITHUB_OUTPUT"
+
   backend:
     name: backend · ${{ matrix.os }} · py${{ matrix.python }}
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -54,6 +94,8 @@ jobs:
 
   frontend:
     name: frontend build
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -66,8 +108,6 @@ jobs:
       - name: Install
         working-directory: frontend
         run: npm ci
-      - name: Test Chrome extension permissions and imports
-        run: node --test tests/extension.test.mjs
       - name: Type-check and build
         working-directory: frontend
         run: npm run build
@@ -79,11 +119,27 @@ jobs:
             exit 1
           fi
 
+  extension:
+    name: Chrome extension
+    needs: changes
+    if: needs.changes.outputs.extension == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Test Chrome extension permissions and imports
+        run: node --test tests/extension.test.mjs
+
   desktop:
     # Package the app on each system, install it like a user would, run it and check that it works
     # (.github/actions/desktop-smoke). A release skips this and checks the files it publishes instead.
     name: desktop app · ${{ matrix.name }}
-    if: ${{ !inputs.skip_desktop }}  # pull requests have no inputs: !null is true
+    needs: changes
+    # a release skips this and checks the files it publishes; pull requests have no inputs (!null is true)
+    if: needs.changes.outputs.desktop == 'true' && !inputs.skip_desktop
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
