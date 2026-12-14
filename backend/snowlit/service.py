@@ -211,7 +211,7 @@ async def check_upgrade(lib: Library, cfg: dict, pid: str, client=None, *, arxiv
         r = make_resolver(cfg, client)
         title, _, arx = await paper_title(meta, r, arxiv, arxiv_error)
         check = await r.published_version(
-            title=title, arxiv_id=meta.get("arxiv_id", ""), doi=paper_doi(lib, meta),
+            title=title, arxiv_id=preprint_arxiv_id(meta), doi=paper_doi(lib, meta),
             authors=meta.get("authors"), arxiv=arx if arx is not None else arxiv, arxiv_error=arxiv_error)
     finally:
         if own:
@@ -238,7 +238,7 @@ async def check_all_upgrades(lib: Library, cfg: dict, client=None) -> int:
     try:
         metas, err = {}, None
         asked = {p["id"]: bib_store.paper_identity(p) for p in papers}  # what the batch below is fetched for
-        ids = [p["arxiv_id"] for p in papers if p.get("arxiv_id")]
+        ids = [i for i in map(preprint_arxiv_id, papers) if i]
         if ids:
             try:
                 metas = await make_resolver(cfg, client).arxiv_meta_many(ids)
@@ -247,8 +247,9 @@ async def check_all_upgrades(lib: Library, cfg: dict, client=None) -> int:
         n = 0
         for p in papers:
             try:
-                await check_upgrade(lib, cfg, p["id"], client, arxiv_error=err if p.get("arxiv_id") else None,
-                                    arxiv=metas.get(p["arxiv_id"], {}) if p.get("arxiv_id") and err is None else None,
+                arx_id = preprint_arxiv_id(p)
+                await check_upgrade(lib, cfg, p["id"], client, arxiv_error=err if arx_id else None,
+                                    arxiv=metas.get(arx_id, {}) if arx_id and err is None else None,
                                     asked=asked[p["id"]])
                 n += 1
             except LibraryReadOnly:
@@ -471,6 +472,27 @@ async def paper_title(meta: dict, r: Resolver, arxiv: dict | None = None,
         if stored and words(t) != stored and all(w in now for w in stored):
             return t, "pdf", None
     return meta.get("title", ""), "stored", None
+
+
+def preprint_arxiv_id(meta: dict) -> str:
+    """The arXiv id a published-version check asks arXiv and Crossref about: the paper's own, or else the one of
+    the preprint entry being checked (a dblp CoRR record's eprint or arXiv DOI, an arXiv record's id). A paper
+    imported from a PDF without the arXiv stamp has no own id, yet its entry is that arXiv preprint; the check is
+    about that entry, and the id is only asked about, never stored as the paper's own."""
+    if meta.get("arxiv_id"):
+        return meta["arxiv_id"]
+    own = re.match(r"(?i)10\.48550/arxiv\.(.+)$", (meta.get("doi") or "").strip())
+    if own:
+        return find_arxiv_id(own.group(1)) or ""
+    b = meta.get("bib") or {}
+    rec = b.get("record") or {}
+    if not b.get("is_preprint") or not rec:
+        return ""
+    for v in (rec.get("eprint"), rec.get("arxiv_id"), rec.get("doi"), rec.get("volume")):
+        found = find_arxiv_id(str(v or "").replace("abs/", ""))
+        if found:
+            return found
+    return ""
 
 
 def paper_doi(lib: Library, meta: dict) -> str:
