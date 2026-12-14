@@ -65,7 +65,8 @@ snowlit                     # Snowlit을 켜고 브라우저로 열어요
 - 언제든 `snowlit`을 다시 실행하면 돼요. 이미 켜져 있으면 브라우저만 열어요. 업데이트는 `uv tool upgrade snowlit`이에요.
 - Python 3.10 이상이 필요해요. 화면은 빌드된 상태로 들어 있어서 Node.js는 필요 없어요.
 - 라이브러리 폴더 기본값은 `~/SnowlitLibrary`예요. 다른 곳을 쓰려면 `snowlit --library ~/경로`, 브라우저 없이
-  켜려면 `snowlit --no-browser`로 실행하세요.
+  켜려면 `snowlit --no-browser`로 실행하세요. `--library`, `--token` 옵션과 `SNOWLIT_LIBRARY`, `SNOWLIT_TOKEN` 환경 변수는
+  해당 실행에만 적용돼요. 설정을 저장해도 기존에 저장한 폴더와 토큰은 유지돼요.
 - 설정은 OS의 앱 설정 폴더에 저장돼요(macOS `~/Library/Application Support/Snowlit`, Windows
   `%APPDATA%\Snowlit`, Linux `~/.config/snowlit`). API 키와 로그인 정보는 OS 보안 저장소(키체인, 자격 증명
   관리자, Secret Service)에 들어가요. 라이브러리 폴더와 따로 있어서 동기화되지 않아요. 예전 버전의

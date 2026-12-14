@@ -6,6 +6,12 @@ this file records the runs that did not. Update it when a check is run again or 
 Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then verified live), **not verified**
 (with the reason). Translation is not covered here (it is being reworked separately).
 
+## 2026-12-14 (macOS, local HTTP server, synthetic paper in a temporary library)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Library safety | Read a PDF, attached its replacement, checked that the text cache was cleared, then trashed and restored the paper. Saved a BibTeX preset with a launch-only library and token and inspected the settings file. | verified |
+
 ## 2026-12-01 (macOS, built-in browser of the desktop app, a scratch library)
 
 | Area | How it was checked | Result |
