@@ -15,8 +15,8 @@
   </nav></header>
   <main class="shell page">
     <h1>Privacy</h1>
-    <p>Snowlit is a program on your own computer. There is no Snowlit account and no Snowlit server, and nothing is
-    collected about you or your use of it.</p>
+    <p>Snowlit runs on your own computer, or on a server you run yourself. There is no Snowlit account and no server
+    run by its developers, and nothing is collected about you or your use of it.</p>
     <h2>Your papers and notes</h2>
     <p>They stay in the library folder you choose, as plain PDF and JSON files. If that folder is in Google Drive,
     Dropbox or a similar service, that service syncs it under its own terms.</p>
@@ -37,17 +37,24 @@
     <h2>Keys and sign-ins</h2>
     <p>API keys and your ChatGPT sign-in are kept in your system's secret store (macOS Keychain, Windows Credential
     Manager, the Secret Service on Linux), or in a file readable only by you where there is none. They are never
-    written to the library folder.</p>
-    <h2>The browser extension</h2>
-    <p>When you use it, it sends the address of the page you are on (and the PDF, when it downloads one with your
-    sign-in) to your own Snowlit, on your computer or the server you set. It sends nothing anywhere else.</p>
+    written to the library folder. If you open Snowlit in a browser with a server token, that browser keeps the
+    token for the site until you clear the site's data.</p>
+    <h2>The Chrome extension</h2>
+    <p>It acts only when you use it: the popup, its shortcut or the right-click menu. Then it sends the paper's
+    address (an arXiv link, a DOI or a PDF link) and the folder you pick to your own Snowlit, and nothing anywhere
+    else. A PDF is downloaded with your browser sign-in for that site, where you have one, and the site's cookies are
+    not passed on. It does not watch your browsing, show ads or send analytics.</p>
+    <p>It can reach Snowlit on this computer (localhost) from the start. Chrome asks before it reaches any other site,
+    such as your HTTPS server or a PDF's site, and you can take that access back in Chrome's extension settings. It
+    keeps your server address and last folder in this browser, and a server token only until you close the browser,
+    sent only to that server. Versions before 0.3.0 kept the token in Chrome Sync; 0.3.0 removes it from there.</p>
     <h2>This website</h2>
     <p>It is hosted on GitHub Pages, which keeps server logs under
     <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.
     The site itself sets no cookies, runs no analytics and loads nothing from other sites.</p>
     <h2>Questions</h2>
     <p>Open an issue on <a href="https://github.com/jaein4722/snowlit/issues">GitHub</a>.</p>
-    <p class="meta">Last updated 2026-12-01.</p>
+    <p class="meta">Last updated 2026-12-14.</p>
   </main>
   <footer><div class="shell"><span>Snowlit</span><a href="./">Home</a><div class="end"><a href="https://github.com/jaein4722/snowlit/blob/main/LICENSE">AGPL-3.0</a><a href="https://github.com/jaein4722/snowlit">GitHub</a></div></div></footer>
 </body>
