@@ -211,6 +211,25 @@ a.ptitle { display: block; width: fit-content; color: inherit; text-decoration: 
 .sec-h h3 { margin: 0; flex: 1; }
 .sec-h button.icon { padding: 3px; }
 .who { font-size: var(--fs-caption); color: var(--ink3); margin-top: 6px; display: flex; align-items: center; gap: 4px; }
+/* the answered-by line as the "another model, this paper only" button, and its menu */
+.who-pick { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px; margin-left: -4px; border: 0; background: none;
+  font: inherit; color: inherit; border-radius: var(--r-xs); cursor: pointer; text-align: left; }
+.who-pick:hover, .who-pick[aria-expanded="true"] { background: var(--sunk); color: var(--ink2); }
+.model-menu { position: fixed; z-index: 60; width: 320px; max-height: min(420px, 70vh); overflow: auto; padding: 6px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); font-size: var(--fs-ui-sm); }
+.mm-head { padding: 4px 8px 6px; font-size: var(--fs-meta); color: var(--ink2); }
+.mm-filter { width: 100%; margin: 0 0 6px; }
+.mm-conn { padding: 8px 8px 2px; font-size: var(--fs-meta); font-weight: 600; color: var(--ink2); }
+.mm-conn small { font-weight: 400; color: var(--ink3); margin-left: 4px; }
+.mm-item { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 5px 8px; border: 0; background: none; border-radius: var(--r-sm);
+  font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.mm-item:hover, .mm-item:focus-visible { background: var(--acc2); }
+.mm-item.on { font-weight: 600; }
+.mm-check { flex: none; width: 13px; align-self: center; display: inline-flex; }
+.mm-label { overflow-wrap: anywhere; }
+.mm-item small { margin-left: auto; color: var(--ink3); white-space: nowrap; }
+.mm-note { padding: 4px 8px 4px 27px; font-size: var(--fs-meta); color: var(--ink3); }
+.mm-foot { padding-left: 8px; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
 .bibcard .row { margin-top: 6px; }
 .dock { border-top: 1px solid var(--line); padding: 10px 12px 12px; background: var(--panel); }
 .aiblock { }
