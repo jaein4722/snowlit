@@ -6,6 +6,12 @@ this file records the runs that did not. Update it when a check is run again or 
 Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then verified live), **not verified**
 (with the reason). Translation is not covered here (it is being reworked separately).
 
+## 2026-12-14 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library; vite 6 and one KaTeX)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Built UI after the dependency update | Opened a paper: PDF pages and text layer, a summary with an inline formula, the fx dialog on equation (1) with LaTeX typed by hand | verified: pages, text layer and the KaTeX formula render; the dialog previews the typed LaTeX; the bundle carries KaTeX 0.19.1 only (0.16.47 before) |
+
 ## 2026-12-14 (macOS, Chrome, isolated server, scratch copies of two published papers set in Times)
 
 | Area | How it was checked | Result |
