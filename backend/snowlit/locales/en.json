@@ -11,6 +11,7 @@
   "server.tokenRequired": "An access token is required.",
   "server.remoteNeedsToken": "Remote access without a token is not allowed. Set a token in Settings.",
   "server.notFound": "Not found.",
+  "server.badAction": "Unknown action: {action}",
   "server.noPdf": "There is no PDF.",
   "import.notPdf": "This is not a PDF file.",
   "server.error": "Error",

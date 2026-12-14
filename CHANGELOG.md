@@ -37,6 +37,15 @@
 - Snowlit asks arXiv at most once every 3 seconds, Crossref one request at a time and dblp once a second;
   checking every preprint asks arXiv once for all of them. A dblp request that takes more than 10 seconds is
   given up with a note, so a lookup moves on instead of hanging.
+- Library bulk actions: check papers (Shift+click for a range, Cmd/Ctrl+A or the header box for all, Esc to
+  clear), then move them to the trash with one undo, add them to a folder or remove them from the current one,
+  or export or copy their BibTeX. Dragging a checked paper onto a folder takes all checked papers. In the trash,
+  restore them or delete them forever.
+- Delete and other destructive buttons in lists show their label again instead of a blank filled block.
+- In the library, a paper's title is a link, so papers open from the keyboard; row actions appear when the row has
+  focus, and each row's checkbox is always shown.
+- Restoring papers from the trash says when a paper came back with a new citation key because another paper
+  took its old one, naming both keys.
 - Concurrent edits survive slow lookups and AI requests. Citation keys stay reserved in the trash, and replacing a PDF clears results derived from its previous contents.
 - Automatic trash expiry waits for a readable deletion timestamp. Replacing a PDF keeps corrected LaTeX for matching equation regions, and a failed PDF write preserves the previous paper and its corrections.
 - Snowlit opens incompatible or incomplete synced libraries read-only and keeps papers readable while settings are saved. Launch overrides stay local to the running server, and the local API checks browser origins.

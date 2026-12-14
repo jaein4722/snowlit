@@ -22,7 +22,7 @@ from .ai import features as ai
 from .ai import chatgpt
 from .ai.providers import Msg, ProviderError, make_provider, preview
 from .bib.bibtex import parse_entry
-from .storage import Library, LibraryReadOnly
+from .storage import Library, LibraryReadOnly, check_id
 from . import i18n
 from .i18n import t as tr
 
@@ -305,6 +305,69 @@ def delete_paper(pid: str):
     return {"ok": True}
 
 
+class BatchIn(BaseModel):
+    action: str  # trash | restore | purge | add_folder | remove_folder
+    ids: list[str]
+    folder: str | None = None
+
+
+def _batch_dir(L, action: str, pid: str):
+    return L.root / "trash" / pid if action in ("restore", "purge") else L.pdir(pid)
+
+
+def _batch_one(L, action: str, pid: str, folder: str | None) -> dict | None:
+    """One paper, read and changed under its lock. KeyError: it is gone (trashed, deleted or never there).
+    Returns the {from, to} pair when a restore had to give the paper a new citation key."""
+    check_id(pid)  # never an empty or odd id: purge_trash("") would empty the old trash
+    if action == "trash":
+        with L.locked(pid):
+            L.delete_paper(pid)  # a missing paper raises KeyError; its folder is never recreated
+    elif action == "restore":
+        return L.restore_paper(pid).get("key_renamed")
+    elif action == "purge":
+        if not L.purge_trash(pid):
+            raise KeyError(pid)
+    else:
+        with L.locked(pid):  # fresh data, so a concurrent edit of the same paper is not lost
+            meta = L.get(pid)
+            old = meta.get("folders", [])
+            fs = (old if folder in old else [*old, folder]) if action == "add_folder" else [f for f in old if f != folder]
+            if fs != old:  # unchanged papers are not rewritten
+                meta["folders"] = fs
+                L.save_meta(meta)
+
+
+@app.post("/api/papers/batch")
+def papers_batch(body: BatchIn):
+    """One action on several papers: each is tried; papers gone meanwhile are skipped, failures listed, and
+    neither stops the rest. A read-only library (or paper) refuses the whole action before anything is written."""
+    L = lib()
+    if body.action not in ("trash", "restore", "purge", "add_folder", "remove_folder"):
+        raise HTTPException(400, tr("server.badAction", action=body.action))
+    if body.action in ("add_folder", "remove_folder") and not any(f["id"] == body.folder for f in L.folders()):
+        raise HTTPException(404, tr("server.notFound"))
+    ids = list(dict.fromkeys(body.ids))
+    L.check_writable()  # LibraryReadOnly: 409 with the reason
+    for pid in ids:  # preflight every paper's files, so a newer one refuses the action before the first write
+        try:
+            d = _batch_dir(L, body.action, check_id(pid))
+            if d.is_dir():
+                L.check_writable(d)
+        except KeyError:
+            pass  # gone: skipped below
+    ok, skipped, failed, renamed = [], [], [], []
+    for pid in ids:
+        try:
+            if rk := _batch_one(L, body.action, pid, body.folder):
+                renamed.append({"id": pid} | rk)  # a cited key changed: the reader must be told
+            ok.append(pid)
+        except KeyError:
+            skipped.append(pid)
+        except Exception as e:  # noqa: BLE001 - reported per paper
+            failed.append({"id": pid, "message": str(e) or type(e).__name__})
+    return {"ok": ok, "skipped": skipped, "failed": failed, "renamed": renamed}
+
+
 @app.get("/api/trash")
 def trash_list():
     return [_summary(p) | {"trashed_at": p["trashed_at"]} for p in lib().trashed()]
@@ -457,8 +520,10 @@ async def bib_accept(pid: str, body: DblpIn):
 
 
 @app.get("/api/export.bib")
-def export(folder: str | None = None, include_sub: bool = True):
-    txt = service.export_bib(lib(), folder, include_sub)
+def export(folder: str | None = None, include_sub: bool = True, ids: str | None = None):
+    """The library's, a folder's or (ids=a,b,c) the chosen papers' BibTeX."""
+    pids = {i for i in ids.split(",") if i} if ids is not None else None
+    txt = service.export_bib(lib(), folder, include_sub, pids)
     name = "snowlit.bib"
     if folder:
         f = next((x for x in lib().folders() if x["id"] == folder), None)

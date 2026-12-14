@@ -150,6 +150,17 @@ async function stream<T>(path: string, body: unknown, h: StreamHandlers = {}): P
   throw new Error(t("api.streamCut"));
 }
 
+export type BatchAction = "trash" | "restore" | "purge" | "add_folder" | "remove_folder";
+/** skipped: papers gone meanwhile (trashed or deleted elsewhere); failed: papers that could not be changed. */
+/** A restore that had to give a paper a new citation key (its old one is now another paper's). */
+export type KeyRenamed = { from: string; to: string };
+export type BatchResult = {
+  ok: string[]; skipped: string[]; failed: { id: string; message: string }[];
+  renamed?: (KeyRenamed & { id: string })[];
+};
+const exportPath = (folder: string | null, ids?: string[]) =>
+  "/api/export.bib" + (ids ? `?ids=${ids.join(",")}` : folder ? `?folder=${folder}` : "");
+
 export const api = {
   stream: <T = AIText>(id: string, kind: string, body: unknown, h: StreamHandlers, force = false) =>
     stream<T>(`/api/papers/${id}/stream/${kind}${force ? "?force=true" : ""}`, body, h),
@@ -181,8 +192,11 @@ export const api = {
   patchPaper: (id: string, patch: Partial<Paper>) => req<Paper>("PATCH", `/api/papers/${id}`, patch),
   deletePaper: (id: string) => req("DELETE", `/api/papers/${id}`),
   trash: () => req<PaperSummary[]>("GET", "/api/trash"),
-  restorePaper: (id: string) => req<PaperSummary>("POST", `/api/trash/${id}/restore`),
+  restorePaper: (id: string) => req<PaperSummary & { key_renamed?: KeyRenamed }>("POST", `/api/trash/${id}/restore`),
   purgePaper: (id: string) => req("DELETE", `/api/trash/${id}`),
+  /** One action on several papers; papers that fail are listed and don't stop the rest. */
+  batch: (action: BatchAction, ids: string[], folder?: string | null) =>
+    req<BatchResult>("POST", "/api/papers/batch", { action, ids, folder: folder ?? null }),
   importQuery: (query: string, folder: string | null) => req<Paper & { duplicate?: boolean }>("POST", "/api/import", { query, folder }),
   upload: (file: File, folder: string | null) => {
     const fd = new FormData(); fd.append("file", file); if (folder) fd.append("folder", folder);
@@ -205,8 +219,8 @@ export const api = {
   acceptPublished: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/accept-published`),
   acceptDblp: (id: string, key: string) => req<Paper>("POST", `/api/papers/${id}/bib/accept-dblp`, { key }),
   checkAllUpgrades: () => req<{ checked: number }>("POST", "/api/bib/check-upgrades"),
-  exportUrl: (folder: string | null) => withToken("/api/export.bib" + (folder ? `?folder=${folder}` : "")),
-  exportText: (folder: string | null) => req<string>("GET", "/api/export.bib" + (folder ? `?folder=${folder}` : ""), undefined, true),
+  exportUrl: (folder: string | null, ids?: string[]) => withToken(exportPath(folder, ids)),
+  exportText: (folder: string | null, ids?: string[]) => req<string>("GET", exportPath(folder, ids), undefined, true),
   aiCached: (id: string) => req<{ summary3: AIText | null; summary: AIText | null; highlights: { items: Highlight[] } | null;
     translation_notes: { items: TranslationNote[] } | null }>("GET", `/api/papers/${id}/ai`),
   blocks: (id: string, page: number) => req<PageBlocks>("GET", `/api/papers/${id}/blocks/${page}`),
