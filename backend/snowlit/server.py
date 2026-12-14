@@ -23,7 +23,7 @@ from .ai import features as ai
 from .ai import chatgpt, decisions
 from .ai import catalog
 from .ai.providers import Msg, ProviderError, make_provider, preview
-from .bib.bibtex import parse_entry
+from .bib.bibtex import _UNICODE_LETTERS, parse_entry
 from .storage import Library, LibraryReadOnly, check_id
 from . import i18n
 from .i18n import t as tr
@@ -278,8 +278,9 @@ def list_papers(folder: str | None = None, q: str = "", include_sub: bool = True
 
 
 def _fold(s: str) -> str:
-    """Lower case without accents or width variants, so "Schölkopf" and "scholkopf" find each other."""
-    s = unicodedata.normalize("NFKD", s or "")
+    """Lower case without accents or width variants, so "Schölkopf" and "scholkopf" find each other (and "Łukasz",
+    "Weiß" find "lukasz", "weiss": letters with no decomposition are spelled out first)."""
+    s = unicodedata.normalize("NFKD", (s or "").translate(_UNICODE_LETTERS))
     return "".join(c for c in s if not unicodedata.combining(c)).lower()
 
 
