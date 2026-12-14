@@ -6,6 +6,12 @@ this file records the runs that did not. Update it when a check is run again or 
 Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then verified live), **not verified**
 (with the reason). Translation is not covered here (it is being reworked separately).
 
+## 2026-12-14 (macOS, Chrome, isolated server: temporary HOME, file secret store, scratch library of five papers)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Library sort and search | Each sort order (newest year, title, first author, venue, recently added) on papers with and without a year or authors; the choice kept after a reload; Shift+click range in year order; searches `scholkopf` (stored with ö), `image 2016` (two fields), `zzz` (no match message) | verified: empty fields last, range follows the order on screen, search ignores accents and needs every word |
+
 ## 2026-12-14 (Chrome for Testing on macOS, disposable profile and local test server)
 
 | Area | How it was checked | Result |

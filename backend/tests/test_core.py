@@ -338,6 +338,26 @@ def test_server_endpoints(tmp_path, monkeypatch):
     assert loaded["providers"]["openrouter"]["model"] == "x" and "openai" not in loaded["providers"]
 
 
+def test_library_search_matches_every_word_without_case_or_accents(tmp_path, monkeypatch):
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
+    from fastapi.testclient import TestClient
+    from snowlit import server
+    server._state.clear()
+    tc = TestClient(server.app, base_url="http://localhost")
+    L = server.lib()
+    a = L.create_paper({"title": "Kernel Methods in Machine Learning", "authors": ["Bernhard Schölkopf"],
+                        "year": "2008", "doi": "10.1214/009053607000000677", "tags": ["kernels"]}, None)
+    b = L.create_paper({"title": "Attention Is All You Need", "authors": ["Ashish Vaswani"], "year": "2017",
+                        "arxiv_id": "1706.03762"}, None)
+    ids = lambda q: [p["id"] for p in tc.get("/api/papers", params={"q": q}).json()]
+    assert ids("scholkopf") == [a["id"]] and ids("SCHÖLKOPF") == [a["id"]]  # case and accents ignored
+    assert ids("kernel 2008") == [a["id"]] and ids("kernel 2017") == []  # every word, in any field
+    assert ids("1706.03762") == [b["id"]] and ids("10.1214/009053607000000677") == [a["id"]]
+    assert ids("kernels") == [a["id"]]  # tags
+    assert ids("ＡＴＴＥＮＴＩＯＮ") == [b["id"]]  # full-width letters fold too
+
+
 def test_token_mode(tmp_path, monkeypatch):
     monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
     monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))

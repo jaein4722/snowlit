@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import json
 import threading
 import time
+import unicodedata
 
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -271,10 +272,24 @@ def list_papers(folder: str | None = None, q: str = "", include_sub: bool = True
         ids = L.descendants(folder) if include_sub else {folder}
         ps = [p for p in ps if set(p.get("folders", [])) & ids]
     if q:
-        ql = q.lower()
-        ps = [p for p in ps if ql in (p.get("title", "") + " " + " ".join(p.get("authors", [])) + " " +
-                                      p.get("venue", "") + " " + p.get("bib", {}).get("key", "")).lower()]
+        words = _fold(q).split()
+        ps = [p for p, hay in ((p, _searchable(p)) for p in ps) if all(w in hay for w in words)]
     return [_summary(p) for p in ps]
+
+
+def _fold(s: str) -> str:
+    """Lower case without accents or width variants, so "Schölkopf" and "scholkopf" find each other."""
+    s = unicodedata.normalize("NFKD", s or "")
+    return "".join(c for c in s if not unicodedata.combining(c)).lower()
+
+
+def _searchable(p: dict) -> str:
+    """What the library search looks in: title, authors, venue (full and short), year, cite key, DOI, arXiv id, tags."""
+    b = p.get("bib", {})
+    parts = [p.get("title", ""), " ".join(p.get("authors", [])), p.get("venue", ""),
+             (b.get("record") or {}).get("venue_short", ""), str(p.get("year", "") or ""), b.get("key", ""),
+             p.get("doi", ""), p.get("arxiv_id", ""), " ".join(p.get("tags", []))]
+    return _fold(" ".join(x for x in parts if isinstance(x, str)))
 
 
 @app.get("/api/papers/{pid}")
