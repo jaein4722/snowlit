@@ -58,6 +58,13 @@
   and whether the Claude CLI is signed in. Programs are also found in the usual install folders when they are
   not on PATH.
 - The Claude CLI no longer leaves a saved session behind for each request, also outside lean mode.
+- Token usage log: every AI call is counted on this computer (feature, connection, model, effort, input and output
+  tokens as the provider reports them, time taken), in `usage.jsonl` next to the settings, never in the library
+  and never sent anywhere. AI settings show this month, last month and all time by connection and model and by
+  feature; calls without a token report show as unknown, not 0. A cost column appears when a provider reports
+  cost (OpenRouter's Decisions API does). MCP agents can read it with `get_usage`.
+- Summaries, chat answers, highlights, translations and selection translations keep the model and effort that
+  answered, and the reader's "who answered" line shows them from the saved answer instead of today's settings.
 
 ## 0.2.1 - 2026-12-11
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, AICatalog, ChatGPTAuth, CliInfo, conn, ModelList, ProviderStatus } from "./api";
+import { api, AICatalog, ChatGPTAuth, CliInfo, conn, ModelList, ProviderStatus, type Usage, type UsageSum } from "./api";
 import { t, tn, type Key } from "./i18n";
 import { ask, confirmBox, notify } from "./dialogs";
 
@@ -276,6 +276,58 @@ function Programs({ providers, cat }: { providers: P; cat: AICatalog | null }) {
   </div>;
 }
 
+// ------------------------------------------------------------ token usage (this machine only)
+const USAGE_FEATURE: Record<string, Key> = { ...Object.fromEntries(FEATURES), equation: "ai.usage.equation",
+  test: "ai.usage.test", decision: "ai.usage.decision" };
+type Period = "this_month" | "last_month" | "all_time";
+const PERIODS: [Period, Key][] = [["this_month", "ai.usage.thisMonth"], ["last_month", "ai.usage.lastMonth"], ["all_time", "ai.usage.allTime"]];
+
+/** A token count, "—" when the provider never reported one, and a mark when some calls in the group did not. */
+function Tokens({ n, g }: { n: number | null; g: UsageSum }) {
+  if (n === null) return <td className="num muted" title={t("ai.usage.unknownTitle")}>—</td>;
+  return <td className="num" title={g.unknown ? t("ai.usage.partialTitle", { n: g.unknown }) : undefined}>
+    {n.toLocaleString()}{g.unknown ? <span className="muted">+?</span> : null}</td>;
+}
+
+/** Cost in US dollars as the provider reported it (OpenRouter's Decisions API does); "—" when none was reported. */
+function Cost({ n }: { n: number | null | undefined }) {
+  if (n == null) return <td className="num muted" title={t("ai.usage.costUnknownTitle")}>—</td>;
+  return <td className="num" title={t("ai.usage.costTitle")}>
+    {n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumSignificantDigits: 3 })}</td>;
+}
+
+function UsageTotals() {
+  const [u, setU] = useState<Usage | null>(null);
+  const [err, setErr] = useState("");
+  const [period, setPeriod] = useState<Period>("this_month");
+  const load = () => { setErr(""); api.usage().then(setU).catch((e) => setErr(e.message)); };
+  useEffect(load, []); // on opening Settings and on "refresh" only: no polling
+  const p = u?.[period];
+  const priced = p?.total.cost != null; // the cost column only once some provider reported a cost
+  const head = (first: Key) => <thead><tr><th>{t(first)}</th><th className="num">{t("ai.usage.calls")}</th>
+    <th className="num">{t("ai.usage.input")}</th><th className="num">{t("ai.usage.output")}</th>
+    {priced && <th className="num">{t("ai.usage.cost")}</th>}</tr></thead>;
+  const cells = (g: UsageSum) => <><td className="num">{g.calls.toLocaleString()}</td><Tokens n={g.input} g={g} /><Tokens n={g.output} g={g} />
+    {priced && <Cost n={g.cost} />}</>;
+  return <>
+    <div className="row between"><h3>{t("ai.usage.title")}</h3>
+      <button className="link" onClick={load}>{t("ai.usage.refresh")}</button></div>
+    <p className="hint">{t("ai.usage.hint")}</p>
+    {err && <div className="notice warn">{err}</div>}
+    <div className="seg">{PERIODS.map(([k, l]) => <button key={k} className={period === k ? "on" : ""} onClick={() => setPeriod(k)}>
+      {t(l)}{k !== "all_time" && u ? <small className="muted"> {u.months[k]}</small> : null}</button>)}</div>
+    {p && (p.total.calls === 0 ? <p className="muted">{t("ai.usage.none")}</p> : <div className="usage">
+      <table>{head("ai.usage.byModel")}<tbody>
+        {p.by_model.map((g) => <tr key={g.connection + "|" + g.model}>
+          <td>{g.connection}{g.model ? <span className="muted"> · {g.model}</span> : null}</td>{cells(g)}</tr>)}
+        <tr className="total"><td>{t("ai.usage.total")}</td>{cells(p.total)}</tr></tbody></table>
+      <table>{head("ai.usage.byFeature")}<tbody>
+        {p.by_feature.map((g) => <tr key={g.feature}>
+          <td>{USAGE_FEATURE[g.feature] ? t(USAGE_FEATURE[g.feature]) : g.feature}</td>{cells(g)}</tr>)}</tbody></table>
+    </div>)}
+  </>;
+}
+
 // ------------------------------------------------------------ section
 export default function AISettings({ s, setS }: { s: any; setS: (f: (old: any) => any) => void }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -420,5 +472,7 @@ export default function AISettings({ s, setS }: { s: any; setS: (f: (old: any) =
     <h3>{t("ai.featuresTitle")}</h3>
     <p className="hint">{t("ai.feature.hint")}</p>
     <div className="ai-feats">{FEATURES.map(featureRow)}</div>
+
+    <UsageTotals />
   </>;
 }

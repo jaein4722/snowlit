@@ -405,3 +405,15 @@ def test_saved_settings_from_before_codex_light_still_run_equations(tmp_path, mo
     path.write_text(json.dumps({"providers": {"codex": {"type": "chatgpt"}}, "features": {"equation": "codex"}}), encoding="utf-8")
     cfg = config.load()
     assert cfg["features"]["equation"] == "codex" and "codex-light" not in cfg["providers"]  # a choice is kept
+
+
+def test_completed_event_reports_usage_and_the_model(fake):
+    asyncio.run(sign_in(fake))
+    fake.responses.append((200, sse(
+        {"type": "response.output_text.delta", "delta": "Hi"},
+        {"type": "response.completed", "response": {"status": "completed", "model": "gpt-6.1-sol-2026",
+                                                    "usage": {"input_tokens": 120, "output_tokens": 9}}})))
+    evs = collect(make_provider({"type": "chatgpt", "model": "@light"}))
+    assert [e for e in evs if e["t"] == "usage"] == [{"t": "usage", "input": 120, "output": 9, "model": "gpt-6.1-sol-2026"}]
+    evs = collect(make_provider({"type": "chatgpt", "model": "gpt-6-luna"}))  # no usage in the event: unknown
+    assert [e for e in evs if e["t"] == "usage"] == [{"t": "usage", "input": None, "output": None, "model": "gpt-6-luna"}]

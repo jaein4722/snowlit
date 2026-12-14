@@ -69,7 +69,8 @@ snowlit                     # Snowlit을 켜고 브라우저로 열어요
   해당 실행에만 적용돼요. 설정을 저장해도 기존에 저장한 폴더와 토큰은 유지돼요.
 - 설정은 OS의 앱 설정 폴더에 저장돼요(macOS `~/Library/Application Support/Snowlit`, Windows
   `%APPDATA%\Snowlit`, Linux `~/.config/snowlit`). API 키와 로그인 정보는 OS 보안 저장소(키체인, 자격 증명
-  관리자, Secret Service)에 들어가요. 라이브러리 폴더와 따로 있어서 동기화되지 않아요. 예전 버전의
+  관리자, Secret Service)에 들어가요. 토큰 사용량 기록(`usage.jsonl`, 합계는 설정 → AI)도 이 폴더에 있어요.
+  라이브러리 폴더와 따로 있어서 동기화되지 않아요. 예전 버전의
   `~/.config/snowlit`는 처음 실행할 때 한 번 복사하고 그대로 둬요.
 
 ## 데스크톱 앱 직접 빌드하기

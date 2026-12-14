@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AIText, api, Chat, Folder, Highlight, PageBlocks, Paper, TranslationNote, TranslationStatus } from "./api";
+import { AIText, Answered, api, Chat, Folder, Highlight, PageBlocks, Paper, TranslationNote, TranslationStatus } from "./api";
 import { go } from "./main";
 import PdfView, { Capture, PdfHandle, Selection, ZOOM_MAX, ZOOM_MIN } from "./PdfView";
 import Markdown from "./Markdown";
@@ -50,7 +50,7 @@ function Who({ text }: { text: string }) {
 
 function AIBlock({ title, data, loading, live, onRun, onPage, cta, who }: {
   title: string; data: AIText | null; loading: boolean; live?: Live; onRun: (force: boolean) => void; onPage: (p: number) => void; cta: string;
-  who: (stored?: string) => string;
+  who: (stored?: Answered) => string;
 }) {
   return (
     <section className="aiblock">
@@ -62,7 +62,7 @@ function AIBlock({ title, data, loading, live, onRun, onPage, cta, who }: {
       {loading ? <LiveText live={live} onPage={onPage} hint={t("reader.requesting")} />
         : data ? <Markdown text={data.text} onPage={onPage} />
         : <button className="ai" onClick={() => onRun(false)}><Sparkles size={15} aria-hidden />{cta}</button>}
-      <Who text={who(data && !loading ? data.provider : undefined)} />
+      <Who text={who(data && !loading ? data : undefined)} />
     </section>
   );
 }
@@ -103,7 +103,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
     if (e) setCite({ entry: e, x: c.clientX, y: c.clientY });
   };
   const [captureMode, setCaptureMode] = useState(false);
-  const [card, setCard] = useState<{ title: string; feature: string; provider?: string; text: string; loading: boolean; status?: string; x: number; y: number;
+  const [card, setCard] = useState<{ title: string; feature: string; by?: Answered; text: string; loading: boolean; status?: string; x: number; y: number;
     noteId?: string } | null>(null);
   const [notes, setNotes] = useState<TranslationNote[]>([]);
   type TransMode = "off" | "overlay" | "hover";
@@ -141,6 +141,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   const [s3, setS3] = useState<AIText | null>(null);
   const [sum, setSum] = useState<AIText | null>(null);
   const [aiHl, setAiHl] = useState<Highlight[]>([]);
+  const [hlBy, setHlBy] = useState<Answered | undefined>();
   const [myHl, setMyHl] = useState<Highlight[]>([]);
   const [showAiHl, setShowAiHl] = useState(true);
   const [chats, setChats] = useState<Chat[]>([]);
@@ -157,7 +158,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   useEffect(() => {
     api.paper(id).then(setPaper).catch((e) => setErr(e.message));
     api.folders().then(setFolders);
-    api.aiCached(id).then((c) => { setS3(c.summary3); setSum(c.summary); setAiHl(c.highlights?.items || []); setNotes(c.translation_notes?.items || []); });
+    api.aiCached(id).then((c) => { setS3(c.summary3); setSum(c.summary); setAiHl(c.highlights?.items || []); setHlBy(c.highlights || undefined); setNotes(c.translation_notes?.items || []); });
     blocksCache.current.clear(); fullRun.current = false; setFull(null);
     api.translationStatus(id).then(setFull).catch(() => {});
     api.annotations(id).then((a) => setMyHl(a.items || []));
@@ -170,12 +171,18 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   useEffect(() => { localStorage.setItem("snowlit.tab", tab); }, [tab]);
   useEffect(() => { localStorage.setItem("snowlit.panel", panelOpen ? "open" : "closed"); }, [panelOpen]);
   useEffect(() => { api.settings().then(setCfg).catch(() => {}); }, []);
-  const whoRef = useRef<(f: string, s?: string) => string>(() => "");
-  // Before a run: the connection the feature is set to. After: the connection that actually answered (stored).
-  const who = (feature: string, stored?: string) => {
-    const name = stored || cfg?.features?.[feature];
+  const whoRef = useRef<(f: string, s?: Answered) => string>(() => "");
+  // Before a run: the connection, model and effort the feature is set to. After: what actually answered, as stored
+  // with the answer (an answer from before 0.3.0 kept only the connection: its model is not guessed from today's settings).
+  const who = (feature: string, stored?: Answered) => {
+    if (stored?.provider) {
+      const sp = cfg?.providers?.[stored.provider];
+      const m = stored.model === "@light" ? t("ai.lightModel") : stored.model;
+      return [stored.provider, sp ? typeLabel(sp) : "", m, stored.effort].filter(Boolean).join(" · ");
+    }
+    const name = cfg?.features?.[feature];
     const p = name && cfg?.providers?.[name];
-    if (!p) return stored || "";
+    if (!p) return "";
     // the feature's own model and effort, when it runs on its own connection (AI settings, per feature)
     const own = name === cfg?.features?.[feature] ? cfg?.feature_models?.[feature] || {} : {};
     const m = own.model || p.model;
@@ -222,7 +229,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
         onDelta: (_, full) => setCard((c) => c && { ...c, text: full }),
         onStatus: (s) => setCard((c) => c && { ...c, status: s }),
       });
-      setCard((c) => c && { ...c, text: res.text, provider: res.provider, loading: false });
+      setCard((c) => c && { ...c, text: res.text, by: res, loading: false });
     } catch (e: any) { setCard((c) => c && { ...c, text: (c.text ? c.text + "\n\n" : "") + "⚠ " + e.message, loading: false }); }
   };
   const saveMine = (items: Highlight[]) => { setMyHl(items); api.saveAnnotations(id, items); };
@@ -260,13 +267,13 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
         onStatus: (st) => setCard((c) => c && { ...c, status: st }),
       });
       setNotes((ns) => [...ns, note]);
-      setCard((c) => c && { ...c, text: note.text, provider: note.provider, loading: false, noteId: note.id });
+      setCard((c) => c && { ...c, text: note.text, by: note, loading: false, noteId: note.id });
       window.getSelection()?.removeAllRanges();
     } catch (e: any) { setCard((c) => c && { ...c, text: (c.text ? c.text + "\n\n" : "") + "⚠ " + e.message, loading: false }); }
   };
   const openNote = (nid: string, r: DOMRect) => {
     const n = notes.find((x) => x.id === nid);
-    if (n) setCard({ title: t("reader.card.translate"), feature: "translate", text: n.text, provider: n.provider, loading: false, noteId: n.id, ...popAt(r) });
+    if (n) setCard({ title: t("reader.card.translate"), feature: "translate", text: n.text, by: n, loading: false, noteId: n.id, ...popAt(r) });
   };
   const deleteNote = async (nid: string) => {
     await api.deleteTranslationNote(id, nid);
@@ -363,7 +370,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   }, [trMenu]);
   const shownHl = useMemo(() => [...(showAiHl ? aiHl : []), ...myHl,
     ...notes.filter((n) => n.page).map((n) => ({ id: n.id, text: n.source, page: n.page!, category: "tr" }) as Highlight)], [showAiHl, aiHl, myHl, notes]);
-  const paraWho = useMemo(() => (p?: string) => whoRef.current("translate", p), []);
+  const paraWho = useMemo(() => (p?: Answered) => whoRef.current("translate", p), []);
   selKeys.current = (e) => {
     if (!sel || e.metaKey || e.ctrlKey || e.altKey) return;
     const el = e.target as HTMLElement;
@@ -375,7 +382,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
     else if (e.key === "Enter") { e.preventDefault(); askSel(sel); }
   };
   if (!paper) return <div className="center-msg">{err ? <p className="err">{err}</p> : <span className="spin" />}</div>;
-  const runHighlights = () => run("hl", () => api.ai<{ items: Highlight[] }>(id, "highlights", {}, aiHl.length > 0)).then((r) => { if (r) { setAiHl(r.items); setShowAiHl(true); } });
+  const runHighlights = () => run("hl", () => api.ai<Answered & { items: Highlight[] }>(id, "highlights", {}, aiHl.length > 0)).then((r) => { if (r) { setAiHl(r.items); setHlBy(r); setShowAiHl(true); } });
   const b = paper.bib;
 
   return (
@@ -467,7 +474,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                   {card.noteId && <button className="icon" aria-label={t("reader.noteDelete")} title={t("reader.noteDelete")} onClick={() => deleteNote(card.noteId!)}><Trash2 size={15} /></button>}
                   <button className="icon" aria-label={t("common.close")} title={t("common.close")} onClick={() => setCard(null)}><X size={15} /></button></div>
                 {card.loading ? <LiveText live={{ text: card.text, status: card.status || "" }} onPage={(n) => toPage(n)} /> : <Markdown text={card.text} onPage={(n) => toPage(n)} />}
-                <Who text={who(card.feature, card.provider)} />
+                <Who text={who(card.feature, card.by)} />
               </div>
             )}
           </div>
@@ -510,7 +517,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                     {curChat?.messages.map((m, i) => (
                       <div key={i} className={"msg " + m.role}>
                         {m.role === "assistant" ? <Markdown text={m.content} onPage={toPage} /> : <div className="utext">{m.has_image && <span className="badge muted">{t("reader.image")}</span>} {m.content}</div>}
-                        {m.role === "assistant" && <Who text={who("chat", m.provider) + (m.routed ? ` · Jev: ${m.routed}` : "")} />}
+                        {m.role === "assistant" && <Who text={who("chat", m) + (m.routed ? ` · Jev: ${m.routed}` : "")} />}
                       </div>
                     ))}
                     {busy.chat && <div className="msg assistant"><LiveText live={live.chat} onPage={toPage} hint={t("reader.answering")} /></div>}
@@ -527,7 +534,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                   {busy.hl ? <p className="muted"><span className="spin" /> {t("reader.picking")}</p>
                     : <button className={aiHl.length ? "link" : "ai"} onClick={runHighlights}>
                         {!aiHl.length && <Sparkles size={15} aria-hidden />}{t(aiHl.length ? "reader.repick" : "reader.autoHighlight")}</button>}
-                  <Who text={who("highlights")} />
+                  <Who text={who("highlights", hlBy)} />
                   {Object.keys(CAT_LABEL).map((cat) => {
                     const xs = aiHl.filter((h) => h.category === cat);
                     if (!xs.length) return null;
@@ -580,7 +587,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                     <div key={n.id} className="note-item">
                       <div className="src" onClick={() => n.page && toPage(n.page, n.source)}>{n.source}{n.page ? <small> p.{n.page}</small> : null}</div>
                       <Markdown text={n.text} onPage={toPage} />
-                      <div className="row between"><Who text={who("translate", n.provider)} />
+                      <div className="row between"><Who text={who("translate", n)} />
                         <button className="icon" title={t("reader.noteDelete")} aria-label={t("reader.noteDelete")} onClick={() => deleteNote(n.id)}><Trash2 size={14} /></button></div>
                     </div>
                   ))}

@@ -192,7 +192,8 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
     event, Anthropic and OpenAI-compatible stream usage, the Claude CLI's stream-json result); a provider that
     reports nothing is logged as unknown, never as 0. Per-machine, in the config folder as plain JSONL (never in
     the synced library), old entries folded into monthly totals so the file stays small. Totals per connection,
-    feature and period in Settings, and readable through MCP.
+    feature and period in Settings, and readable through MCP. (Done for 0.3.0: `usage.py`; stored answers also
+    keep the model and effort that answered, via `features.answered_by()`.)
 33. Distribution beyond GitHub releases (owner, 2026-12-01: after 0.2.0): Homebrew cask in the existing tap
     and winget (`winget-pkgs` manifest, updated on release) first; Chocolatey and an apt repository only if
     asked for. The app updates itself either way (`auto_updates` in the cask).

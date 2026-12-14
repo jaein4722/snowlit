@@ -49,18 +49,20 @@ export type Paper = Omit<PaperSummary, "bib_status" | "bib_key" | "is_preprint" 
          // what the DOI's registration (Crossref) says differently from dblp; null when Crossref couldn't be asked
          source_diff?: { field: string; dblp: string; crossref: string }[] | null };
 };
-export type AIText = { text: string; provider: string; at?: number };
+/** Who answered a stored AI result: the connection, and (from 0.3.0) the model and effort that actually answered. */
+export type Answered = { provider?: string; model?: string; effort?: string };
+export type AIText = Answered & { text: string; provider: string; at?: number };
 /** A selection translation kept on the paper: shown as an underline in the text and in the translation panel. */
 export type TranslationNote = AIText & { id: string; source: string; page: number | null };
 /** One page's paragraphs (found by code) and, once translated, each paragraph's translation by block id. */
 /** rect: the first box; rects: every box (a paragraph that runs on into the next column has two). */
 export type ParaBlock = { id: string; text: string; rect: number[]; rects?: number[][]; fs?: number };
-export type PageBlocks = { page: number; blocks: ParaBlock[]; items?: Record<string, string>; provider?: string; at?: number };
+export type PageBlocks = Answered & { page: number; blocks: ParaBlock[]; items?: Record<string, string>; at?: number };
 export type TranslationStatus = { total: number; done: number[]; file: string | null };
 /** A display equation found from the PDF's fonts: rect = [x, y, w, h] as page fractions. */
 export type EqRegion = { rect: number[]; number: string | null; text: string };
 export type Highlight = { id: string; text: string; category: string; page: number; color?: string; note?: string; mine?: boolean };
-export type ChatMsg = { role: "user" | "assistant"; content: string; provider?: string; routed?: string | null; has_image?: boolean };
+export type ChatMsg = Answered & { role: "user" | "assistant"; content: string; routed?: string | null; has_image?: boolean };
 export type Chat = { id: string; title: string; messages: ChatMsg[] };
 
 const LS_SERVER = "snowlit.server";
@@ -102,6 +104,13 @@ async function req<T>(method: string, path: string, body?: unknown, raw = false)
 }
 
 export type ProviderStatus = { ready: boolean; note: string };
+/** input/output are null when no call in the group reported tokens; `unknown` counts calls without a report. */
+export type UsageSum = { calls: number; input: number | null; output: number | null; unknown: number; seconds: number;
+  cost?: number | null };
+export type UsagePeriod = { total: UsageSum; by_model: (UsageSum & { connection: string; kind: string; model: string | null })[];
+  by_feature: (UsageSum & { feature: string })[] };
+export type Usage = { months: { this_month: string; last_month: string }; file: string;
+  this_month: UsagePeriod; last_month: UsagePeriod; all_time: UsagePeriod };
 /** A model of a connection and the effort levels it takes ([] = no effort setting). */
 export type ModelInfo = { id: string; label: string; efforts: string[]; default_effort: string };
 export type ModelList = { models: ModelInfo[]; source: "seed" | "discovered" | "api" | "none"; error: string | null };
@@ -180,6 +189,7 @@ export const api = {
   providerStatus: (providers: Record<string, any>) => req<Record<string, ProviderStatus>>("POST", "/api/providers/status", { providers }),
   providerModels: (conf: any) => req<ModelList>("POST", "/api/providers/models", conf),
   aiCatalog: () => req<AICatalog>("GET", "/api/ai/catalog"),
+  usage: () => req<Usage>("GET", "/api/usage"),
   aiClis: (providers: Record<string, any>) => req<CliInfo[]>("POST", "/api/ai/clis", { providers }),
   chatgpt: () => req<ChatGPTAuth>("GET", "/api/auth/chatgpt"),
   chatgptLogin: (opts: { new_account?: boolean; consent?: boolean } = {}) => req<ChatGPTAuth & { auth_url: string }>("POST", "/api/auth/chatgpt/login", opts),
@@ -233,7 +243,7 @@ export const api = {
   checkAllUpgrades: () => req<{ checked: number }>("POST", "/api/bib/check-upgrades"),
   exportUrl: (folder: string | null, ids?: string[]) => withToken(exportPath(folder, ids)),
   exportText: (folder: string | null, ids?: string[]) => req<string>("GET", exportPath(folder, ids), undefined, true),
-  aiCached: (id: string) => req<{ summary3: AIText | null; summary: AIText | null; highlights: { items: Highlight[] } | null;
+  aiCached: (id: string) => req<{ summary3: AIText | null; summary: AIText | null; highlights: (Answered & { items: Highlight[] }) | null;
     translation_notes: { items: TranslationNote[] } | null }>("GET", `/api/papers/${id}/ai`),
   blocks: (id: string, page: number) => req<PageBlocks>("GET", `/api/papers/${id}/blocks/${page}`),
   translationStatus: (id: string) => req<TranslationStatus>("GET", `/api/papers/${id}/translation`),

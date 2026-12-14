@@ -8,7 +8,8 @@
                                              │                         │   Anthropic, OpenAI-compatible, custom CLI
                                              ▼                         └── OpenRouter Decisions API (Jev, optional)
                                    Library folder (JSON + PDF)
-                                   config folder (per machine; OS place, config.config_dir()): config.json
+                                   config folder (per machine; OS place, config.config_dir()): config.json,
+                                     usage.jsonl (token usage log, usage.py)
                                    OS secret store: API keys, server token, ChatGPT sign-in (secret_store.py)
 ```
 

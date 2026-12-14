@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import math
 import re
 import time
 import unicodedata
 import uuid
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Awaitable, Callable
 
@@ -15,6 +17,7 @@ from ..pdftext import TEXT_VERSION, extract_pages, page_blocks, page_count  # no
 from ..paragraphs import page_paragraphs
 from ..equations import region_key
 from ..storage import Library
+from .. import usage
 from . import jev
 from .guard import BIB_RULE, is_bib_change_request, refused
 from .providers import Msg, ProviderError, make_provider
@@ -161,12 +164,23 @@ class Job:
     messages: list[Msg]
     images: list[bytes] | None = None
     max_tokens: int = 4000
-    finish: Callable[[str, str], Awaitable[Any] | Any] = lambda text, prov: {"text": text, "provider": prov}
+    finish: Callable[[str, str], Awaitable[Any] | Any] = lambda text, prov: {"text": text, "provider": prov, **answered_by()}
     lock: str | None = None
     status: list[str] = field(default_factory=list)
     canned: str | None = None  # answer without calling a provider (Layer 0 refusal)
     keep: Any = None  # the Library the answer is saved in: checked before the model is called
     feature: str = ""  # the feature it runs for: its model and effort settings apply on its connection
+    answered: dict = field(default_factory=dict)  # the model and effort that answered, once the call is over
+
+
+_answered: ContextVar[dict] = ContextVar("snowlit_answered", default={})
+
+
+def answered_by() -> dict:
+    """The model and effort that actually answered (after per-feature overrides; the model the provider reported
+    when it reported one), as fields to keep with an answer: {"model": ..., "effort": ...}, each only when known.
+    Call it inside a Job's finish(text, prov). Reading aids only, never bibliographic data."""
+    return {k: v for k, v in _answered.get().items() if v}
 
 
 def _job(cfg: dict, feature: str, system: str, messages: list[Msg], **kw) -> Job:
@@ -193,8 +207,34 @@ def provider_conf(cfg: dict, job: Job) -> dict:
 
 
 async def _finish(job: Job, text: str) -> Any:
-    r = job.finish(text, job.provider)
-    return await r if asyncio.iscoroutine(r) else r
+    tok = _answered.set(job.answered)
+    try:
+        r = job.finish(text, job.provider)
+        return await r if asyncio.iscoroutine(r) else r
+    finally:
+        _answered.reset(tok)
+
+
+async def _call(cfg: dict, job: Job) -> AsyncIterator[dict]:
+    """The one place a feature calls a model: yields delta/status events, keeps the provider's usage report to
+    itself, sets job.answered and logs the call (usage.py) when it ends, whether it worked or not."""
+    conf = provider_conf(cfg, job)
+    prov = make_provider(conf)
+    report: dict = {}
+    ok = False
+    t0 = time.monotonic()
+    try:
+        async for ev in prov.stream(_system(job), job.messages, job.images, job.max_tokens):
+            if ev.get("t") == "usage":
+                report = ev
+                continue
+            yield ev
+        ok = True
+    finally:
+        job.answered = {"model": report.get("model") or conf.get("model") or None, "effort": conf.get("effort") or None}
+        usage.record(feature=job.feature, connection=job.provider, kind=conf.get("type", ""),
+                     model=job.answered["model"], effort=job.answered["effort"], input=report.get("input"),
+                     output=report.get("output"), seconds=time.monotonic() - t0, ok=ok)
 
 
 def _system(job: Job) -> str:
@@ -214,7 +254,14 @@ async def run_job(cfg: dict, job: Job) -> Any:
         _can_keep(job)
         if job.canned is not None:
             return await _finish(job, job.canned)
-        text = await make_provider(provider_conf(cfg, job)).complete(_system(job), job.messages, job.images, job.max_tokens)
+        parts = []
+        async with contextlib.aclosing(_call(cfg, job)) as events:
+            async for ev in events:
+                if ev.get("t") == "delta":
+                    parts.append(ev["text"])
+        text = "".join(parts).strip()
+        if not text:
+            raise ProviderError(tr("ai.empty", provider=job.provider))
         return await _finish(job, text)
     if job.lock:
         async with _lock(job.lock):
@@ -236,10 +283,11 @@ async def stream_job(cfg: dict, job: Job) -> AsyncIterator[dict]:
             yield {"t": "done", "result": await _finish(job, job.canned)}
             return
         parts: list[str] = []
-        async for ev in make_provider(provider_conf(cfg, job)).stream(_system(job), job.messages, job.images, job.max_tokens):
-            if ev.get("t") == "delta":
-                parts.append(ev["text"])
-            yield ev
+        async with contextlib.aclosing(_call(cfg, job)) as events:
+            async for ev in events:
+                if ev.get("t") == "delta":
+                    parts.append(ev["text"])
+                yield ev
         text = "".join(parts).strip()
         if not text:
             raise ProviderError(tr("ai.empty", provider=job.provider))
@@ -252,7 +300,7 @@ async def stream_job(cfg: dict, job: Job) -> AsyncIterator[dict]:
 def _cache_finish(lib: Library, pid: str, name: str):
     @lib.pending(pid)
     def fin(text, prov):
-        out = {"text": text, "provider": prov, "at": time.time()}
+        out = {"text": text, "provider": prov, **answered_by(), "at": time.time()}
         lib.write_blob(pid, f"ai/{name}", out)
         return out
     return fin
@@ -370,7 +418,7 @@ async def equation(lib, cfg, pid, image: bytes, page: int, rect: list[float] | N
     if not latex or len(latex) > 12000:
         raise ValueError(tr("eq.unreadable"))
     item = {"key": key, "page": page, "latex": latex, "provider": out.get("provider") if isinstance(out, dict) else "",
-            "at": time.time()}
+            **({k: out[k] for k in ("model", "effort") if out.get(k)} if isinstance(out, dict) else {}), "at": time.time()}
     if key:
         with pending:
             latest = lib.read_blob(pid, "ai/equations", {"items": []})
@@ -573,7 +621,8 @@ def job_translate_blocks(lib, cfg, pid, page: int) -> Job:
         items = {p["id"]: _readable(p, raw[p["id"]]) for p in paras if p["id"] in raw}
         store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
         store[str(page)] = {"items": items, "raw": raw, "bad": bad, "src": {p["id"]: _src_key(p) for p in paras},
-                            "provider": prov, "at": time.time(), "v": BLOCKS_VERSION, "style": translation_style(cfg)}
+                            "provider": prov, **answered_by(), "at": time.time(), "v": BLOCKS_VERSION,
+                            "style": translation_style(cfg)}
         lib.write_blob(pid, "ai/translate_blocks", store)
         return {"page": page, "blocks": page_blocks(lib.pdf_path(pid), page),
                 **{k: v for k, v in store[str(page)].items() if k != "raw"}}
@@ -663,7 +712,8 @@ def job_translate_note(lib, cfg, pid, text: str, page: int | None) -> Job:
     @pending
     def fin(out, prov):
         notes = lib.read_blob(pid, "ai/translation_notes", {"items": []}) or {"items": []}
-        note = {"id": "t_" + uuid.uuid4().hex[:8], "source": text, "page": page, "text": out, "provider": prov, "at": time.time()}
+        note = {"id": "t_" + uuid.uuid4().hex[:8], "source": text, "page": page, "text": out, "provider": prov,
+                **answered_by(), "at": time.time()}
         notes["items"].append(note)
         lib.write_blob(pid, "ai/translation_notes", notes)
         return note
@@ -693,7 +743,8 @@ def job_highlights(lib, cfg, pid) -> Job:
 
     @pending
     def fin(text, prov):
-        out = {"items": _anchor(_parse_highlights(text), pages(lib, pid)), "provider": prov, "at": time.time()}
+        out = {"items": _anchor(_parse_highlights(text), pages(lib, pid)), "provider": prov, **answered_by(),
+               "at": time.time()}
         lib.write_blob(pid, "ai/highlights", out)
         return out
     return _job(cfg, "highlights", sys, [Msg("user", prompt)], finish=fin, lock=f"{pid}:highlights", keep=lib)
@@ -796,7 +847,7 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
         chats = list_chats(lib, pid)
         c = next(x for x in chats if x["id"] == cid)
         c["messages"].append({"role": "user", "content": user_text, "has_image": bool(images), "at": time.time()})
-        c["messages"].append({"role": "assistant", "content": answer, "provider": prov,
+        c["messages"].append({"role": "assistant", "content": answer, "provider": prov, **answered_by(),
                               "routed": routed, "at": time.time()})
         if c["title"] == tr("chat.newTitle"):
             c["title"] = message.strip().splitlines()[0][:40] or c["title"]
