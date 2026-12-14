@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import json
 import threading
 import time
+import unicodedata
 
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -22,7 +23,7 @@ from .ai import features as ai
 from .ai import chatgpt, decisions
 from .ai import catalog
 from .ai.providers import Msg, ProviderError, make_provider, preview
-from .bib.bibtex import parse_entry
+from .bib.bibtex import _UNICODE_LETTERS, parse_entry
 from .storage import Library, LibraryReadOnly, check_id
 from . import i18n
 from .i18n import t as tr
@@ -271,10 +272,26 @@ def list_papers(folder: str | None = None, q: str = "", include_sub: bool = True
         ids = L.descendants(folder) if include_sub else {folder}
         ps = [p for p in ps if set(p.get("folders", [])) & ids]
     if q:
-        ql = q.lower()
-        ps = [p for p in ps if ql in (p.get("title", "") + " " + " ".join(p.get("authors", [])) + " " +
-                                      p.get("venue", "") + " " + p.get("bib", {}).get("key", "")).lower()]
+        words = _fold(q).split()
+        ps = [p for p, hay in ((p, _searchable(p)) for p in ps) if all(w in hay for w in words)]
     return [_summary(p) for p in ps]
+
+
+def _fold(s: str) -> str:
+    """Lower case without accents or width variants, so "Schölkopf" and "scholkopf" find each other (and "Łukasz",
+    "Weiß" find "lukasz", "weiss": letters with no decomposition are spelled out first)."""
+    s = unicodedata.normalize("NFKD", (s or "").translate(_UNICODE_LETTERS))
+    return "".join(c for c in s if not unicodedata.combining(c)).lower()
+
+
+def _searchable(p: dict) -> str:
+    """What the library search looks in: title, authors, venue (full and short), year, cite key, DOI, arXiv id, tags."""
+    b = p.get("bib", {})
+    rec = b.get("record") or {}  # a preprint's published DOI is in its record, not in the paper's own identifiers
+    parts = [p.get("title", ""), " ".join(p.get("authors", [])), p.get("venue", ""), rec.get("venue_short", ""),
+             str(p.get("year", "") or ""), b.get("key", ""), p.get("doi", ""), p.get("arxiv_id", ""),
+             rec.get("doi", ""), rec.get("eprint", ""), " ".join(p.get("tags", []))]
+    return _fold(" ".join(x for x in parts if isinstance(x, str)))
 
 
 @app.get("/api/papers/{pid}")

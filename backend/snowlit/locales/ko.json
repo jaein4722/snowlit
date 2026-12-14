@@ -60,6 +60,7 @@
   "fetch.httpStatus": "서버가 PDF를 주지 않았습니다 (HTTP {status}). 내려받아서 직접 올려 주세요.",
   "ai.badArgs": "명령 인자를 해석할 수 없습니다: {error}",
   "ai.empty": "{provider}: 빈 응답",
+  "ai.cutOff": "{provider}: 답이 출력 한도({limit} 토큰)에서 잘렸어요. 이 쪽은 번역된 것으로 저장하지 않았어요.",
   "ai.explanationGone": "그사이 이 설명이 삭제되었거나 다시 설명되어서 새 답은 저장하지 않았어요.",
   "ai.noCommand": "'{command}' 명령 없음",
   "ai.previewTmp": "<임시폴더>",

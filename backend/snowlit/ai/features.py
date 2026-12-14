@@ -164,6 +164,7 @@ class Job:
     messages: list[Msg]
     images: list[bytes] | None = None
     max_tokens: int = 4000
+    whole: bool = False  # only a complete answer is usable: one cut at max_tokens is an error, not a result
     finish: Callable[[str, str], Awaitable[Any] | Any] = lambda text, prov: {"text": text, "provider": prov, **answered_by()}
     lock: str | None = None
     status: list[str] = field(default_factory=list)
@@ -247,14 +248,19 @@ async def _call(cfg: dict, job: Job) -> AsyncIterator[dict]:
     conf = provider_conf(cfg, job)
     prov = make_provider(conf)
     report: dict = {}
-    ok = False
+    ok = cut = False
     t0 = time.monotonic()
     try:
         async for ev in prov.stream(_system(job), job.messages, job.images, job.max_tokens):
             if ev.get("t") == "usage":
                 report = ev
                 continue
+            if ev.get("t") == "cut":
+                cut = True
+                continue
             yield ev
+        if cut and job.whole:  # after the stream, so the usage it reported last is still logged
+            raise ProviderError(tr("ai.cutOff", provider=job.provider, limit=job.max_tokens))
         ok = True
     finally:
         job.answered = {"model": report.get("model") or conf.get("model") or None, "effort": conf.get("effort") or None}
@@ -703,6 +709,12 @@ def job_translate_blocks(lib, cfg, pid, page: int) -> Job:
                 **{k: v for k, v in store[str(page)].items() if k != "raw"}}
     j = _job(cfg, "translate", _translate_sys(cfg), [Msg("user", prompt)])
     j.finish = fin
+    # A cut answer would leave the page's last paragraphs untranslated while it counts as done. A dense page in
+    # Korean or Japanese can pass 4000 tokens: the Anthropic API takes more; an OpenAI-compatible server may cap
+    # its output (or its context) lower and refuse a larger request, so it keeps 4000.
+    j.whole = True
+    if (cfg.get("providers", {}).get(j.provider) or {}).get("type") == "anthropic":
+        j.max_tokens = 8000
     j.lock = f"{pid}:tb{page}"
     j.keep = lib
     return j
