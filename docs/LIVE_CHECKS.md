@@ -10,7 +10,7 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 
 | Area | How it was checked | Result |
 | --- | --- | --- |
-| Highlight and selection alignment | 21 three-word highlights at the start, middle and end of lines on page 2 of a one-column and a two-column paper; each highlight's drawn box compared with its glyph boxes from PyMuPDF, at two zoom levels; a drag selection checked by eye | fixed: the text layer was set in sans-serif, so mid-line highlights were off by up to 5 px (about a letter) at 130 %, and the selection with them; set in the PDF's own fonts, they are within 1 px except at punctuation outside the highlight. Ligatures (ﬁ) now match too |
+| Highlight and selection alignment | 21 three-word highlights at the start, middle and end of lines on page 2 of a one-column and a two-column paper; each highlight's drawn box compared with its glyph boxes from PyMuPDF, at two zoom levels and on a page turned 90°; a drag selection checked by eye | fixed: the text layer was set in sans-serif, so mid-line highlights were off by up to 5 px (about a letter) at 130 %, and the selection with them; set in the PDF's own fonts, they are within 1 px except at punctuation outside the highlight. the turned page too. Ligatures (ﬁ) now match too |
 
 ## 2026-12-14 (Chrome for Testing on macOS, disposable profile and local test server)
 

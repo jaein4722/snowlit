@@ -32,8 +32,8 @@ export type Selection = { text: string; page: number; rect: DOMRect };
 /** frac = [x, y, w, h] as fractions of the page: a stable key for the same region at any zoom. */
 export type Capture = { image: string; page: number; rect: DOMRect; frac: number[]; label?: string };
 
-// NFKC as in the backend's anchoring (features._squash): a ligature "ﬁ" matches "fi", full-width letters their own
-const squash = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^a-z0-9]/g, "");
+// Compatibility forms and accents folded: a ligature "ﬁ" matches "fi", a math letter "𝑥" an "x", "é" an "e"
+const squash = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 
 type Range = { a: number; b: number; cls: string; id: string };
@@ -44,9 +44,11 @@ function computeRanges(items: string[], hls: Highlight[]): Map<number, Range[]> 
   let S = "";
   items.forEach((s) => { starts.push(S.length); S += s + " "; });
   const sq: string[] = [];
-  const idx: number[] = [];
-  for (let i = 0; i < S.length; i++) {
-    for (const c of squash(S[i])) { sq.push(c); idx.push(i); }  // "ﬁ" gives two letters at the same place
+  const idx: number[] = [], ends: number[] = [];  // where each letter's character starts and ends in S
+  for (let i = 0; i < S.length;) {  // by code point ("𝑥" is two UTF-16 units); "ﬁ" gives two letters at one place
+    const ch = String.fromCodePoint(S.codePointAt(i)!);
+    for (const c of squash(ch)) { sq.push(c); idx.push(i); ends.push(i + ch.length); }
+    i += ch.length;
   }
   const sqs = sq.join("");
   const out = new Map<number, Range[]>();
@@ -57,7 +59,7 @@ function computeRanges(items: string[], hls: Highlight[]): Map<number, Range[]> 
     let len = key.length;
     if (pos < 0 && key.length > 60) { pos = sqs.indexOf(key.slice(0, 60)); len = Math.min(key.length, sqs.length - pos); }
     if (pos < 0) continue;
-    const a = idx[pos], b = idx[Math.min(pos + len - 1, idx.length - 1)] + 1;
+    const a = idx[pos], b = ends[Math.min(pos + len - 1, idx.length - 1)];
     const cls = "hl " + (h.mine ? "hl-" + (h.color || "yellow") : "hl-" + h.category);
     items.forEach((s, i) => {
       const st = starts[i], en = st + s.length;
@@ -87,24 +89,27 @@ function renderItem(str: string, ranges: Range[] | undefined, font: string) {
 /** pdf.js sets each run of the text layer in a generic font (often sans-serif for a serif paper) and stretches it to
  * the run's width on the page. Only the run's ends then sit right: inside it the letters drift from the canvas, by
  * up to a letter mid-line, so highlights and the selection miss the words. Once the PDF's own fonts are loaded (the
- * canvas uses them), set each run in its own font and stretch that instead. Rotated runs are left as they are. */
+ * canvas uses them), set each run in its own font and stretch that instead. Widths are measured the way pdf.js
+ * does, on a canvas: no layout, and the same on rotated pages. */
+let measurer: CanvasRenderingContext2D | null = null;
 function fitTextLayer(page: HTMLElement | null) {
   if (!page) return;
+  const ctx = measurer || (measurer = document.createElement("canvas").getContext("2d"));
+  if (!ctx) return;
   const loaded = new Set<string>();
   document.fonts.forEach((f) => { if (f.status === "loaded") loaded.add(f.family); });
-  const runs: { el: HTMLElement; font: string }[] = [];
+  const width = (text: string, family: string) => { ctx.font = `100px ${family}`; return ctx.measureText(text).width; };
   page.querySelectorAll<HTMLElement>(".textLayer span[role=presentation]").forEach((el) => {
     const font = (el.firstElementChild as HTMLDataElement | null)?.value;
-    if (font && loaded.has(font) && !el.dataset.fit && /^(scaleX\([\d.e+-]+\))?$/.test(el.style.transform)) runs.push({ el, font });
-  });
-  // all reads, then all writes (twice): two layouts for the page, not one per run
-  const was = runs.map(({ el }) => [el.style.fontFamily, el.style.transform]);
-  const want = runs.map(({ el }) => el.getBoundingClientRect().width);
-  runs.forEach(({ el, font }) => { el.style.fontFamily = `"${font}", ${el.style.fontFamily}`; el.style.transform = ""; });
-  const has = runs.map(({ el }) => el.getBoundingClientRect().width);
-  runs.forEach(({ el }, i) => {
-    if (has[i] > 0 && want[i] > 0) { el.style.transform = `scaleX(${want[i] / has[i]})`; el.dataset.fit = "1"; }
-    else [el.style.fontFamily, el.style.transform] = was[i];  // not laid out (yet): leave it to pdf.js
+    if (!font || !loaded.has(font) || el.dataset.fit) return;
+    const text = el.textContent || "", generic = el.style.fontFamily || "sans-serif";
+    const was = width(text, generic), now = width(text, `"${font}"`);
+    if (!(was > 0 && now > 0)) return;
+    const tf = el.style.transform, m = /scaleX\(([^)]+)\)/.exec(tf);
+    const sx = `scaleX(${(m ? parseFloat(m[1]) || 1 : 1) * was / now})`;
+    el.style.fontFamily = `"${font}", ${generic}`;
+    el.style.transform = m ? tf.replace(m[0], sx) : `${tf} ${sx}`.trim();
+    el.dataset.fit = "1";
   });
 }
 
