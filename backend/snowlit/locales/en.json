@@ -59,6 +59,7 @@
   "fetch.httpStatus": "The server didn't send the PDF (HTTP {status}). Download it and upload it here.",
   "ai.badArgs": "The command's arguments could not be read: {error}",
   "ai.empty": "{provider}: empty answer",
+  "ai.explanationGone": "This explanation was deleted or explained again meanwhile, so the new answer was not saved.",
   "ai.noCommand": "no '{command}' command",
   "ai.previewTmp": "<temp folder>",
   "ai.previewImage": "<image.png>",

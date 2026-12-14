@@ -146,6 +146,9 @@ a.ptitle { display: block; width: fit-content; color: inherit; text-decoration: 
 .eq-fx:hover { filter: brightness(1.1); }
 .page-num { position: absolute; right: -36px; bottom: 4px; font-size: var(--fs-caption); color: #999; }
 .textLayer ::selection { background: rgba(69, 104, 130, .32); }
+/* clip, not hidden: a hidden overflow can still be scrolled (scrollIntoView, find in page), which moves the text
+   layer and its marks off the printed lines until the page is drawn again */
+.react-pdf__Page .textLayer { overflow: clip; }
 .textLayer mark.hl { color: transparent; border-radius: 2px; padding: 1px 0; }
 /* AI highlights: a lamplight wash plus an underline in the category's colour (shape, not only colour, tells them
    apart from your own highlights). The PDF page is always white, so the in-text wash is fixed. */
@@ -157,6 +160,18 @@ a.ptitle { display: block; width: fit-content; color: inherit; text-decoration: 
 .legend .hl-contribution, .legend .hl-method, .legend .hl-result, .legend .hl-limitation { color: var(--ink); background: var(--fire-wash); box-shadow: inset 0 -2px 0 var(--cat); border-radius: var(--r-xs); }
 /* translated passages (selection translation notes): a lamplight underline you can click */
 .textLayer mark.hl-tr { background: rgba(233, 165, 75, .1); box-shadow: inset 0 -1.5px 0 #b8792a; cursor: pointer; }
+/* explained passages: the lightest mark (a dotted underline, no wash), clickable to see the kept answer */
+/* The underline hangs off the text's baseline, not the mark's box: a mark's box is the fallback font's height
+   plus padding, taller than the text layer's line, so a bottom border lands near the next line. */
+.textLayer mark.hl-ex { background: none; box-shadow: none; text-decoration: underline dotted rgba(184, 121, 42, .85);
+  text-decoration-thickness: 1.5px; text-underline-offset: 2px; text-decoration-skip-ink: none; cursor: pointer; }
+.expl-ans .md p:first-child { margin-top: 0; }
+.note-item button.src { display: block; width: 100%; text-align: left; font: inherit; font-size: 12px; background: none; border: 0;
+  border-left: 2px solid var(--fire); border-radius: 0; color: var(--ink2); padding: 0 0 0 8px; }
+.note-item button.src:hover:not(:disabled) { color: var(--ink); } .note-item button.src:disabled { opacity: 1; cursor: default; }
+.note-item button.src > span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.note-item button.more { padding: 2px 0; font-size: 12.5px; }
+.expl-ans.folded { max-height: 5.4em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
 .para-outline { position: absolute; z-index: 3; pointer-events: none; border-radius: 3px; outline: 1.5px solid rgba(233, 165, 75, .9); background: rgba(233, 165, 75, .07); }
 .para-card { position: fixed; z-index: 35; max-height: 50vh; overflow: auto; background: var(--panel); border: 1px solid var(--line);
   border-left: 3px solid var(--fire); border-radius: 8px; box-shadow: var(--shadow); padding: 10px 12px; font-size: 13.5px; }

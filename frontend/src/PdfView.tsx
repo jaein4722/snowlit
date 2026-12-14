@@ -630,7 +630,7 @@ const PdfView = forwardRef<PdfHandle, {
   return (
     <div className="pdf-box" ref={box} onMouseUp={handleMouseUp}
       onClick={(e) => {
-        const m = (e.target as HTMLElement).closest<HTMLElement>("mark.hl-tr");
+        const m = (e.target as HTMLElement).closest<HTMLElement>("mark.hl-tr, mark.hl-ex");
         if (m && onNote && !String(window.getSelection() || "").trim()) onNote(m.dataset.hl!, m.getBoundingClientRect());
       }}
       onPointerDownCapture={(e) => { pointer.current = { x: e.clientX, y: e.clientY }; }}

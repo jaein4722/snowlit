@@ -54,6 +54,9 @@ export type Answered = { provider?: string; model?: string; effort?: string };
 export type AIText = Answered & { text: string; provider: string; at?: number };
 /** A selection translation kept on the paper: shown as an underline in the text and in the translation panel. */
 export type TranslationNote = AIText & { id: string; source: string; page: number | null };
+/** A kept selection explanation: the quoted text, or a captured region by its rectangle (page fractions). */
+export type Explanation = AIText & { id: string; kind: "text" | "region"; source: string; page: number | null;
+  rect?: number[] | null; model?: string };
 /** One page's paragraphs (found by code) and, once translated, each paragraph's translation by block id. */
 /** rect: the first box; rects: every box (a paragraph that runs on into the next column has two). */
 export type ParaBlock = { id: string; text: string; rect: number[]; rects?: number[][]; fs?: number };
@@ -244,11 +247,12 @@ export const api = {
   exportUrl: (folder: string | null, ids?: string[]) => withToken(exportPath(folder, ids)),
   exportText: (folder: string | null, ids?: string[]) => req<string>("GET", exportPath(folder, ids), undefined, true),
   aiCached: (id: string) => req<{ summary3: AIText | null; summary: AIText | null; highlights: (Answered & { items: Highlight[] }) | null;
-    translation_notes: { items: TranslationNote[] } | null }>("GET", `/api/papers/${id}/ai`),
+    translation_notes: { items: TranslationNote[] } | null; explanations: { items: Explanation[] } | null }>("GET", `/api/papers/${id}/ai`),
   blocks: (id: string, page: number) => req<PageBlocks>("GET", `/api/papers/${id}/blocks/${page}`),
   translationStatus: (id: string) => req<TranslationStatus>("GET", `/api/papers/${id}/translation`),
   exportTranslation: (id: string) => req<TranslationStatus>("POST", `/api/papers/${id}/translation/export`),
   deleteTranslationNote: (id: string, nid: string) => req("DELETE", `/api/papers/${id}/translation-notes/${nid}`),
+  deleteExplanation: (id: string, eid: string) => req("DELETE", `/api/papers/${id}/explanations/${eid}`),
   ai: <T = AIText>(id: string, kind: string, body?: unknown, force = false) =>
     req<T>("POST", `/api/papers/${id}/ai/${kind}${force ? "?force=true" : ""}`, body ?? {}),
   annotations: (id: string) => req<{ items: Highlight[] }>("GET", `/api/papers/${id}/annotations`),

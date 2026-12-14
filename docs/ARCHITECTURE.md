@@ -32,6 +32,7 @@ The desktop app (`desktop/`) shows the same browser UI in the OS webview and sta
   papers/<pid>/ai/highlights.json
   papers/<pid>/ai/translate_blocks.json  paragraph translations per page (by paragraph id)
   papers/<pid>/ai/translation_notes.json selection translations kept as notes
+  papers/<pid>/ai/explanations.json      selection/region explanations (quote or page rectangle, answer, connection, model)
   papers/<pid>/translation.md          the whole paper translated, plain Markdown (written on "Translate all")
   papers/<pid>/ai/chats.json
 ```

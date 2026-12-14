@@ -69,7 +69,7 @@ Before it: 0.2.1 (PR #14 releases as Latest, PR #15 in-page dialogs) and the unm
   leaves no session of its own (the Claude CLI always gets `--no-session-persistence`, not only in lean mode;
   today a non-lean call leaves a session per temporary folder in `~/.claude/projects`). What the AI answered is
   kept by Snowlit in the paper's folder as plain files, as summaries, chats, highlights and translation notes
-  already are; selection explanations are not kept yet. The token usage log (32) is the per-machine side.
+  already are; selection explanations are kept too (`ai/explanations.json`). The token usage log (32) is the per-machine side.
 - **Library bulk actions.** Check several papers (click, Shift for a range, select all): move to the trash with
   one undo, add to or remove from a folder, export their `.bib`; in the trash, restore or delete them for good.
   After PR #15, which changes the same screen.
