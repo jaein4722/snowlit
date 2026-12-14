@@ -168,7 +168,10 @@ def get_settings():
 async def put_settings(request: Request):
     upd = await request.json()
     old = cfg()
-    new = config.apply_update(old, upd)
+    try:
+        new = config.apply_update(old, upd)
+    except ValueError as e:
+        _err(e)
     overrides = _state.get("overrides", {})
     config.save(new, **overrides)
     new = config.runtime(new, **overrides)
@@ -840,11 +843,12 @@ async def provider_test(request: Request):
     """Send a tiny prompt with the given (possibly unsaved) provider config and time it."""
     conf = await request.json()
     name = conf.get("_name")
-    conf = _with_stored_secrets(conf)  # masked secrets -> use the stored ones
+    conf = _with_stored_secrets(conf)  # masked secrets -> the stored ones, at their saved address only
     t0 = time.monotonic()
     first = None
     out = []
     report: dict = {}
+    done = False
     try:
         # room for a reasoning model to think before it answers (50 tokens could end before any text)
         async for ev in make_provider(conf).stream("Reply with exactly: OK", [Msg("user", "ping")], None, 300):
@@ -854,13 +858,14 @@ async def provider_test(request: Request):
                 out.append(ev["text"])
             elif ev.get("t") == "usage":
                 report = ev
+        done = True
     except Exception as e:
         return {"ok": False, "error": str(e)[:600], "seconds": round(time.monotonic() - t0, 2)}
-    finally:  # a test is a model call too: it goes into the usage log as feature "test"
+    finally:  # a test is a model call too: it goes into the usage log as feature "test", with its real outcome
         usage.record(feature="test", connection=name or "", kind=conf.get("type", ""),
                      model=report.get("model") or conf.get("model"), effort=conf.get("effort"),
                      input=report.get("input"), output=report.get("output"), seconds=time.monotonic() - t0,
-                     ok=bool(out))
+                     ok=done and bool("".join(out).strip()))
     reply = "".join(out).strip()
     if not reply:  # an empty answer is a failure, as it is for every feature
         return {"ok": False, "error": tr("ai.empty", provider=name or conf.get("type", "")),
@@ -889,17 +894,20 @@ async def provider_status(request: Request):
     return out
 
 
-def _with_stored_secrets(conf: dict, same_place: bool = False) -> dict:
-    """A (possibly unsaved) connection from the settings screen, with masked secrets taken from the saved one.
-    same_place: only when it still points at the saved address (a saved key never goes to an address being typed)."""
+def _with_stored_secrets(conf: dict) -> dict:
+    """A (possibly unsaved) connection from the settings screen, with masked secrets taken from the saved one,
+    but only while it still points at the saved address: a saved key never goes to an address being typed."""
     conf = dict(conf)
     name = conf.pop("_name", None)
-    if name and name in cfg()["providers"]:
-        stored = cfg()["providers"][name]
-        if same_place and (conf.get("base_url") or "") != (stored.get("base_url") or ""):
-            return {k: ("" if isinstance(v, str) and v.startswith("••••") else v) for k, v in conf.items()}
-        conf = {**stored, **{k: v for k, v in conf.items() if not (isinstance(v, str) and v.startswith("••••"))}}
-    return conf
+    stored = cfg()["providers"].get(name) if name else None
+    if not isinstance(stored, dict):
+        return conf
+    res = {**stored, **{k: v for k, v in conf.items() if not (isinstance(v, str) and v.startswith("••••"))}}
+    if not config.same_place(res, stored):
+        for k in config.SECRET_KEYS:
+            if k in stored and not config.fresh_secret(conf.get(k), stored[k]):
+                res[k] = ""
+    return res
 
 
 @app.get("/api/ai/catalog")
@@ -918,7 +926,7 @@ async def ai_clis(request: Request):
 @app.post("/api/providers/models")
 async def provider_models(request: Request):
     """The model list of a (possibly unsaved) connection, each model with its effort levels."""
-    conf = _with_stored_secrets(await request.json(), same_place=True)
+    conf = _with_stored_secrets(await request.json())
     try:
         return await catalog.list_models(conf)
     except Exception as e:

@@ -375,7 +375,10 @@ const PdfView = forwardRef<PdfHandle, {
           const marks = p.querySelectorAll<HTMLElement>("mark.hl");
           for (const m of Array.from(marks)) {
             if (key.startsWith(squash(m.textContent || "").slice(0, 10)) && m.textContent!.length > 3) {
-              m.scrollIntoView({ block: "center", behavior: "smooth" });
+              // Scroll the PDF box only: scrollIntoView would also scroll the page's text layer (overflow
+              // hidden is still scrollable), which leaves every mark on the page off its printed line.
+              const top = m.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+              el.scrollTo({ top: top - el.clientHeight / 2, behavior: "smooth" });
               m.classList.add("flash"); setTimeout(() => m.classList.remove("flash"), 1500);
               break;
             }

@@ -264,9 +264,11 @@ extra `snowlit[mcp]`.
 - `PdfView.tsx` (rendering): lazy page rendering; highlights mapped onto pdf.js text items by squashed-text matching
   (`computeRanges`) and drawn through `customTextRenderer`.
 - `BibPanel.tsx`: status badges, candidate/upgrade cards, raw BibTeX, edit, key rename, history.
-- `Settings.tsx`: connection, library, Jev, server token; `AISettings.tsx`: ChatGPT account block, provider rows
-  with readiness badges (expand to edit, presets, command preview, test, rename, delete), add-connection picker,
-  feature→provider map.
+- `Settings.tsx`: the settings dialog shell (section sidebar, search, save on change: one PUT per change with only
+  the changed keys, text fields on blur/Enter, Esc restores). `settings/ui.tsx`: the row, fold and segmented
+  control every section uses; `settings/sections.tsx`: general, library, reading, BibTeX, extension, server
+  connection. `AISettings.tsx`: AI connections (ChatGPT account block, provider rows with readiness badges, add-
+  connection picker, command-line programs), AI per feature, token usage; `DecisionSettings.tsx`: the Decision API.
 
 ## Extension
 

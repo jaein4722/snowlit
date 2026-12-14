@@ -34,7 +34,7 @@ function TokenGate() {
 }
 import Library from "./Library";
 import Reader from "./Reader";
-import Settings from "./Settings";
+import Settings, { REOPEN } from "./Settings";
 import UpdateBanner from "./UpdateBanner";
 import { DialogHost } from "./dialogs";
 
@@ -68,10 +68,14 @@ function ImportFromLink({ q }: { q: URLSearchParams }) {
 
 function App() {
   const hash = useHash();
-  // false: closed; a string: open, scrolled to that part ("" for the top)
-  const [showSettings, setShowSettings] = useState<string | false>(false);
+  // Settings comes back after a reload it caused (language, server address), on the section it was on
+  const [showSettings, setShowSettings] = useState<string | false>(() => {
+    try { const v = sessionStorage.getItem(REOPEN); sessionStorage.removeItem(REOPEN); return v ?? false; } catch { return false; }
+  });
+  const openSettings = (section?: unknown) => setShowSettings(typeof section === "string" ? section : "");
+  // other parts open Settings on a section by an event (decisions.ts openSettings)
   useEffect(() => {
-    const open = (e: Event) => setShowSettings(String((e as CustomEvent).detail || ""));
+    const open = (e: Event) => openSettings((e as CustomEvent).detail);
     addEventListener(OPEN_SETTINGS, open);
     return () => removeEventListener(OPEN_SETTINGS, open);
   }, []);
@@ -89,13 +93,13 @@ function App() {
   if (needToken) return <TokenGate />;
   let page: React.ReactNode;
   const m = path.match(/^\/paper\/([\w-]+)/);
-  if (m) page = <Reader key={m[1]} id={m[1]} onSettings={() => setShowSettings("")} />;
+  if (m) page = <Reader key={m[1]} id={m[1]} onSettings={openSettings} />;
   else if (path.startsWith("/import")) page = <ImportFromLink q={q} />;
-  else page = <Library onSettings={() => setShowSettings("")} />;
+  else page = <Library onSettings={openSettings} />;
   return (
     <>
       {page}
-      {showSettings !== false && <Settings initial={showSettings} onClose={() => setShowSettings(false)} />}
+      {showSettings !== false && <Settings initial={showSettings || undefined} onClose={() => setShowSettings(false)} />}
       {readOnly && <div className="readonly-banner" role="status">{t("app.readOnly", { reason: readOnly })}</div>}
       <UpdateBanner />
       <DialogHost />

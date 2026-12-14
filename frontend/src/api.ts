@@ -74,7 +74,7 @@ export type AIText = Answered & { text: string; provider: string; at?: number };
 export type TranslationNote = AIText & { id: string; source: string; page: number | null };
 /** A kept selection explanation: the quoted text, or a captured region by its rectangle (page fractions). */
 export type Explanation = AIText & { id: string; kind: "text" | "region"; source: string; page: number | null;
-  rect?: number[] | null; model?: string };
+  rect?: number[] | null };
 /** One page's paragraphs (found by code) and, once translated, each paragraph's translation by block id. */
 /** rect: the first box; rects: every box (a paragraph that runs on into the next column has two). */
 export type ParaBlock = { id: string; text: string; rect: number[]; rects?: number[][]; fs?: number };

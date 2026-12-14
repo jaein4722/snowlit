@@ -249,7 +249,8 @@ def _write(d: dict) -> None:
             used.add(v[len(STORE):])
         elif v and not v.startswith("env:"):
             name = "config:" + ".".join(path)
-            secret_store.set(name, v)
+            if secret_store.get(name) != v:  # settings save on every change: write the store only when a secret changed
+                secret_store.set(name, v)
             _put(d, path, STORE + name)
             used.add(name)
     before = read_json(config_path(), {}) or {}
@@ -295,22 +296,80 @@ def _mask(v: str) -> str:
     return "••••" + v[-4:] if len(v) > 8 else "••••"
 
 
+def same_place(a: dict, b: dict) -> bool:
+    """Whether two settings of one connection point at the same service (same kind, same address). A stored key
+    goes only to the address it was saved for."""
+    def addr(c: dict) -> str:
+        return (c.get("base_url") or "").strip().rstrip("/")
+    return (a.get("type") or "") == (b.get("type") or "") and addr(a) == addr(b)
+
+
+def fresh_secret(v, stored) -> bool:
+    """Whether a secret field in an update is a new one: not masked, and not the saved value (an "env:" reference
+    comes back from the screen as it was saved)."""
+    return isinstance(v, str) and not v.startswith("••••") and v != stored
+
+
 def apply_update(cfg: dict, update: dict) -> dict:
-    """Merge a settings update from the UI, keeping secrets that come back masked."""
-    def walk(old, new, replace=False):
+    """Merge a settings update from the UI, keeping secrets that come back masked.
+
+    A renamed connection says so: it carries `renamed_from` (the old name, never saved), and keeps the old
+    connection's secrets (they are stored again under the new name) unless new ones are typed in. Features and
+    chat routing that used the old name follow it.
+
+    A connection whose address or kind changes loses its saved secrets unless new ones come in the same update:
+    a stored key goes only to the address it was saved for."""
+    renamed: dict = {}
+
+    def providers(old, new):
+        old = old if isinstance(old, dict) else {}
+        res = {}
+        for name, conf in new.items():
+            src = old.get(name)
+            masked_key = isinstance(conf, dict) and any(
+                isinstance(conf.get(k), str) and conf[k].startswith("••••") for k in SECRET_KEYS)
+            if isinstance(conf, dict) and "renamed_from" in conf:
+                conf = dict(conf)
+                frm = conf.pop("renamed_from")
+                if name not in old:
+                    # the name it had is what the screen last knew; if that was renamed since (an answer still on
+                    # its way), a connection with a saved key is the one saved connection this update leaves out
+                    gone = [n for n in old if n not in new]
+                    was = frm if frm in gone else (gone[0] if len(gone) == 1 and masked_key else None)
+                    if was is not None:
+                        src = old[was]
+                        renamed[was] = renamed[frm] = name
+            if src is None and masked_key:
+                # a masked key whose connection can't be found: refuse rather than save it without the key
+                from .i18n import t as tr
+                raise ValueError(tr("settings.unknownConnection", name=name))
+            res[name] = walk(src, conf)
+            if isinstance(src, dict) and isinstance(res[name], dict) and not same_place(res[name], src):
+                for k in SECRET_KEYS:  # moved to another address: a saved key does not go along unless typed again
+                    if src.get(k) and not fresh_secret(conf.get(k), src[k]):
+                        res[name][k] = ""
+        return res
+
+    def walk(old, new):
         if isinstance(new, dict):
-            res = {} if replace else (dict(old) if isinstance(old, dict) else {})
-            old = old if isinstance(old, dict) else {}
+            res = dict(old) if isinstance(old, dict) else {}
             for k, v in new.items():
                 if k == "providers" and isinstance(v, dict):
-                    res[k] = walk(old.get(k), v, replace=True)
-                    continue
-                if replace:
-                    res[k] = walk(old.get(k), v)
+                    res[k] = providers((old or {}).get(k) if isinstance(old, dict) else None, v)
                     continue
                 if k in SECRET_KEYS and isinstance(v, str) and v.startswith("••••"):
                     continue
                 res[k] = walk(res.get(k), v)
             return res
         return new
-    return walk(cfg, update)
+
+    res = walk(cfg, update)
+    for frm, to in renamed.items():
+        for k, v in (res.get("features") or {}).items():
+            if v == frm:
+                res["features"][k] = to
+        jev = res.get("jev") or {}
+        for k in ("light", "strong"):
+            if jev.get(k) == frm:
+                jev[k] = to
+    return res

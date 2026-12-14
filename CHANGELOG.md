@@ -17,6 +17,13 @@
   Crossref (publishers' preprint links) as well as dblp. The BibTeX panel says whether a published version is
   confirmed, possible, not found in the sources asked, or could not be checked, whether it is the version of
   record or an accepted manuscript, and what each source said and when. A version found by DOI can be used too.
+- Settings is redesigned: a sidebar of sections with a search box, one section at a time, every setting a row with
+  a one-line description, and advanced options folded inside their section. Each change saves as you make it
+  (text fields when you leave them, the library folder after a confirmation); the Save button is gone.
+- Renaming an AI connection keeps its saved API key (it used to be dropped).
+- A saved API key goes only to the address it was saved for. Changing a connection's address or kind clears its
+  saved key unless a new one is typed with it (the row says so), and Test and the model list never send the
+  saved key to an address still being typed. A failed connection test is logged as failed in token usage.
 - The library moves to format 3 (`bib.json` version 3) when this version first opens it; every changed file is
   backed up to `backups/` first. Update Snowlit on every device that shares the library: older versions open
   it read-only.

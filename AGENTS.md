@@ -165,8 +165,8 @@ backend/snowlit/
   web/               BUILT frontend (committed so `pip install` works without Node)
 backend/tests/       pytest; network mocked with httpx.MockTransport; fake claude executable; mocked OpenAI auth
 frontend/src/        React + react-pdf (PDF.js). Library.tsx, Reader.tsx, PdfView.tsx (pages, links, fx buttons),
-                     BibPanel.tsx, BibImport.tsx (.bib import), Citation.tsx (citation card), Equation.tsx (LaTeX dialog), Settings.tsx,
-                     AISettings.tsx, Markdown.tsx, clipboard.ts, api.ts
+                     BibPanel.tsx, BibImport.tsx (.bib import), Citation.tsx (citation card), Equation.tsx (LaTeX dialog), Settings.tsx
+                     (settings shell; sections in settings/), AISettings.tsx, Markdown.tsx, clipboard.ts, api.ts
 extension/           Chrome MV3 extension (optional): import current page/link into Snowlit
 desktop/             desktop app (Tauri 2, OS webview): src-tauri/ (Rust shell: starts/stops the server, links,
                      downloads), ui/ (splash and error page + locales), sidecar/ + scripts/ (PyInstaller server)
