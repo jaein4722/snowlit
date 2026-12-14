@@ -6,6 +6,12 @@ this file records the runs that did not. Update it when a check is run again or 
 Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then verified live), **not verified**
 (with the reason). Translation is not covered here (it is being reworked separately).
 
+## 2026-12-14 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library; opening a paper in the translated view)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Opening a paper with the translated view on | A paper with a saved translation, view set to "translation in place", reloaded and scrolled ten times; then switched to the original and back | fixed: the original was replaced by the translated file while it loaded, and pdf.js then used a destroyed document ("reading 'sendWithPromise'"), which blanked the whole app on some reloads. Now the new file waits for the one loading: ten reloads with no error, pages drawn each time, switching works both ways |
+
 ## 2026-12-14 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library; vite 6 and one KaTeX)
 
 | Area | How it was checked | Result |
