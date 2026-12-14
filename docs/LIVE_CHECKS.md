@@ -34,6 +34,13 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 | --- | --- | --- |
 | Library bulk actions | Check, Shift+click range, Cmd+A and Esc (ignored while typing in the search box), header box, add to folder through the picker (keyboard), drag of a selection onto a folder (drag events sent from script), remove from folder, export link by ids (two entries; the note about a paper without BibTeX), copy of the selection, trash with one undo restoring all, a partial failure (one checked paper trashed elsewhere first: the rest moved, the failure named), focus back on the header box after an action from the keyboard, in the trash restore and delete forever through the in-page confirm; `export.bib` with 6000 ids (90 KB URL) through the real server | verified |
 | Destructive buttons | Row "Delete" buttons and the confirm dialog's Delete showed no label (text the same colour as the fill, since 0.2.1) | fixed: only the dialog's button is filled |
+## 2026-12-11 (macOS, Chrome, an isolated server: temporary HOME, file secret store, scratch library)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| AI settings: programs | A stand-in `claude` (exits 1 for `auth status`) in the temporary HOME's `~/.local/bin`, with PATH `/usr/bin:/bin`: listed as installed, "found in an install folder", "not signed in" | verified with a stand-in; the real `claude auth status` exit codes were not checked |
+| AI settings: per-feature model and effort | Summary set to claude · opus · high, saved: `feature_models` in the config file; after a reload the choices came back; switching the connection back cleared them | verified |
+| Model lists | The Claude CLI's seed list in Settings | verified; the Anthropic, OpenAI-compatible and ChatGPT model lists and a real `claude --effort` call were not run (no keys, no sign-in in the isolated server) |
 
 ## 2026-12-01 (macOS, built-in browser of the desktop app, a scratch library)
 

@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from . import config, service
 from .ai import features as ai
 from .ai import chatgpt
+from .ai import catalog
 from .ai.providers import Msg, ProviderError, make_provider, preview
 from .bib.bibtex import parse_entry
 from .storage import Library, LibraryReadOnly, check_id
@@ -731,10 +732,8 @@ async def provider_preview(request: Request):
 async def provider_test(request: Request):
     """Send a tiny prompt with the given (possibly unsaved) provider config and time it."""
     conf = await request.json()
-    name = conf.pop("_name", None)
-    if name and name in cfg()["providers"]:  # masked secrets -> use the stored ones
-        stored = cfg()["providers"][name]
-        conf = {**stored, **{k: v for k, v in conf.items() if not (isinstance(v, str) and v.startswith("••••"))}}
+    name = conf.get("_name")
+    conf = _with_stored_secrets(conf)  # masked secrets -> use the stored ones
     t0 = time.monotonic()
     first = None
     out = []
@@ -767,6 +766,42 @@ async def provider_status(request: Request):
             ok, note = False, str(e)[:80]
         out[name] = {"ready": ok, "note": note}
     return out
+
+
+def _with_stored_secrets(conf: dict, same_place: bool = False) -> dict:
+    """A (possibly unsaved) connection from the settings screen, with masked secrets taken from the saved one.
+    same_place: only when it still points at the saved address (a saved key never goes to an address being typed)."""
+    conf = dict(conf)
+    name = conf.pop("_name", None)
+    if name and name in cfg()["providers"]:
+        stored = cfg()["providers"][name]
+        if same_place and (conf.get("base_url") or "") != (stored.get("base_url") or ""):
+            return {k: ("" if isinstance(v, str) and v.startswith("••••") else v) for k, v in conf.items()}
+        conf = {**stored, **{k: v for k, v in conf.items() if not (isinstance(v, str) and v.startswith("••••"))}}
+    return conf
+
+
+@app.get("/api/ai/catalog")
+def ai_catalog():
+    """Connection kinds (effort support, program, install link) and the templates "add connection" offers."""
+    return catalog.describe()
+
+
+@app.post("/api/ai/clis")
+async def ai_clis(request: Request):
+    """Command-line programs: installed or not, where, signed in. Run when Settings opens or on refresh only."""
+    body = await request.json()
+    return await catalog.detect(body.get("providers") or {})
+
+
+@app.post("/api/providers/models")
+async def provider_models(request: Request):
+    """The model list of a (possibly unsaved) connection, each model with its effort levels."""
+    conf = _with_stored_secrets(await request.json(), same_place=True)
+    try:
+        return await catalog.list_models(conf)
+    except Exception as e:
+        return {"models": [], "source": "none", "error": str(e)[:300]}
 
 
 # ---------------- ChatGPT sign-in (server-wide, tokens in the secret store) ----------------

@@ -107,11 +107,23 @@ Title/authors/year/venue are derived from `bib.raw` whenever a record is applied
 - `providers.py`: `Provider.stream(system, messages, images) -> async iterator` of
   `{"t":"delta"|"status"}`. CLI providers spawn a process per request, write the prompt to stdin and parse
   stdout:
-  - Claude: `claude -p --output-format stream-json --verbose --include-partial-messages [--model] [lean flags] [extra]`.
-    `lean` = short `--system-prompt`, `--tools ""` (or `Read` with images), `--strict-mcp-config`,
-    `--no-session-persistence`. (`--bare` is not used: it ignores OAuth logins.)
+  - Claude: `claude -p --output-format stream-json --verbose --include-partial-messages --no-session-persistence
+    [--model] [--effort] [lean flags] [extra]`. A call never leaves a session behind (each runs in a new temporary
+    folder). `lean` = short `--system-prompt`, `--tools ""` (or `Read` with images), `--strict-mcp-config`.
+    (`--bare` is not used: it ignores OAuth logins.)
   - Custom: any command (`{model}` substituted) that reads stdin and prints the answer.
-  - Anthropic / OpenAI-compatible: HTTP SSE streaming.
+  - Anthropic / OpenAI-compatible: HTTP SSE streaming. Anthropic gets `output_config.effort` when one is set;
+    OpenAI-compatible servers get no effort parameter.
+- `catalog.py`: one spec per connection kind (binary, fixed arguments, prompt on stdin or as an argument, model
+  and effort flags, a seed model list with effort levels per model, an optional discovery command and parser,
+  a sign-in status command, an install link) and the templates "add connection" offers. A plain-text CLI needs
+  only a spec (`SpecCLI`). Programs are found on PATH, then in the usual install folders, then at a typed full
+  path; sign-in is the status command's exit code or unknown. Model lists: discovery laid over the seed (seed on
+  failure or timeout), Anthropic `GET /v1/models` (effort levels from `capabilities.effort`), OpenAI-compatible
+  `GET /models`, the ChatGPT sign-in's own list; kept in memory for 5 minutes, at most 32 lists. Detection and
+  lists run only when Settings asks (opening, refresh), never in the background.
+- `features.py`: a job carries its feature; `provider_conf()` lays `feature_models[feature]` (model, effort; empty =
+  the connection's) over the connection, unless Jev routed a chat to another connection.
 - `chatgpt.py`: ChatGPT plan usage via Sign in with ChatGPT, as documented for open-source / locally run apps
   (developers.openai.com/siwc/token-sharing-open-source). No CLI binary.
   - Sign-in: authorize at `auth.openai.com/api/accounts/authorize` with `client_id=dynamic_agent_client`,

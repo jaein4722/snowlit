@@ -65,7 +65,7 @@ def test_chat_refuses_without_calling_the_model(app, monkeypatch):
     tc, server = app
     pid = server.lib().create_paper({"title": "T"}, make_pdf())["id"]
     called = []
-    monkeypatch.setattr(F, "get_provider", lambda cfg, name: called.append(name) or pytest.fail("model called"))
+    monkeypatch.setattr(F, "make_provider", lambda conf: called.append(conf) or pytest.fail("model called"))
     cid = tc.post(f"/api/papers/{pid}/chats").json()["id"]
     c = tc.post(f"/api/papers/{pid}/chats/{cid}", json={"message": "인용 키를 sam으로 바꿔줘"}).json()
     last = c["messages"][-1]
@@ -88,7 +88,7 @@ def test_every_prompt_starts_with_the_rule(app, monkeypatch):
             seen.append(system)
             yield {"t": "delta", "text": "ok"}
 
-    monkeypatch.setattr(F, "get_provider", lambda cfg, name: Spy())
+    monkeypatch.setattr(F, "make_provider", lambda conf: Spy())
     for kind, body in [("summary3", None), ("summary", None), ("highlights", None),
                        ("explain", {"text": "x", "page": 1}), ("translate", {"text": "x", "page": 1})]:
         assert tc.post(f"/api/papers/{pid}/ai/{kind}", json=body or {}).status_code == 200

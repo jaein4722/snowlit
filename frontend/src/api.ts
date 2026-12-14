@@ -102,6 +102,15 @@ async function req<T>(method: string, path: string, body?: unknown, raw = false)
 }
 
 export type ProviderStatus = { ready: boolean; note: string };
+/** A model of a connection and the effort levels it takes ([] = no effort setting). */
+export type ModelInfo = { id: string; label: string; efforts: string[]; default_effort: string };
+export type ModelList = { models: ModelInfo[]; source: "seed" | "discovered" | "api" | "none"; error: string | null };
+export type CliInfo = { kind: string; binary: string; installed: boolean; path: string; found_by: "path" | "folder" | "typed" | "";
+  signed_in: boolean | null; install_url: string };
+export type AICatalog = {
+  kinds: Record<string, { effort: boolean; efforts: string[]; cli: { binary: string; install_url: string } | null }>;
+  templates: { name: string; conf: Record<string, any> }[];
+};
 export type RefEntry = { i: number; page: number; rect: number[]; text: string; number: number | null;
                          marker: { number?: number; surname?: string; year?: string } | null };
 export type RefLookup = { i: number; entry: RefEntry; found: boolean; title_guess: string | null;
@@ -169,6 +178,9 @@ export const api = {
   previewCommand: (conf: any) => req<{ command: string | null }>("POST", "/api/providers/preview", conf),
   testProvider: (conf: any) => req<{ ok: boolean; reply?: string; error?: string; seconds: number; first_token_seconds?: number | null }>("POST", "/api/providers/test", conf),
   providerStatus: (providers: Record<string, any>) => req<Record<string, ProviderStatus>>("POST", "/api/providers/status", { providers }),
+  providerModels: (conf: any) => req<ModelList>("POST", "/api/providers/models", conf),
+  aiCatalog: () => req<AICatalog>("GET", "/api/ai/catalog"),
+  aiClis: (providers: Record<string, any>) => req<CliInfo[]>("POST", "/api/ai/clis", { providers }),
   chatgpt: () => req<ChatGPTAuth>("GET", "/api/auth/chatgpt"),
   chatgptLogin: (opts: { new_account?: boolean; consent?: boolean } = {}) => req<ChatGPTAuth & { auth_url: string }>("POST", "/api/auth/chatgpt/login", opts),
   chatgptComplete: (redirect_url: string) => req<ChatGPTAuth>("POST", "/api/auth/chatgpt/complete", { redirect_url }),

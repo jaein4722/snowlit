@@ -285,6 +285,13 @@ a.ptitle { display: block; width: fit-content; color: inherit; text-decoration: 
 .ai-kind:hover { border-color: var(--acc); }
 .ai-kind small { color: var(--ink2); font-size: var(--fs-meta); font-weight: normal; line-height: 1.4; }
 .ai-kind.cancel { justify-content: center; align-items: center; color: var(--ink2); }
+.ai-clis { border: 1px dashed var(--line); border-radius: var(--r-md); padding: 8px 12px; margin: 4px 0 10px; font-size: var(--fs-ui-sm); display: flex; flex-direction: column; gap: 4px; }
+.ai-cli { gap: 8px; padding: 2px 0; flex-wrap: wrap; }
+.ai-cli code { font-size: var(--fs-meta); overflow-wrap: anywhere; }
+.ai-feats { display: flex; flex-direction: column; gap: 8px; }
+.ai-feat { display: grid; grid-template-columns: minmax(120px, 1.2fr) 1fr 1.2fr 1fr; gap: 4px 8px; align-items: center; font-size: var(--fs-ui-sm); }
+.ai-feat select { min-width: 0; }
+.ai-feat-what { grid-column: 2 / -1; }
 .bibfields { margin: 2px 0 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; } .bibfields .row { gap: 14px; margin-top: 4px; } .bibfields label.check { margin: 0; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; margin: 6px 0 4px; }
 .seg button { background: transparent; color: var(--ink); border: 0; border-radius: 0; padding: 4px 12px; font-size: var(--fs-meta); }

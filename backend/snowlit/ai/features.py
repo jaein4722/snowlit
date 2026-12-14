@@ -17,7 +17,7 @@ from ..equations import region_key
 from ..storage import Library
 from . import jev
 from .guard import BIB_RULE, is_bib_change_request, refused
-from .providers import Msg, ProviderError, get_provider
+from .providers import Msg, ProviderError, make_provider
 from ..i18n import t as tr
 
 MAX_CONTEXT_CHARS = 180_000
@@ -166,10 +166,30 @@ class Job:
     status: list[str] = field(default_factory=list)
     canned: str | None = None  # answer without calling a provider (Layer 0 refusal)
     keep: Any = None  # the Library the answer is saved in: checked before the model is called
+    feature: str = ""  # the feature it runs for: its model and effort settings apply on its connection
+
+
+def _job(cfg: dict, feature: str, system: str, messages: list[Msg], **kw) -> Job:
+    return Job(_provider_for(cfg, feature), system, messages, feature=feature, **kw)
 
 
 def _provider_for(cfg: dict, feature: str, override: str | None = None) -> str:
     return override or cfg["features"].get(feature) or "codex"
+
+
+def provider_conf(cfg: dict, job: Job) -> dict:
+    """The connection's settings with the feature's own model and effort laid over them (ROADMAP 30).
+    Only for the feature's own connection: a chat routed by Jev to another connection runs as that one is set."""
+    conf = cfg["providers"].get(job.provider)
+    if not conf:
+        raise ProviderError(tr("ai.unknownProvider", name=job.provider))
+    conf = dict(conf)
+    if job.feature and cfg["features"].get(job.feature) == job.provider:
+        own = (cfg.get("feature_models") or {}).get(job.feature) or {}
+        for k in ("model", "effort"):
+            if own.get(k):
+                conf[k] = own[k]
+    return conf
 
 
 async def _finish(job: Job, text: str) -> Any:
@@ -194,7 +214,7 @@ async def run_job(cfg: dict, job: Job) -> Any:
         _can_keep(job)
         if job.canned is not None:
             return await _finish(job, job.canned)
-        text = await get_provider(cfg, job.provider).complete(_system(job), job.messages, job.images, job.max_tokens)
+        text = await make_provider(provider_conf(cfg, job)).complete(_system(job), job.messages, job.images, job.max_tokens)
         return await _finish(job, text)
     if job.lock:
         async with _lock(job.lock):
@@ -216,7 +236,7 @@ async def stream_job(cfg: dict, job: Job) -> AsyncIterator[dict]:
             yield {"t": "done", "result": await _finish(job, job.canned)}
             return
         parts: list[str] = []
-        async for ev in get_provider(cfg, job.provider).stream(_system(job), job.messages, job.images, job.max_tokens):
+        async for ev in make_provider(provider_conf(cfg, job)).stream(_system(job), job.messages, job.images, job.max_tokens):
             if ev.get("t") == "delta":
                 parts.append(ev["text"])
             yield ev
@@ -240,7 +260,7 @@ def _cache_finish(lib: Library, pid: str, name: str):
 
 def job_summary3(lib, cfg, pid) -> Job:
     finish = _cache_finish(lib, pid, "summary3")
-    return Job(_provider_for(cfg, "summary"), _sys(cfg), [Msg("user",
+    return _job(cfg, "summary", _sys(cfg), [Msg("user",
         "Write a 3-line summary so a researcher can decide whether to keep reading. Exactly three bullet "
         "lines starting with '- ', one sentence each:\n"
         "1) the research question or problem, 2) the approach, 3) the key conclusion or result (with the "
@@ -252,7 +272,7 @@ def job_summary3(lib, cfg, pid) -> Job:
 
 def job_summary(lib, cfg, pid) -> Job:
     finish = _cache_finish(lib, pid, "summary")
-    return Job(_provider_for(cfg, "summary"), _sys(cfg), [Msg("user",
+    return _job(cfg, "summary", _sys(cfg), [Msg("user",
         "Write a structured summary of this paper in Markdown with these sections, as ### headings written in "
         f"{_lang(cfg)}: Problem / Key idea / Method / Experiments and results / Limitations / Contributions.\n"
         "Explain what the paper claims and which analyses or experiments support each claim. Under Method, "
@@ -294,7 +314,7 @@ def job_explain(lib, cfg, pid, text: str, page: int | None = None, image: bytes 
               f"says, why it matters in this paper, and — if it is an equation, figure or table — what each "
               f"symbol/axis/column means. Be concise (under ~200 words unless an equation needs more).\n\n"
               f"NEARBY TEXT:\n{local}\n\nPAPER (for context):\n{ctx}")
-    return Job(_provider_for(cfg, "explain"), _sys(cfg), [Msg("user", prompt)], images=[image] if image else None)
+    return _job(cfg, "explain", _sys(cfg), [Msg("user", prompt)], images=[image] if image else None)
 
 
 async def explain(lib, cfg, pid, text: str, page: int | None = None, image: bytes | None = None):
@@ -343,8 +363,8 @@ async def equation(lib, cfg, pid, image: bytes, page: int, rect: list[float] | N
     hit = next((it for it in store["items"] if it["key"] == key), None)
     if hit and not force:
         return {**hit, "cached": True}
-    job = Job(_provider_for(cfg, "equation"), EQUATION_SYS, [Msg("user", "Transcribe this equation.")],
-              images=[image], max_tokens=2000, keep=lib if key else None)
+    job = _job(cfg, "equation", EQUATION_SYS, [Msg("user", "Transcribe this equation.")],
+               images=[image], max_tokens=2000, keep=lib if key else None)
     out = await run_job(cfg, job)
     latex = clean_latex(out["text"] if isinstance(out, dict) else str(out))
     if not latex or len(latex) > 12000:
@@ -408,7 +428,7 @@ def job_translate(lib, cfg, pid, text: str, page: int | None = None, finish=None
     prompt = f"Text to translate:\n<<<\n{text}\n>>>"
     if local:
         prompt += f"\n\n(Surrounding page text, for terminology only — do not translate it:)\n{local[:6000]}"
-    j = Job(_provider_for(cfg, "translate"), _translate_sys(cfg), [Msg("user", prompt)])
+    j = _job(cfg, "translate", _translate_sys(cfg), [Msg("user", prompt)])
     if finish:
         j.finish = finish
     return j
@@ -557,7 +577,7 @@ def job_translate_blocks(lib, cfg, pid, page: int) -> Job:
         lib.write_blob(pid, "ai/translate_blocks", store)
         return {"page": page, "blocks": page_blocks(lib.pdf_path(pid), page),
                 **{k: v for k, v in store[str(page)].items() if k != "raw"}}
-    j = Job(_provider_for(cfg, "translate"), _translate_sys(cfg), [Msg("user", prompt)])
+    j = _job(cfg, "translate", _translate_sys(cfg), [Msg("user", prompt)])
     j.finish = fin
     j.lock = f"{pid}:tb{page}"
     j.keep = lib
@@ -676,7 +696,7 @@ def job_highlights(lib, cfg, pid) -> Job:
         out = {"items": _anchor(_parse_highlights(text), pages(lib, pid)), "provider": prov, "at": time.time()}
         lib.write_blob(pid, "ai/highlights", out)
         return out
-    return Job(_provider_for(cfg, "highlights"), sys, [Msg("user", prompt)], finish=fin, lock=f"{pid}:highlights", keep=lib)
+    return _job(cfg, "highlights", sys, [Msg("user", prompt)], finish=fin, lock=f"{pid}:highlights", keep=lib)
 
 
 async def highlights(lib, cfg, pid, force=False):
@@ -782,7 +802,7 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
             c["title"] = message.strip().splitlines()[0][:40] or c["title"]
         _save_chats(lib, pid, chats)
         return c
-    job = Job(provider, system, msgs, images=images, finish=fin, lock=f"{pid}:chat:{cid}", keep=lib)
+    job = Job(provider, system, msgs, images=images, finish=fin, lock=f"{pid}:chat:{cid}", keep=lib, feature="chat")
     if is_bib_change_request(message):  # Layer 0: answer at once, no model call
         refused("chat")
         job.provider, job.canned, job.status = "snowlit", tr("guard.bibReadOnly"), []
