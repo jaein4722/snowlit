@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.3.1 - 2026-12-15
+
+Choose AI by provider and try another model for one paper, sort and search the library, and fixes from
+testers and from a session on Windows.
+
+- AI settings show one card per provider (ChatGPT plan, Claude Code, Anthropic API, OpenRouter,
+  OpenAI-compatible, local model, custom command) with its sign-in, key, address or command and, once it can
+  answer, its current model list. AI per feature picks from one Model menu across every ready provider. The
+  settings file keeps its format; the full connection list is under "Manage connections yourself (advanced)".
+- The "answered by" line under a summary, AI highlights, an explanation or the chat box opens a menu of ready
+  connections and their models: the feature runs again once with the one picked, without changing settings.
+  A model picked for chat is kept for that paper in this browser.
+- When chat answers on the ChatGPT plan, a line under the chat box says so and links to the plan's usage page.
+- The library can be sorted (recently added, title, newest year, first author, venue, citation key). Search
+  needs every word in any field, ignores case and accents (`scholkopf` finds Schölkopf), and also looks in the
+  year, DOI, arXiv id, tags and short venue.
+- Translation: Stop takes effect at once, a page that fails no longer ends the run and can be tried again
+  (also in the translated-PDF view), and a page cut at the model's output limit counts as failed instead of
+  keeping its last paragraphs in English.
+- Opening a paper with the translated view on no longer leaves a blank window now and then.
+- Highlight and selection boxes line up with the words: the text layer uses the PDF's own fonts.
+- Accents in pasted and imported BibTeX are kept on screen (`M{\"u}ller` shows as Müller), authors are shown
+  first name first, and `\&` and similar escapes keep their character. Papers already in a library keep
+  their text until their entry is pasted again.
+- Titles set in small caps (as in the ICLR template) are read whole, so such PDFs resolve; a paper left
+  unresolved by the older reading is looked up again.
+- The published-version check asks arXiv about a preprint entry's arXiv id when the paper has none of its own.
+- Windows: code, keys and BibTeX use a Windows monospace font (no more `₩` for `\`), no horizontal scrollbar
+  from the page number, and the chat box grows with its text.
+- Math in AI answers uses the same KaTeX as the rest of the app (0.19.1); development tools updated to vite 6.
+
 ## 0.3.0 - 2026-12-14
 
 Import an existing BibTeX library, check citations in a LaTeX manuscript and compare published versions
