@@ -22,7 +22,7 @@ def root(tmp_path, monkeypatch):
 @pytest.mark.parametrize("marker", ["{", "null", "[]", '{"format": "2"}', "{}"])
 def test_unreadable_library_marker_stays_untouched(root, marker):
     root.mkdir()
-    (root / "library.json").write_text(marker)
+    (root / "library.json").write_text(marker, encoding="utf-8")
     lib = server.lib()
     assert lib.read_only
     with pytest.raises(ValueError, match=".+"):
@@ -121,7 +121,7 @@ def test_migration_ignores_conflicting_directories(root):
     for name in ("p_000000000001", good.name + " (conflicted copy)"):
         other = good.with_name(name)
         shutil.copytree(good, other)
-        meta = json.loads((other / "meta.json").read_text())
+        meta = json.loads((other / "meta.json").read_text(encoding="utf-8"))
         meta["title"] = "conflict"
         atomic_write_json(other / "meta.json", meta)
     lib = server.lib()

@@ -28,7 +28,7 @@ def test_settings_save_preserves_shadowed_settings(tmp_path, monkeypatch, source
     assert settings["library_dir"] == lib
     settings["ui_language"] = "en"
     assert client.put("/api/settings", json=settings).json()["library_dir"] == lib
-    disk = json.loads(config.config_path().read_text())
+    disk = json.loads(config.config_path().read_text(encoding="utf-8"))
     assert disk["library_dir"] == str(tmp_path / "stored") and disk["ui_language"] == "en"
     assert secret_store.get("config:server.token") == "saved-token"
 

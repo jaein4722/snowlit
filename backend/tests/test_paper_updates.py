@@ -27,7 +27,7 @@ def test_key_reserved_in_trash_and_old_collision_reported(tmp_path):
     # Same key in an older library, produced before the trash reserved keys.
     for name in ("bib.json", "identity.json"):
         path = tmp_path / "trash" / a["id"] / name
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
         path.chmod(0o600)
         data["key"] = "alphab"
         if "raw" in data:
