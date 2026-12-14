@@ -926,9 +926,11 @@ async def ai_clis(request: Request):
 @app.post("/api/providers/models")
 async def provider_models(request: Request):
     """The model list of a (possibly unsaved) connection, each model with its effort levels."""
-    conf = _with_stored_secrets(await request.json())
+    conf = await request.json()
+    fresh = bool(conf.pop("_fresh", False))  # "refresh" on the settings screen: ask the provider again
+    conf = _with_stored_secrets(conf)
     try:
-        return await catalog.list_models(conf)
+        return await catalog.list_models(conf, fresh)
     except Exception as e:
         return {"models": [], "source": "none", "error": str(e)[:300]}
 

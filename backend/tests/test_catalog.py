@@ -166,6 +166,23 @@ def mock_http(monkeypatch, handler):
     monkeypatch.setattr(C, "_http", lambda: real(transport=httpx.MockTransport(handler)))
 
 
+def test_refresh_asks_the_service_again_and_a_plain_look_uses_the_kept_list(monkeypatch):
+    C.clear_cache()
+    calls = []
+
+    def handler(req):
+        calls.append(req)
+        return httpx.Response(200, json={"data": [{"id": f"model-{len(calls)}"}]})
+    mock_http(monkeypatch, handler)
+    conf = {"type": "openai", "api_key": "k", "base_url": "https://example.org/v1"}
+    ids = lambda r: [m["id"] for m in r["models"]]
+    assert ids(asyncio.run(C.list_models(conf))) == ["model-1"]
+    assert ids(asyncio.run(C.list_models(conf))) == ["model-1"] and len(calls) == 1
+    assert ids(asyncio.run(C.list_models(conf, fresh=True))) == ["model-2"] and len(calls) == 2
+    assert ids(asyncio.run(C.list_models(conf))) == ["model-2"]  # the fresh list is kept for the next look
+    C.clear_cache()
+
+
 def test_anthropic_models_come_with_their_effort_levels(monkeypatch):
     C.clear_cache()
     seen = []

@@ -288,6 +288,20 @@ a.ptitle { display: block; width: fit-content; color: inherit; text-decoration: 
 .sdot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
 .sdot.on { background: var(--acc); } .sdot.off { background: var(--warn); }
 .ai-list { border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; margin-bottom: 10px; }
+/* provider cards (AI connections): status, sign-in or key, and the provider's latest models */
+.prov-list { display: grid; gap: 8px; }
+.prov-card { border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; background: var(--panel); }
+.prov-card.absent { background: transparent; border-style: dashed; }
+.prov-head { display: flex; align-items: center; gap: 10px; }
+.prov-title { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.prov-title small { flex-basis: 100%; }
+.prov-body { margin: 8px 0 0 18px; display: grid; gap: 8px; }
+.prov-body label { display: grid; gap: 4px; }
+.prov-body .ai-acct { border: 0; padding: 0; background: none; }
+.prov-models { display: grid; gap: 6px; }
+.prov-filter { width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.chip { font-size: var(--fs-caption); padding: 1px 8px; border-radius: var(--r-full); background: var(--sunk); color: var(--ink2); }
 .ai-row + .ai-row { border-top: 1px solid var(--line); }
 .ai-row-head { display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer; font-size: var(--fs-ui-sm); }
 .ai-row-head:hover { background: var(--bg); }
@@ -509,7 +523,7 @@ button.badge.review-badge::before { content: ""; position: absolute; inset: 5px 
 .settings label small { color: var(--ink2); font-size: var(--fs-meta); }
 .settings label.check { flex-direction: row; }
 .settings .set-search { flex-direction: row; margin: 0; }
-.ai-feat { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 2px; }
+.ai-feat { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; margin-top: 2px; }
 .ai-feat select { min-width: 0; width: 100%; }
 .settings .ai-feat label { margin: 0; min-width: 0; gap: 2px; }
 .set-remote { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; margin-top: 6px; }
