@@ -92,8 +92,11 @@ def test_claude_spec_builds_the_command():
 
 
 def test_one_spec_is_enough_to_add_a_program(env, fake_spec):
-    make_exe(env / "bin", "fakeai")
-    p = make_provider({"type": "fake_cli", "command": str(env / "bin" / "fakeai"), "model": "beta", "effort": "high"})
+    # Use a native executable for a multiline argument. Windows .cmd shims stop at the first newline.
+    script = env / "fakeai.py"
+    script.write_text(FAKE_AI, encoding="utf-8")
+    command = f'"{sys.executable}" "{script}"'
+    p = make_provider({"type": "fake_cli", "command": command, "model": "beta", "effort": "high"})
     assert isinstance(p, P.SpecCLI) and p.ready() == (True, "")
 
     async def run():
@@ -101,7 +104,7 @@ def test_one_spec_is_enough_to_add_a_program(env, fake_spec):
     assert asyncio.run(run()).startswith("answer:")
     argv = calls(env)[-1]
     assert argv[:4] == ["ask", "--arg", "-m", "beta"] and argv[4:6] == ["--think", "high"]
-    assert argv[-1].endswith("hello there")  # prompt delivered as the last argument
+    assert argv[-1] == "sys\n\nhello there"  # prompt delivered as the last argument
 
 
 def test_anthropic_sends_effort_only_when_set(monkeypatch):
@@ -223,7 +226,7 @@ def test_providers_run_programs_found_in_install_folders(env, monkeypatch):
 
 
 def test_detect_lists_programs_and_sign_in_by_exit_code(env, fake_spec, monkeypatch):
-    make_exe(env / "bin", "fakeai")
+    executable = make_exe(env / "bin", "fakeai")
     monkeypatch.setenv("PATH", str(env / "bin"))
     row = next(r for r in asyncio.run(C.detect()) if r["kind"] == "fake_cli")
     assert row["installed"] and row["found_by"] == "path" and row["signed_in"] is True
@@ -235,7 +238,7 @@ def test_detect_lists_programs_and_sign_in_by_exit_code(env, fake_spec, monkeypa
     # not on PATH: a full path typed in a connection of that kind is tried
     monkeypatch.setenv("PATH", str(env / "empty"))
     assert not next(r for r in asyncio.run(C.detect()) if r["kind"] == "fake_cli")["installed"]
-    row = next(r for r in asyncio.run(C.detect({"x": {"type": "fake_cli", "command": str(env / "bin" / "fakeai")}}))
+    row = next(r for r in asyncio.run(C.detect({"x": {"type": "fake_cli", "command": str(executable)}}))
                if r["kind"] == "fake_cli")
     assert row["installed"] and row["found_by"] == "typed"
 
