@@ -249,7 +249,7 @@ def letters(s: str) -> str:
 
 _UNICODE_LETTERS = str.maketrans({"Ł": "L", "ł": "l", "Ø": "O", "ø": "o", "ß": "ss", "Æ": "AE", "æ": "ae",
                                   "Œ": "OE", "œ": "oe", "Đ": "D", "đ": "d", "ı": "i", "Þ": "Th", "þ": "th",
-                                  "Ð": "D", "ð": "d", "Ħ": "H", "ħ": "h"})
+                                  "Ð": "D", "ð": "d", "Ħ": "H", "ħ": "h", "ȷ": "j"})
 
 
 def _ascii(s: str) -> str:
@@ -279,10 +279,31 @@ def make_key(entry: Entry, pattern: str = "{auth}{year}{title}") -> str:
             .replace("{Title}", tw.capitalize()).replace("{title}", tw))
 
 
+_UNICODE_MACROS = {"i": "ı", "j": "ȷ", "l": "ł", "L": "Ł", "o": "ø", "O": "Ø", "ss": "ß", "aa": "å", "AA": "Å",
+                   "ae": "æ", "AE": "Æ", "oe": "œ", "OE": "Œ"}
+# accent command -> combining mark (the reverse of render._ACCENTS)
+_MARKS = {"`": "\u0300", "'": "\u0301", "^": "\u0302", "~": "\u0303", '"': "\u0308", "r": "\u030A", "c": "\u0327",
+          "v": "\u030C", "=": "\u0304", ".": "\u0307", "u": "\u0306", "H": "\u030B", "k": "\u0328", "d": "\u0323",
+          "b": "\u0331"}
+# \"u  \"{u}  \'{\i}  \'\i  \c{c}  \c c: the letter is one character, a braced one, or the dotless i/j macro
+_ACCENT_RE = re.compile(r"""\\(?:([`'^~"=.])\s*|([rcvuHkdb])(?:\s+|(?=\{)))(\{\\?[^\W\d_]\}|\\[ij](?![A-Za-z])\s*|[A-Za-z])""")
+
+
+def _accent(m: re.Match) -> str:
+    base = re.sub(r"[{}\\\s]", "", m.group(3))  # \'{\i} is set as í; TeX eats the space after \i
+    return unicodedata.normalize("NFC", base + _MARKS[m.group(1) or m.group(2)])
+
+
 def strip_latex(s: str) -> str:
-    s = letters(s)
+    """BibTeX field text -> plain Unicode for display and lookups: {\\"u} -> ü, {\\ss} -> ß, \\& -> &, ~ -> space;
+    braces and other macros are dropped. Comparisons fold the result further (norm_title, _ascii)."""
+    while (t := _ACCENT_RE.sub(_accent, s)) != s:  # stacked accents, innermost first: \~{\^{e}} -> ễ
+        s = t
+    s = _LETTER_RE.sub(lambda m: _UNICODE_MACROS[m.group(1)], s)
     s = re.sub(r"\\[A-Za-z]+\s*\{([^{}]*)\}", r"\1", s)
-    s = re.sub(r"\\.", "", s)
+    s = re.sub(r"\\([&%$#_{}])", r"\1", s)
+    s = re.sub(r"\\[A-Za-z]+\s*|\\.", "", s)
+    s = s.replace("~", " ")
     return re.sub(r"\s+", " ", s.replace("{", "").replace("}", "")).strip()
 
 

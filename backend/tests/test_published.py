@@ -274,3 +274,49 @@ def test_a_verifier_accepted_match_says_so(tmp_path):
 def test_the_service_names_the_decision_model():
     cfg = {"jev": {"enabled": True, "verify_bib": True, "model": "~typesafe/jev-latest"}}
     assert service.make_resolver(cfg, None).verify_name == "OpenRouter Decisions, ~typesafe/jev-latest"
+
+
+DEEPLAB = ("DeepLab: Semantic Image Segmentation with Deep Convolutional Nets, Atrous Convolution, and "
+           "Fully Connected CRFs")
+
+
+def corr_preprint(L, title, arxiv_id, authors):
+    """A paper with no arXiv id of its own (a PDF without the arXiv stamp) whose entry is dblp's CoRR record."""
+    p = L.create_paper({"title": title, "authors": authors}, None)
+    rec = {"type": "article", "title": title, "authors": authors, "year": "2016", "journal": "CoRR",
+           "volume": f"abs/{arxiv_id}", "eprint": arxiv_id, "doi": f"10.48550/ARXIV.{arxiv_id}",
+           "dblp_key": f"journals/corr/abs-{arxiv_id.replace('.', '-')}", "source": "dblp", "informal": True}
+    raw = f"@article{{x, title={{{title}}}, author={{{' and '.join(authors)}}}, journal={{CoRR}}, year={{2016}}}}"
+    bib_store._apply(L, CFG, p, raw, "dblp", is_preprint=True, record=rec,
+                     source_url=f"https://dblp.org/rec/{rec['dblp_key']}")
+    return L.save_meta(p)
+
+
+def test_a_preprint_entry_without_an_own_arxiv_id_still_asks_arxiv_about_it(tmp_path):
+    # the entry is the CoRR record of arXiv 1606.00915; arXiv's comment says where it was accepted
+    L = Library(tmp_path)
+    p = corr_preprint(L, DEEPLAB, "1606.00915", ["Liang-Chieh Chen", "George Papandreou"])
+    assert not p.get("arxiv_id") and service.preprint_arxiv_id(p) == "1606.00915"
+    log = []
+    pub = check(L, p, log=log)["bib"]["published"]
+    assert pub["status"] == "candidate" and pub["stage"] == "accepted"
+    assert {s for s, a, _ in sources(pub)} == {"dblp", "arxiv", "crossref"}
+    assert any("id_list=1606.00915" in u for u in log)
+    assert not L.get(p["id"]).get("arxiv_id")  # asked about, never stored as the paper's own
+
+
+def test_check_all_fetches_arxiv_for_a_preprint_entry_without_an_own_id(tmp_path):
+    L = Library(tmp_path)
+    p = corr_preprint(L, DEEPLAB, "1606.00915", ["Liang-Chieh Chen", "George Papandreou"])
+    assert run(service.check_all_upgrades(L, CFG, client=live_client())) == 1
+    assert L.get(p["id"])["bib"]["published"]["stage"] == "accepted"
+
+
+def test_preprint_arxiv_id_comes_only_from_the_paper_or_its_preprint_entry():
+    assert service.preprint_arxiv_id({"arxiv_id": "2304.02643"}) == "2304.02643"
+    assert service.preprint_arxiv_id({"doi": "10.48550/arXiv.2605.02167"}) == "2605.02167"
+    rec = {"bib": {"is_preprint": True, "record": {"volume": "abs/2605.02167", "journal": "CoRR"}}}
+    assert service.preprint_arxiv_id(rec) == "2605.02167"
+    published = {"bib": {"is_preprint": False, "record": {"eprint": "2605.02167"}}}
+    assert service.preprint_arxiv_id(published) == ""
+    assert service.preprint_arxiv_id({"doi": "10.1109/CVPR.2016.90"}) == ""

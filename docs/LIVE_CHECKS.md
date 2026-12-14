@@ -6,6 +6,12 @@ this file records the runs that did not. Update it when a check is run again or 
 Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then verified live), **not verified**
 (with the reason). Translation is not covered here (it is being reworked separately).
 
+## 2026-12-14 (macOS, Chrome, isolated server: temporary HOME, file secret store, scratch library of five papers)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Library sort and search | Each sort order (newest year, title, first author, venue, recently added) on papers with and without a year or authors; the choice kept after a reload; Shift+click range in year order; searches `scholkopf` (stored with ö), `image 2016` (two fields), `zzz` (no match message) | verified: empty fields last, range follows the order on screen, search ignores accents and needs every word |
+
 ## 2026-12-14 (Chrome for Testing on macOS, disposable profile and local test server)
 
 | Area | How it was checked | Result |
@@ -97,6 +103,8 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 | PDF viewer startup (Chromium on macOS) | Set Python's `.mjs` mapping to `text/plain` before the server started. Opened a 13-page PDF in the built reader. | fixed: reproduced the load failure, then verified the worker arrived as `text/javascript` and the first and last pages rendered. |
 | PDF errors (Chromium on macOS) | Blocked the worker, returned HTTP 404 and 503, served invalid PDF bytes and interrupted the PDF request in separate browser sessions. | verified in Korean and English: distinct messages, no token in the message and no zero page count. |
 | AI providers and per-feature model menu (macOS, Chrome, isolated server, fresh settings) | Opened AI connections and AI per feature on a new config: ChatGPT not signed in, no API keys, Claude Code installed | verified: one card per provider; ChatGPT shows its sign-in, Claude Code "Ready" with its four known models, Anthropic, OpenRouter and OpenAI a "Enter a key" button, local model and custom command "Add"; the old connection list under "Manage connections yourself (advanced)". The per-feature menu grouped ChatGPT and Claude Code models with the provider in each option; choosing "Claude Code CLI · opus" for summaries saved `features.summary = claude` and `feature_models.summary.model = opus`. Real model lists from API providers were not fetched (no keys) |
+
+| `.bib` import with LaTeX accents (macOS, isolated server and empty library) | Previewed and applied a CRLF `.bib` with `@string`, a dblp-matched entry and an unmatched `@misc` written with `{\"U}ber`, `K{\"o}ln` and `M{\"u}ller, J{\"u}rgen`, then listed the library | fixed: the preview and the library showed "Uber eine kleine Arbeit in Koln" by "Muller, Jurgen" (first seen in the Windows app); now "Über eine kleine Arbeit in Köln" by "Jürgen Müller". The two dblp entries were added from their records as before |
 
 ## 2026-12-11 (macOS, Chrome, an isolated server and scratch library; .bib import)
 
