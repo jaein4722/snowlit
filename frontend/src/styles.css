@@ -216,6 +216,8 @@ a.ptitle { display: block; width: fit-content; color: inherit; text-decoration: 
 .sec-h h3 { margin: 0; flex: 1; }
 .sec-h button.icon { padding: 3px; }
 .who { font-size: var(--fs-caption); color: var(--ink3); margin-top: 6px; display: flex; align-items: center; gap: 4px; }
+.who.plan-usage { margin-top: 0; }
+.who.plan-usage a { color: inherit; text-decoration: underline; }
 /* the answered-by line as the "another model, this paper only" button, and its menu */
 .who-pick { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px; margin-left: -4px; border: 0; background: none;
   font: inherit; color: inherit; border-radius: var(--r-xs); cursor: pointer; text-align: left; }

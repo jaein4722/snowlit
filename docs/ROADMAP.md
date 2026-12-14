@@ -38,14 +38,25 @@ Basic UX only, enough for someone new to use it without help; everything else wa
 - Install from a clean clone following the README (macOS).
 - Version 0.1.0 notes.
 
-## 0.3.0 — next release (draft, 2026-12-11)
+## 0.4.0 — next release (draft, 2026-12-14)
+
+Candidates, not yet decided: a first-run setup screen (library folder, AI connection, extension) for people who
+start with nothing set up; 18 (tags), 17 (notes), 14a (Moonlight import), 12 (prompts out of code), 31 (MCP
+`get_current_paper`), 33 (Homebrew and winget); and what Windows testers report.
+
+## 0.3.1 (released 2026-12-14)
+
+Pull requests are merged in a batch right before a release (owner, 2026-12-14). AI settings by provider and a
+per-paper model rerun (30's follow-up), library sort and search, translation retry and stop, the text layer in
+the PDF's own fonts (20), BibTeX accents on screen, small-caps titles, the ChatGPT plan hint (13a), Windows
+fixes, vite 6 and one KaTeX, and a fix for the app going blank when a paper opened in the translated view.
+CHANGELOG.md has the list.
+
+## 0.3.0 (released 2026-12-14)
 
 Owner's direction: bibliographic accuracy (with a migration of the stored data), Decision APIs in depth, AI
 connections that add and switch models as smoothly as multi-agent tools such as Orca, and bulk actions in the
-library. More may be added.
-
-Before it: 0.2.1 (PR #14 releases as Latest, PR #15 in-page dialogs) and the unmerged
-`feat/translated-pdf-engine`; the third-party licence notices for the built UI.
+library.
 
 - **Accuracy and migration.** 5 (published version beyond dblp, with its status scheme) changes bib.json, so it
   comes with bib.json version 3 and a migration in the existing pattern: back up to `backups/`, safe to run
@@ -129,8 +140,8 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
     `claude --resume`: sessions are not kept, see 0.3.0); a long-lived `claude --input-format stream-json`
     process for the length of one chat is still possible. ChatGPT route: no `previous_response_id` over HTTP;
     check whether prompt caching or WebSocket continuation helps.
-13a. ChatGPT: several saved accounts (picker), and the "Using ChatGPT plan · Manage usage" hint near the chat box
-    per OpenAI's UI guidelines.
+13a. ChatGPT: several saved accounts (picker). (0.3.1, done) the "Using your ChatGPT plan · Manage usage" line
+    under the chat box when chat answers on the plan.
 
 ## P2
 
@@ -141,15 +152,16 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
     match papers and, if the user chooses, to keep their existing citation keys. Entries that cannot be
     resolved are stored as pasted (status manual) and flagged. Check the export formats against a real
     Moonlight export first.
-15. Shortcuts: `E` explain, `T` translate, `Cmd/Ctrl+drag` region capture.
+15. Shortcuts: `Cmd/Ctrl+drag` region capture. (Done: `E` explain, `T` translate and `H` highlight on a selection.)
 16. ~~Equation region → LaTeX~~ and ~~auto-detected equations with an fx button~~ (done; `equations.py`, font-based,
     checked on 13 papers). Gaps: adjacent displays with no text between can merge into one box; algorithm
     boxes without step numbers are sometimes offered; Word/scanned PDFs have no math fonts; use ⬚ 영역 (region capture).
 17. Per-paper Markdown notes; export highlights + notes to Markdown.
 18. Tag UI (field exists).
-19. README: Chrome "Allow access to file URLs" for local PDFs.
-20. Highlight drift in some fonts: compute rectangles from pdf.js glyph geometry instead of partial
-    `<mark>` inside scaled spans.
+19. (0.3.1, done differently) Local PDFs: since 0.3.0 the extension imports web pages only, so the README points
+    `file://` PDFs to Upload PDF in Snowlit instead of Chrome's "Allow access to file URLs".
+20. (0.3.1, done differently) Highlight drift in some fonts: the text layer is set in the PDF's own fonts, so
+    highlights and selections are within 1 px of the glyphs (docs/LIVE_CHECKS.md).
 
 ## P3
 
@@ -197,7 +209,8 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
 33. Distribution beyond GitHub releases (owner, 2026-12-01: after 0.2.0): Homebrew cask in the existing tap
     and winget (`winget-pkgs` manifest, updated on release) first; Chocolatey and an apt repository only if
     asked for. The app updates itself either way (`auto_updates` in the cask).
-34. Chrome Web Store listing for the extension (after 0.2.0): narrow `host_permissions` from `<all_urls>` to
+34. Chrome Web Store listing for the extension (after 0.2.0; permissions narrowed and the privacy page done in
+    0.3.0, the listing itself still open): narrow `host_permissions` from `<all_urls>` to
     the local server plus `activeTab`, asking for other sites only when a fetch needs the user's cookies; a
     privacy page (the tab's address goes only to the user's own server); store screenshots (1280x800) and a
     promo tile (440x280); then the in-app guide points at the store. Until then: the release zip, loaded

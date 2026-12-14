@@ -206,6 +206,7 @@
   "reader.modelsMore": "{n} more models on this connection: search above",
   "reader.modelsHidden": "{n} connections that can't answer yet are left out (sign in or add a key in AI settings)",
   "reader.chatUses": "{model} · this paper only",
+  "reader.onPlan": "Using your ChatGPT plan · {manage}",
   "reader.chatModelPick": "Choose the model for this paper's questions",
   "reader.requesting": "Requesting…",
   "reader.card.explain": "Explain",
