@@ -2,6 +2,7 @@
   "library.paperChanged": "요청을 처리하는 동안 논문이 변경되었습니다. 다시 시도하세요.",
   "library.migrationFailed": "마이그레이션에 실패하여 라이브러리가 읽기 전용입니다({error}).",
   "library.missingFile": "{file} 파일이 없어 라이브러리가 읽기 전용입니다.",
+  "library.paperIncomplete": "{file} 파일이 도착할 때까지 이 논문은 읽기 전용입니다.",
   "library.invalidFile": "{file} 파일을 안전하게 읽을 수 없어 라이브러리가 읽기 전용입니다.",
   "server.foreignOrigin": "이 웹사이트에서는 Snowlit을 변경할 수 없습니다.",
   "server.contentType": "JSON 요청은 application/json으로, PDF 업로드는 multipart/form-data로 보내세요.",
@@ -21,6 +22,7 @@
   "bib.keyTaken": "'{key}' 키는 다른 논문이 이미 쓰고 있습니다.",
   "bib.none": "BibTeX가 없는 논문입니다.",
   "bib.keptExisting": "{notes} (기존 항목을 유지했어요)",
+  "bib.keptPublished": "이번 조회에서는 프리프린트만 찾아서, 출판본 항목을 그대로 두었어요.",
   "bib.incomplete": "가져온 정보가 불완전해 저장하지 않았어요: {error}",
   "bib.notFound": "어느 출처에서도 이 논문을 찾지 못했습니다.",
   "import.badQuery": "arXiv ID/URL, DOI, 또는 PDF URL을 입력하세요.",
@@ -33,8 +35,10 @@
   "source.noType": "형식 없음",
   "dblp.badKey": "dblp 키 형식이 아닙니다: {key}",
   "dblp.noRecord": "dblp 레코드 없음: {key}",
+  "dblp.tooMany": "이번 조회에서 dblp에 {n}번 물어서 더 묻지 않았어요",
   "bib.doiMismatch": "제목으로 찾은 레코드의 DOI({theirs})가 이 논문의 DOI({ours})와 달라서 쓰지 않았습니다",
   "bib.arxivMismatch": "제목으로 찾은 레코드의 arXiv 번호({theirs})가 이 논문({ours})과 달라서 쓰지 않았습니다",
+  "bib.authorsMismatch": "제목으로 찾은 레코드의 저자({theirs})가 이 논문과 달라서 쓰지 않았습니다",
   "bib.editField": "이 필드는 고칠 수 없어요: {field}",
   "bib.editNeedsRecord": "출처에서 받은 항목만 필드를 고칠 수 있어요. 직접 붙여 넣은 항목은 붙여넣기로 바꿔 주세요.",
   "jev.noKey": "OpenRouter API 키가 없습니다 (Jev).",
@@ -129,5 +133,7 @@
   "server.portBusy": "포트 {port}을(를) 다른 프로그램이 쓰고 있어요. snowlit --port 다른번호 로 실행하세요.",
   "server.alreadyRunning": "Snowlit이 이미 켜져 있어요: {url}",
   "ai.noParagraphs": "{page}쪽에서 번역할 문단을 찾지 못했어요.",
-  "lang.name": "한국어"
+  "lang.name": "한국어",
+  "bib.publishedStale": "출판본은 이 논문의 이전 식별자로 찾은 것입니다. 먼저 다시 확인해 주세요.",
+  "bib.noPublishedTarget": "바꿀 출판본이 없어요. 먼저 출판본을 확인하세요."
 }

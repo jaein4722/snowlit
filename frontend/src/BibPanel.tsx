@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, DblpHit, Paper } from "./api";
+import { api, DblpHit, Match, Paper, Published, PublishedSource } from "./api";
 import { copyText } from "./clipboard";
 import { t, tn, type Key } from "./i18n";
 import { ask } from "./dialogs";
@@ -69,6 +69,110 @@ function HitCard({ hit, action, onAccept, busy }: { hit: DblpHit; action: string
   );
 }
 
+const SOURCE_NAME: Record<string, string> = { dblp: "dblp", arxiv: "arXiv", crossref: "Crossref", doi: "Crossref" };
+const day = (at: number) => at ? new Date(at * 1000).toLocaleDateString() : "-";
+
+function sourceText(s: PublishedSource): string {
+  if (s.answer === "none" && s.kind === "id_mismatch") return t("bib.pub.what.idMismatch", { key: s.dblp_key || "" });
+  if (s.answer === "none") return t("bib.pub.what.none");
+  if (s.answer === "failed") return t("bib.pub.what.failed", { error: s.lookup_error || "" });
+  switch (s.kind) {
+    case "dblp_match": return t("bib.pub.what.dblp", { key: s.dblp_key || "" });
+    case "dblp_candidate": return t("bib.pub.what.dblpCandidate", { key: s.dblp_key || "" });
+    case "dblp_verified": return t("bib.pub.what.dblpVerified", { key: s.dblp_key || "", verifier: s.verifier || "",
+      pct: ((s.p || 0) * 100).toFixed(0) });
+    case "doi": return t("bib.pub.what.doi", { doi: s.doi || "" });
+    case "journal_ref": return t("bib.pub.what.journalRef", { text: s.text || "" });
+    case "comment": return t("bib.pub.what.comment", { text: s.text || "" });
+    case "has-preprint": return t("bib.pub.what.hasPreprint", { doi: s.doi || "" });
+    case "is-preprint-of": return t("bib.pub.what.isPreprintOf", { doi: s.doi || "" });
+    case "has-manuscript": case "is-manuscript-of": return t("bib.pub.what.manuscript", { doi: s.doi || "" });
+    default: return t("bib.pub.what.record");
+  }
+}
+
+const CHECKED: Record<string, Key> = { agrees: "bib.pub.checked.agrees", disagrees: "bib.pub.checked.disagrees",
+  unchecked: "bib.pub.checked.unchecked" };
+
+/** The published-version question for a preprint: status, the stage the sources state, what to switch to, and
+ * which source said what and when. Nothing switches by itself: the user picks the version. */
+function PublishedStatus({ pub, busy, onAccept }: { pub: Published; busy: boolean; onAccept: () => void }) {
+  const [open, setOpen] = useState(false);
+  const tg = pub.target;
+  const asked = Array.from(new Set(pub.sources.map((s) => SOURCE_NAME[s.source] || s.source))).join(", ");
+  const errors = pub.sources.filter((s) => s.answer === "failed").map((s) => `${SOURCE_NAME[s.source] || s.source}: ${s.lookup_error || ""}`).join("; ");
+  return <>
+    {pub.status === "not_found" && <div className="notice soft">{t("bib.pub.notFound", { sources: asked, date: day(pub.checked_at) })}</div>}
+    {pub.status === "failed" && <div className="notice warn">{t("bib.upgradeError", { error: errors })}</div>}
+    {(pub.status === "confirmed" || pub.status === "candidate") && <>
+      <h4>{t(pub.status === "confirmed" ? "bib.upgradeFound" : "bib.pub.candidate")}</h4>
+      {pub.status === "candidate" && <p className="hint">{t("bib.pub.candidateHint")}</p>}
+      {pub.stage && <p className="hint">{t(pub.stage === "accepted" ? "bib.pub.stage.accepted" : "bib.pub.stage.vor")}</p>}
+      {tg?.dblp_key && <HitCard hit={{ key: tg.dblp_key, title: tg.title || "", venue: tg.venue || "", year: tg.year || "" }}
+        action={t("bib.replaceWithThis")} busy={busy} onAccept={onAccept} />}
+      {tg && !tg.dblp_key && tg.doi && <div className="hit">
+        <div className="hit-t">{tg.title || tg.doi}</div>
+        <div className="hit-m">{tg.venue} {tg.year}</div>
+        {tg.checked && CHECKED[tg.checked] && <div className="hit-m">{t(CHECKED[tg.checked])}</div>}
+        <div className="row">
+          <a href={`https://doi.org/${tg.doi}`} target="_blank" rel="noreferrer">{t("bib.pub.viewDoi")}</a>
+          <button onClick={onAccept} disabled={busy}>{t("bib.replaceWithThis")}</button>
+        </div>
+      </div>}
+    </>}
+    {!!pub.sources.length && <>
+      <button className="link" onClick={() => setOpen(!open)}>{t(open ? "bib.pub.sourcesHide" : "bib.pub.sources", { count: pub.sources.length })}</button>
+      {open && <div className="history">
+        {pub.sources.map((s, i) => <div key={i} className="hint">
+          {t("bib.pub.line", { source: SOURCE_NAME[s.source] || s.source, what: sourceText(s), date: day(s.at) })}
+          {s.checked && CHECKED[s.checked] && <> <small className="muted">{t(CHECKED[s.checked])}</small></>}
+        </div>)}
+      </div>}
+    </>}
+  </>;
+}
+
+const MATCH_FOUND: Record<string, Key> = {
+  title: "bib.match.found.title", authors: "bib.match.found.authors", doi: "bib.match.found.doi",
+  arxiv_id: "bib.match.found.arxiv_id", crossref_title: "bib.match.found.crossref_title",
+  user: "bib.match.found.user", published_check: "bib.match.found.published_check" };
+const MATCH_AUTHORS: Record<string, Key> = {
+  agrees: "bib.match.authors.agrees", differs: "bib.match.authors.differs", unchecked: "bib.match.authors.unchecked" };
+const MATCH_WHY: Record<string, Key> = {
+  taken: "bib.match.why.taken", preprint: "bib.match.why.preprint", authors: "bib.match.why.authors",
+  title: "bib.match.why.title", grey_zone: "bib.match.why.grey_zone", rejected: "bib.match.why.rejected",
+  alternate: "bib.match.why.alternate", not_taken: "bib.match.why.not_taken", id_mismatch: "bib.match.why.id_mismatch" };
+
+const TITLE_FROM: Record<string, Key> = {
+  arxiv: "bib.match.titleFrom.arxiv", pdf: "bib.match.titleFrom.pdf", user: "bib.match.titleFrom.user",
+  import: "bib.match.titleFrom.import", stored: "bib.match.titleFrom.stored" };
+
+/** How the kept record was found: the source, title similarity, author check, the verifier's answer, and the other
+ * records the lookup looked at with why each wasn't taken. Folded away; older entries have nothing to show. */
+function MatchSummary({ m }: { m: Match }) {
+  const pct = (x: number) => Math.round(x * 100);
+  const others = m.considered || [];
+  return <details className="match">
+    <summary className="hint">{t("bib.match.title")}</summary>
+    <ul className="hint">
+      {MATCH_FOUND[m.found_by] && <li>{t(MATCH_FOUND[m.found_by])}</li>}
+      {m.title_from && TITLE_FROM[m.title_from] && <li>{t(TITLE_FROM[m.title_from])}</li>}
+      {m.score != null && <li>{t("bib.match.score", { pct: pct(m.score) })}</li>}
+      {m.authors && MATCH_AUTHORS[m.authors] && <li>{t(MATCH_AUTHORS[m.authors])}</li>}
+      {m.verifier && <li>{t("bib.match.verifier", { verifier: m.verifier.by, pct: pct(m.verifier.p) })}</li>}
+      {m.settled === true && <li>{t("bib.match.settled")}</li>}
+      {m.settled === false && <li>{t("bib.match.unsettled")}</li>}
+    </ul>
+    {!!others.length && <><div className="hint">{t("bib.match.others")}</div>
+      <ul className="hint">{others.map((c) => <li key={c.key} title={c.title}>
+        <a href={`https://dblp.org/rec/${c.key}`} target="_blank" rel="noreferrer"><code>{c.key}</code></a>{" "}
+        {t("bib.match.other", { venue: c.venue, year: c.year, pct: pct(c.score), why: MATCH_WHY[c.why] ? t(MATCH_WHY[c.why]) : c.why })}
+        {c.found_by === "authors" && <> · {t("bib.match.byAuthors")}</>}
+        {c.p != null && <> · {t("bib.match.verifier", { verifier: c.verified_by || "", pct: pct(c.p) })}</>}
+      </li>)}</ul></>}
+  </details>;
+}
+
 export default function BibPanel({ paper, onChange }: { paper: Paper; onChange: (p: Paper) => void }) {
   const [raw, setRaw] = useState(paper.bib.raw);
   const [editing, setEditing] = useState(false);
@@ -102,11 +206,10 @@ export default function BibPanel({ paper, onChange }: { paper: Paper; onChange: 
 
       {b.lookup_error && <div className="notice warn">{t("bib.lookupError", { error: b.lookup_error })}</div>}
       {!!b.render_warnings?.length && <div className="notice soft">{t("bib.renderWarnings", { chars: b.render_warnings.join(" ") })}</div>}
-      {b.upgrade_error && <div className="notice warn">{t("bib.upgradeError", { error: b.upgrade_error })}</div>}
       {!!b.source_diff?.length && <div className="notice soft">{t("bib.sourceDiff")}
         {b.source_diff.map((d) => <div key={d.field}><code>{d.field}</code> {t("bib.sourceDiffLine", { dblp: d.dblp, crossref: d.crossref })}</div>)}</div>}
-      {b.upgrade && <><h4>{t("bib.upgradeFound")}</h4>
-        <HitCard hit={b.upgrade} action={t("bib.replaceWithThis")} busy={!!busy} onAccept={() => run(t("bib.replacing"), () => api.acceptDblp(paper.id, b.upgrade!.key))} /></>}
+      {b.is_preprint && b.published && <PublishedStatus pub={b.published} busy={!!busy}
+        onAccept={() => run(t("bib.replacing"), () => api.acceptPublished(paper.id))} />}
       {b.candidate && <><h4>{t("bib.candidateTitle")}</h4>
         {(b.candidate as any).reason === "author_mismatch" && <p className="hint">{t("bib.authorMismatch")}</p>}
         {(b.candidate as any).reason === "id_mismatch" && <p className="hint">{t("bib.idMismatch")}</p>}
@@ -140,6 +243,7 @@ export default function BibPanel({ paper, onChange }: { paper: Paper; onChange: 
         {!editing && <button className="ghost" onClick={() => setEditing(true)}>{t("bib.editRaw")}</button>}
       </div>
       {(busy || err) && <div className={"notice" + (err ? " warn" : "")}>{busy && <span className="spin" />} {busy || err}</div>}
+      {b.match && b.status !== "manual" && <MatchSummary m={b.match} />}
 
       {!!(b.history?.length || b.key_history?.length) && <>
         <button className="link" onClick={() => setShowHist(!showHist)}>{showHist ? t("bib.historyHide") : t("bib.historyShow", { count: (b.history?.length || 0) + (b.key_history?.length || 0) })}</button>
@@ -203,8 +307,10 @@ function FieldEditor({ paper, onChange }: { paper: Paper; onChange: (p: Paper) =
 
 function MetaEditor({ paper, onChange }: { paper: Paper; onChange: (p: Paper) => void }) {
   const [open, setOpen] = useState(false);
-  const [m, setM] = useState({ title: paper.title, arxiv_id: paper.arxiv_id, doi: paper.doi });
-  useEffect(() => setM({ title: paper.title, arxiv_id: paper.arxiv_id, doi: paper.doi }), [paper.id, paper.title]);
+  // the title lookups search with: the paper's own (arXiv, PDF, yours), not the one copied from the taken record
+  const own = paper.id_title || paper.title;
+  const [m, setM] = useState({ title: own, arxiv_id: paper.arxiv_id, doi: paper.doi });
+  useEffect(() => setM({ title: own, arxiv_id: paper.arxiv_id, doi: paper.doi }), [paper.id, own]);
   if (!open) return <button className="link" onClick={() => setOpen(true)}>{t("bib.meta.open")}</button>;
   return (
     <div className="metaedit">

@@ -340,6 +340,10 @@ button, .btn, .folder, .prow, .ai-row-head, .ai-kind, input, select, textarea, .
 .update-banner > span:first-child { flex: 1 1 220px; }
 .update-banner a { color: var(--primary); }
 .update-banner a.btn { color: var(--on-primary); text-decoration: none; padding: 5px 12px; }
+/* a library written by a newer Snowlit: read-only, bottom centre (clear of the sidebar and the update banner), always shown */
+.readonly-banner { position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; z-index: 40; max-width: min(520px, calc(100vw - 32px)); padding: 10px 12px;
+  border-radius: var(--r-lg); background: var(--warnbg); color: var(--warn); border: 1px solid var(--line); box-shadow: var(--shadow);
+  font-size: var(--fs-ui-sm); }
 @keyframes update-in { from { opacity: 0; transform: translateY(6px); } }
 
 @media (prefers-reduced-motion: reduce) {

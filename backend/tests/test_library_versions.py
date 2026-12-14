@@ -7,7 +7,7 @@ import pytest
 
 from snowlit import server
 from snowlit.bib import bib_store
-from snowlit.storage import Library, atomic_write_json
+from snowlit.storage import FORMAT, Library, atomic_write_json
 from tests.test_bib_store import _old_library
 
 
@@ -141,7 +141,7 @@ def test_migration_failure_blocks_writes_then_retries(root, monkeypatch):
         failed.create_folder("Reading")
     monkeypatch.setattr(bib_store, "migrate", migrate)
     recovered = server.lib()
-    assert recovered.format == 2 and not recovered.read_only and recovered is server.lib()
+    assert recovered.format == FORMAT and not recovered.read_only and recovered is server.lib()
     assert failed.read_only
 
 
@@ -166,7 +166,7 @@ def test_first_request_waits_for_migration(root, monkeypatch):
                 next_request.result(0.1)
         finally:
             release.set()
-        assert first.result().format == next_request.result() == 2
+        assert first.result().format == next_request.result() == FORMAT
 
 
 def test_folder_delete_preflights_all_affected_papers(root):

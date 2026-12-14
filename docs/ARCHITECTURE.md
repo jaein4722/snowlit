@@ -38,7 +38,9 @@ The desktop app (`desktop/`) shows the same browser UI in the OS webview and sta
 `bib.json` and `identity.json` are written only by `bib/bib_store.py` (docs/BIB_GUARDRAILS.md);
 `Library.get()` merges them into the shape below and `save_meta()` never writes those fields.
 The first start after the split moves old libraries over once, backing up each meta.json to
-`<library>/backups/layout-v2-<time>/`.
+`<library>/backups/layout-v2-<time>/`. Format 3 (0.3.0) brings bib.json / identity.json to version 3, backing
+up the files it changes (trash included) to `<library>/backups/bib-v3-<time>/`. A library (or a bib.json) newer than this
+Snowlit knows opens read-only (`GET /api/health` says why; writes answer 409).
 
 `meta.json` as the API returns it:
 
@@ -54,14 +56,17 @@ The first start after the split moves old libraries over once, backing up each m
     "generated": true,
     "alternates": [{ "key": "journals/…", "title": "…", "venue": "…", "year": "…" }],  // other published versions
     "lookup_error": null,                       // why a source could not be asked (not "not found")
-    "upgrade_error": null,
     "key": "ravi2024sam",                      // pinned once assigned
     "status": "dblp|doi|arxiv|manual|unresolved",
     "is_preprint": false,
     "source_url": "https://dblp.org/rec/…",
     "checked_at": 0,
     "candidate": null,                          // grey-zone DBLP hit awaiting user review
-    "upgrade": null,                            // published version found for a preprint
+    "published": {                              // bib.json v3: is there a published version? (preprints)
+      "status": "confirmed|candidate|not_found|failed", "stage": "vor|accepted|", "checked_at": 0,
+      "target": { "dblp_key": "conf/…", "doi": "…", "title": "…", "venue": "…", "year": "…" },
+      "sources": [{ "source": "dblp|arxiv|crossref", "answer": "found|none|failed", "at": 0, "kind": "…" }]
+    },
     "history": [{ "raw": "…", "status": "dblp", "source_url": "…", "replaced_at": 0 }],
     "key_history": [{ "from": "…", "to": "…", "at": 0 }]
   }
@@ -89,8 +94,12 @@ Title/authors/year/venue are derived from `bib.raw` whenever a record is applied
 3. **Apply** (`apply_bib`): validate required fields per entry type → `protect_title` → pin/assign key
    (`make_key` pattern, de-duplicated with b/c/… suffixes) → derive display fields → push the old record
    to `history`.
-4. **Upgrade**: for preprints, `find_published` looks for a non-CoRR dblp record; the user accepts it. If dblp
-   can't be asked, `upgrade_error` is set and the previous answer is kept.
+4. **Published version** (`Resolver.published_version`, docs/CITATION_ENGINE.md): for preprints, dblp
+   (`find_published`), arXiv (the authors' DOI, `journal_ref`, an "accepted" comment) and Crossref relations
+   (`has-preprint`, `is-preprint-of`) are asked; DOIs are checked against their Crossref records. The answer
+   (confirmed / candidate / not found / lookup failed, with each source's answer and time) goes to
+   `bib.published` through `bib_store.record_published`; a check in which a source failed never replaces a
+   stronger earlier answer. The user switches (`POST /api/papers/{pid}/bib/accept-published`).
 5. **Export**: concatenate `bib.raw` of papers in a folder (optionally with subfolders), sorted by key.
 
 ## AI layer (`ai/`)
@@ -145,6 +154,7 @@ POST    /api/import {query, folder}           POST /api/import/upload (multipart
 POST    /api/papers/{pid}/bib/resolve         PUT /api/papers/{pid}/bib {raw, use_raw_key}
 PUT     /api/papers/{pid}/bib/key {key}       POST /api/papers/{pid}/bib/check-upgrade
 POST    /api/papers/{pid}/bib/accept-dblp {key}
+POST    /api/papers/{pid}/bib/accept-published
 POST    /api/bib/check-upgrades               GET /api/export.bib?folder=&include_sub=
 GET/PUT /api/papers/{pid}/annotations
 GET     /api/papers/{pid}/ai                  cached summary3 / summary / highlights / translation notes

@@ -130,7 +130,7 @@ def test_bibliographic_writer_preserves_changes_since_read(tmp_path):
     paste(lib, m, "original")
     before = lib.get(m["id"])
     bib_store.rename_key(lib, m["id"], "pinned")
-    bib_store.set_identifiers(lib, before, doi="10.1000/example")
+    bib_store.set_identifiers(lib, before, source="user", doi="10.1000/example")
     assert lib.get(m["id"])["bib"]["key"] == "pinned"
     bib_store.apply_resolved(lib, {}, m, resolved())
     assert lib.get(m["id"])["bib"]["key"] == "pinned"

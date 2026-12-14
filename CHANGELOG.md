@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+- "Check for a published version" now asks arXiv (the authors' DOI, journal reference, "accepted at …") and
+  Crossref (publishers' preprint links) as well as dblp. The BibTeX panel says whether a published version is
+  confirmed, possible, not found in the sources asked, or could not be checked, whether it is the version of
+  record or an accepted manuscript, and what each source said and when. A version found by DOI can be used too.
+- The library moves to format 3 (`bib.json` version 3) when this version first opens it; every changed file is
+  backed up to `backups/` first. Update Snowlit on every device that shares the library: older versions open
+  it read-only.
+- A library, or a paper, written by a newer Snowlit opens read-only with a banner saying why, instead of losing
+  what this version doesn't know when it writes. AI features whose answer would be kept say so before asking the
+  model, so no usage is spent on it.
+- The BibTeX panel has a folded "How this was matched" section: how the record was found (DOI, arXiv id, title
+  search, author list, or your own choice), its title similarity and author check, the decision model's answer
+  when one was asked, and the other dblp records looked at with why each was not taken.
+- A DOI that came from a record Snowlit matched (or you picked) is no longer taken for the paper's own DOI, so
+  "Look up again" starts from the paper itself instead of going back to that record. Libraries from 0.2 are
+  read the same way without being rewritten.
+- "Look up again" searches with the paper's own title (from arXiv, the PDF or what you entered), not the title
+  of the record matched or picked before, so an earlier choice no longer wins the next lookup. "How this was
+  matched" says which title was searched with. Papers added before this version use their arXiv title.
+- A record found by its title alone (dblp or Crossref) is taken only when its authors agree with the paper's and
+  it doesn't contradict a DOI or arXiv id the paper already has. A decision model can't override a DOI mismatch.
+- "Check for a published version" also looks at a published record with a changed title when dblp's copy of the
+  preprint matches exactly. A close record nobody confirmed is shown as a possible published version, and a source
+  that couldn't be asked is shown as such instead of "not found".
+- Changing a paper's arXiv id, DOI or title drops the published version and candidates found for the old ones.
+- A library that turns read-only mid-session no longer makes reading text or references fail, and a paper
+  written by a newer Snowlit (also in the trash) is never migrated. Papers the format 3 migration had to skip
+  are listed by `/api/health`, and their 0.2 published-version answer is still shown.
+- Looking a paper up by its arXiv id alone compares author lists again, so a same-title paper by other people is
+  no longer offered. A re-lookup never replaces a published entry with the preprint.
+- With the decision API on, Snowlit also looks at the dblp records by the paper's own authors, so a published
+  version whose title changed is seen.
+- Snowlit asks arXiv at most once every 3 seconds, Crossref one request at a time and dblp once a second;
+  checking every preprint asks arXiv once for all of them. A dblp request that takes more than 10 seconds is
+  given up with a note, so a lookup moves on instead of hanging.
 - Concurrent edits survive slow lookups and AI requests. Citation keys stay reserved in the trash, and replacing a PDF clears results derived from its previous contents.
 - Automatic trash expiry waits for a readable deletion timestamp. Replacing a PDF keeps corrected LaTeX for matching equation regions, and a failed PDF write preserves the previous paper and its corrections.
 - Snowlit opens incompatible or incomplete synced libraries read-only and keeps papers readable while settings are saved. Launch overrides stay local to the running server, and the local API checks browser origins.

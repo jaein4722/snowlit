@@ -59,21 +59,26 @@ def sniff(path: Path) -> dict:
         meta = doc.metadata or {}
         first = doc[0]
         text = first.get_text("text")
-        # arXiv stamps "arXiv:2304.02643v1 [cs.CV] ..." on the left margin of page 1
-        out["arxiv_id"] = find_arxiv_id(text[:4000]) or ""
-        out["doi"] = find_doi(text[:6000]) or find_doi(meta.get("subject", "") or "") or ""
-        # Title: the largest-font text block in the top half of page 1
-        best_size, lines = 0.0, {}
+        # Title: the largest horizontal lines in the top half of page 1. Lines run sideways (the arXiv
+        # stamp on the left margin, 20pt) are skipped; a line's size is its largest span, so a title set
+        # in small caps (spans of two sizes) stays whole.
+        best_size, lines, margin = 0.0, {}, []
         h = first.rect.height
         for b in first.get_text("dict").get("blocks", []):
             for ln in b.get("lines", []):
-                for sp in ln.get("spans", []):
-                    txt = sp.get("text", "").strip()
-                    if len(txt) < 2 or sp["bbox"][1] > h * 0.5:
-                        continue
-                    size = round(sp.get("size", 0), 1)
-                    lines.setdefault(size, []).append(txt)
-                    best_size = max(best_size, size)
+                spans = ln.get("spans", [])
+                txt = "".join(sp.get("text", "") for sp in spans).strip()
+                if tuple(round(x) for x in ln.get("dir", (1, 0))) != (1, 0):
+                    margin.append(txt)
+                    continue
+                if len(txt) < 2 or not spans or ln["bbox"][1] > h * 0.5:
+                    continue
+                size = round(max(sp.get("size", 0) for sp in spans), 1)
+                lines.setdefault(size, []).append(txt)
+                best_size = max(best_size, size)
+        # arXiv stamps "arXiv:2304.02643v1 [cs.CV] ..." on the left margin of page 1
+        out["arxiv_id"] = find_arxiv_id(" ".join(margin)) or find_arxiv_id(text[:4000]) or ""
+        out["doi"] = find_doi(text[:6000]) or find_doi(meta.get("subject", "") or "") or ""
         cand = " ".join(lines.get(best_size, [])).strip()
         mt = (meta.get("title") or "").strip()
         if 10 <= len(cand) <= 300 and not re.match(r"(?i)^arxiv", cand):

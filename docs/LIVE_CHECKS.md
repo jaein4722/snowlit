@@ -12,6 +12,15 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 | --- | --- | --- |
 | Library safety | Read a PDF, attached its replacement, checked that the text cache was cleared, then trashed and restored the paper. Saved a BibTeX preset with a launch-only library and token and inspected the settings file. | verified |
 
+## 2026-12-11 (macOS, Chrome, a scratch library; published-version check and format 3)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| arXiv `journal_ref` / `doi` / comment | arXiv API for 10 papers; 1207.7214 has both a DOI and a journal_ref, 1606.00915 only "Accepted by TPAMI", most CS papers neither. Kept as fixtures (`published_live.json`) | verified |
+| Crossref relations | `filter=relation.object:10.48550/arXiv.<id>` finds the work that registered `has-preprint` for 2410.23858 (the filter is case-sensitive, so both spellings are sent); none for 2304.02643 | verified |
+| Published-version check in the app | Imported 2410.23858 (dblp CoRR only): candidate, Physical Review Research 2025 via the Crossref relation, record agrees; per-source list shown. "Use this version" switched to the Crossref record with the key kept and the preprint in the history | verified |
+| Which dblp record (resolver) | 1406.2661, 1701.07875, 1312.6114, 1511.06434 by arXiv id, verifier off and on (a fake that records calls), paced; kept as `versions_live.json`. Same-author recall finds NIPS "Generative Adversarial Nets" and ICML "Wasserstein Generative Adversarial Networks"; ICLR 2014/2016 records under CoRR keys render as ICLR. Title-only lookups of eight off-by-a-bit titles: two reached the grey zone | verified; fixed: arXiv-id-only lookups dropped the author list, and a grey-zone record by other authors was shown to the verifier. One dblp record query timed out once at 30 s (DCGAN), which leaves the arXiv record with a note |
+| Read-only library | `library.json` set to format 4 and the server restarted: health reports it, the banner shows the reason, writes answer 409 | verified (the banner first covered the sidebar's settings button: moved to the bottom centre) |
 ## 2026-12-01 (macOS, built-in browser of the desktop app, a scratch library)
 
 | Area | How it was checked | Result |

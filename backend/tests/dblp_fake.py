@@ -21,7 +21,7 @@ def _norm(s):
 
 
 class FakeDblp:
-    """Answers the four query shapes snowlit.bib.dblp sends, from a dict of records:
+    """Answers the query shapes snowlit.bib.dblp sends, from a dict of records:
     key -> {title, type: Inproceedings|Article, year, venue, authors, pages, procTitle, doi, ee, ...}."""
 
     def __init__(self, records: dict | None = None, down: bool = False):
@@ -41,7 +41,22 @@ class FakeDblp:
         q = req.url.params.get("query", "")
         self.queries.append(q)
         rows = []
-        if "ql:contains-word" in q:
+        if "UNION" in q and "?eproc" in q:  # one record: fields, authors, editors and series in UNION branches
+            k = re.search(r"<https://dblp.org/rec/([^>]+)>", q).group(1)
+            r = self.records.get(k)
+            if r:
+                rows = [{"title": r["title"] + ".", "type": BT + r.get("type", "Inproceedings"), "year": r.get("year"),
+                         "pages": r.get("pages"), "venue": r.get("venue"), "journal": r.get("journal"),
+                         "volume": r.get("volume"), "issue": r.get("issue"),
+                         "doi": ("https://doi.org/" + r["doi"]) if r.get("doi") else "", "ee": r.get("ee"),
+                         "procTitle": r.get("procTitle"), "procPub": r.get("procPub"), "informal": self._informal(k)}]
+                rows += [{"ord": i + 1, "name": n} for i, n in enumerate(r.get("authors", []))]
+                rows += [{"eord": i + 1, "ename": n} for i, n in enumerate(r.get("editors", []))]
+                st = r.get("series")
+                if st:
+                    rows += [{"st": "https://dblp.org/streams/" + st["id"], "stitle": st.get("title"), "former": f,
+                              "iso": st.get("iso4")} for f in st.get("former") or [""]]
+        elif "ql:contains-word" in q:
             words = re.search(r'contains-word "([^"]*)"', q).group(1).split()
             exact = re.search(r'IN \("([^"]*)"', q)
             for k, r in self.records.items():
@@ -52,6 +67,19 @@ class FakeDblp:
                     rows.append({"publ": f"https://dblp.org/rec/{k}", "title": r["title"] + ".",
                                  "type": BT + r.get("type", "Inproceedings"), "year": r.get("year", ""),
                                  "venue": r.get("venue", ""), "informal": self._informal(k)})
+        elif "numberOfCreators" in q:  # records by the same authors (names stand in for dblp's person ids)
+            k = re.search(r"<https://dblp.org/rec/([^>]+)>", q).group(1)
+            base = self.records.get(k, {})
+            ours = base.get("authors") or []
+            need = 1 if len(ours) < 2 else (2 if len(ours) < 4 else len(ours) - len(ours) // 2)
+            for k2, r in self.records.items():
+                shared = len(set(r.get("authors") or []) & set(ours))
+                if ours and ours[0] in (r.get("authors") or []) and shared >= need and \
+                        str(r.get("year", "")) >= str(base.get("year", "")):
+                    rows.append({"publ": f"https://dblp.org/rec/{k2}", "title": r["title"] + ".",
+                                 "type": BT + r.get("type", "Inproceedings"), "year": r.get("year", ""),
+                                 "venue": r.get("venue", ""), "informal": self._informal(k2), "shared": shared})
+            rows.sort(key=lambda x: (-x["shared"], x["year"], x["publ"]))
         elif "publishedInStream" in q:  # the record's venue series
             k = re.search(r"<https://dblp.org/rec/([^>]+)>", q).group(1)
             st = self.records.get(k, {}).get("series")
@@ -105,12 +133,14 @@ def client(fake: FakeDblp | None = None, routes: dict | None = None, log: list |
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
 
 
-def replay(name: str = "bib_live.json", overrides: dict | None = None) -> httpx.AsyncClient:
-    """Serve responses recorded from the real services (exact URL match)."""
+def replay(name: str = "bib_live.json", overrides: dict | None = None, log: list | None = None) -> httpx.AsyncClient:
+    """Serve responses recorded from the real services (exact URL match). `log` collects the URLs asked."""
     recorded = {x["url"]: x for x in json.loads((FIXTURES / name).read_text(encoding="utf-8"))}
 
     def handler(req: httpx.Request):
         url = str(req.url)
+        if log is not None:
+            log.append(url)
         for k, v in (overrides or {}).items():
             if k in url:
                 return v(req) if callable(v) else v

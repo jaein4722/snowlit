@@ -165,6 +165,7 @@ class Job:
     lock: str | None = None
     status: list[str] = field(default_factory=list)
     canned: str | None = None  # answer without calling a provider (Layer 0 refusal)
+    keep: Any = None  # the Library the answer is saved in: checked before the model is called
 
 
 def _provider_for(cfg: dict, feature: str, override: str | None = None) -> str:
@@ -181,8 +182,16 @@ def _system(job: Job) -> str:
     return BIB_RULE + "\n\n" + job.system
 
 
+def _can_keep(job: Job) -> None:
+    """A library written by a newer Snowlit can only be read: say so before any AI usage is spent on an answer
+    that could not be kept."""
+    if job.keep is not None:
+        job.keep.check_writable()
+
+
 async def run_job(cfg: dict, job: Job) -> Any:
     async def go():
+        _can_keep(job)
         if job.canned is not None:
             return await _finish(job, job.canned)
         text = await get_provider(cfg, job.provider).complete(_system(job), job.messages, job.images, job.max_tokens)
@@ -199,6 +208,7 @@ async def stream_job(cfg: dict, job: Job) -> AsyncIterator[dict]:
     if lk:
         await lk.acquire()
     try:
+        _can_keep(job)
         for s in job.status:
             yield {"t": "status", "text": s}
         if job.canned is not None:
@@ -237,7 +247,7 @@ def job_summary3(lib, cfg, pid) -> Job:
         "headline number if the paper gives one).\n"
         "If this is a survey/review or a purely theoretical paper, adapt the three lines to that kind of "
         "paper (e.g. scope / organizing framework / main takeaway). No preamble.\n\n" + paper_context(lib, pid))],
-        finish=finish, lock=f"{pid}:summary3")
+        finish=finish, lock=f"{pid}:summary3", keep=lib)
 
 
 def job_summary(lib, cfg, pid) -> Job:
@@ -249,7 +259,7 @@ def job_summary(lib, cfg, pid) -> Job:
         "explain the pipeline step by step and define important symbols. Under Experiments and results, name datasets, "
         "baselines and the main numbers, and point to where they are shown (e.g. 'Table 2', 'Fig. 4', "
         "'§4.2') together with the page [p.N]. Be concrete and concise; skip filler.\n\n" + paper_context(lib, pid))],
-        max_tokens=6000, finish=finish, lock=f"{pid}:summary")
+        max_tokens=6000, finish=finish, lock=f"{pid}:summary", keep=lib)
 
 
 async def cached_or_run(lib, cfg, pid, name: str, force: bool, make_job) -> dict:
@@ -334,7 +344,7 @@ async def equation(lib, cfg, pid, image: bytes, page: int, rect: list[float] | N
     if hit and not force:
         return {**hit, "cached": True}
     job = Job(_provider_for(cfg, "equation"), EQUATION_SYS, [Msg("user", "Transcribe this equation.")],
-              images=[image], max_tokens=2000)
+              images=[image], max_tokens=2000, keep=lib if key else None)
     out = await run_job(cfg, job)
     latex = clean_latex(out["text"] if isinstance(out, dict) else str(out))
     if not latex or len(latex) > 12000:
@@ -550,6 +560,7 @@ def job_translate_blocks(lib, cfg, pid, page: int) -> Job:
     j = Job(_provider_for(cfg, "translate"), _translate_sys(cfg), [Msg("user", prompt)])
     j.finish = fin
     j.lock = f"{pid}:tb{page}"
+    j.keep = lib
     return j
 
 
@@ -636,7 +647,9 @@ def job_translate_note(lib, cfg, pid, text: str, page: int | None) -> Job:
         notes["items"].append(note)
         lib.write_blob(pid, "ai/translation_notes", notes)
         return note
-    return job_translate(lib, cfg, pid, text, page, fin)
+    j = job_translate(lib, cfg, pid, text, page, fin)
+    j.keep = lib
+    return j
 
 
 def delete_translation_note(lib, pid, nid: str) -> None:
@@ -663,7 +676,7 @@ def job_highlights(lib, cfg, pid) -> Job:
         out = {"items": _anchor(_parse_highlights(text), pages(lib, pid)), "provider": prov, "at": time.time()}
         lib.write_blob(pid, "ai/highlights", out)
         return out
-    return Job(_provider_for(cfg, "highlights"), sys, [Msg("user", prompt)], finish=fin, lock=f"{pid}:highlights")
+    return Job(_provider_for(cfg, "highlights"), sys, [Msg("user", prompt)], finish=fin, lock=f"{pid}:highlights", keep=lib)
 
 
 async def highlights(lib, cfg, pid, force=False):
@@ -738,6 +751,7 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
     pending = lib.pending(pid)
     if not any(c["id"] == cid for c in list_chats(lib, pid)):
         raise KeyError(cid)
+    lib.check_writable()  # before the router (a paid call too) and the model: the answer is kept in the chat
     meta = lib.get(pid)
     provider = _provider_for(cfg, "chat")
     routed, route_error = None, None
@@ -768,7 +782,7 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
             c["title"] = message.strip().splitlines()[0][:40] or c["title"]
         _save_chats(lib, pid, chats)
         return c
-    job = Job(provider, system, msgs, images=images, finish=fin, lock=f"{pid}:chat:{cid}")
+    job = Job(provider, system, msgs, images=images, finish=fin, lock=f"{pid}:chat:{cid}", keep=lib)
     if is_bib_change_request(message):  # Layer 0: answer at once, no model call
         refused("chat")
         job.provider, job.canned, job.status = "snowlit", tr("guard.bibReadOnly"), []

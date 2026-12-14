@@ -153,7 +153,9 @@ def _err(e: Exception):
 def health():
     library = lib()
     return {"ok": True, "version": app.version, "library": str(library.root),
-            "read_only": library.read_only, "read_only_reason": library.read_only_reason}
+            "read_only": library.read_only, "read_only_reason": library.read_only_reason,
+            # papers the format 3 migration could not bring over (bib.json and identity.json missing)
+            "unmigrated": list(library.unmigrated)}
 
 
 @app.get("/api/settings")
@@ -231,10 +233,16 @@ def _summary(p: dict) -> dict:
     return {k: p.get(k) for k in ("id", "title", "authors", "year", "venue", "arxiv_id", "doi", "folders",
                                  "tags", "added_at", "has_pdf")} | {
         "bib_status": b.get("status", "unresolved"), "bib_key": b.get("key", ""),
-        "is_preprint": b.get("is_preprint", False), "has_upgrade": bool(b.get("upgrade")),
+        "is_preprint": b.get("is_preprint", False), "has_upgrade": _has_upgrade(b),
         "has_candidate": bool(b.get("candidate")),
         # short venue for lists ("ICML", "NeurIPS"), from the dblp record; the full name stays in "venue"
         "venue_short": ((b.get("record") or {}).get("venue_short") or ("arXiv" if b.get("is_preprint") else ""))}
+
+
+def _has_upgrade(b: dict) -> bool:
+    """A preprint whose published version was found (confirmed or a candidate with something to switch to)."""
+    pub = b.get("published") or {}
+    return bool(b.get("is_preprint") and pub.get("status") in ("confirmed", "candidate") and pub.get("target"))
 
 
 @app.get("/api/papers")
@@ -271,13 +279,19 @@ async def patch_paper(pid: str, request: Request):
             meta = L.get(pid)
         except Exception as e:
             _err(e)
+        # a title the user enters is the paper's own (lookups search with it); the editor sends the paper's own
+        # title back unchanged, which neither takes over its source nor replaces the title shown (that follows
+        # the entry)
+        own = meta.get("id_title") or meta.get("title")
+        title = body.get("title") if "title" in body and body.get("title") != own else None
         for k in ("folders", "tags", "title", "authors", "year"):
-            if k in body:
+            if k in body and (k != "title" or title is not None):
                 meta[k] = body[k]
         L.save_meta(meta)
-        if "arxiv_id" in body or "doi" in body:  # identifiers are bibliographic data: through bib_store only
+        if "arxiv_id" in body or "doi" in body or title is not None:  # identifiers: through bib_store only
             from .bib import bib_store
-            bib_store.set_identifiers(L, meta, arxiv_id=body.get("arxiv_id"), doi=body.get("doi"))
+            bib_store.set_identifiers(L, meta, source="user", arxiv_id=body.get("arxiv_id"), doi=body.get("doi"),
+                                      title=title)
         return meta
 
 
@@ -422,6 +436,14 @@ async def bib_check(pid: str):
         _err(e)
 
 
+@app.post("/api/papers/{pid}/bib/accept-published")
+async def bib_accept_published(pid: str):
+    try:
+        return await service.apply_published(lib(), cfg(), pid)
+    except Exception as e:
+        _err(e)
+
+
 class DblpIn(BaseModel):
     key: str
 
@@ -448,15 +470,7 @@ def export(folder: str | None = None, include_sub: bool = True):
 
 @app.post("/api/bib/check-upgrades")
 async def check_all_upgrades():
-    L, n = lib(), 0
-    for p in L.papers():
-        if p.get("bib", {}).get("is_preprint"):
-            try:
-                await service.check_upgrade(L, cfg(), p["id"])
-                n += 1
-            except Exception:
-                pass
-    return {"checked": n}
+    return {"checked": await service.check_all_upgrades(lib(), cfg())}
 
 
 # ---------------- annotations ----------------

@@ -10,3 +10,26 @@ def _secret_file(monkeypatch):
     secret_store._reset()
     yield
     secret_store._reset()
+
+
+@pytest.fixture(autouse=True)
+def _paced_without_waiting():
+    """Requests to arXiv / Crossref / dblp are paced (bib/pacing.py): tests run on a fake clock that the waits advance,
+    so nothing really sleeps. `waits` records every wait, by service."""
+    from snowlit.bib import pacing
+    clock = {"t": 1000.0, "waits": []}
+
+    def fake(pacer, name):
+        pacer.reset()
+        pacer.clock = lambda: clock["t"]
+
+        async def sleep(s):
+            clock["waits"].append((name, s))
+            clock["t"] += s
+        pacer.sleep = sleep
+    fake(pacing.ARXIV, "arxiv")
+    fake(pacing.CROSSREF, "crossref")
+    fake(pacing.DBLP, "dblp")
+    yield clock
+    for p in (pacing.ARXIV, pacing.CROSSREF, pacing.DBLP):
+        p.reset()

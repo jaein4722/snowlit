@@ -16,18 +16,31 @@ try {
 export type Folder = { id: string; name: string; parent: string | null };
 export type PaperSummary = {
   id: string; title: string; authors: string[]; year: string; venue: string;
-  arxiv_id: string; doi: string; folders: string[]; tags: string[]; added_at: number; has_pdf: boolean;
+  arxiv_id: string; doi: string; id_title?: string; folders: string[]; tags: string[]; added_at: number; has_pdf: boolean;
   bib_status: "dblp" | "doi" | "arxiv" | "manual" | "unresolved"; bib_key: string;
   is_preprint: boolean; has_upgrade: boolean; has_candidate: boolean;
   venue_short?: string; trashed_at?: number;
 };
 export type DblpHit = { key: string; title: string; venue: string; year: string; score?: number; jev_p?: number };
+/** What one source said about the published version, and when (bib.json `published.sources`). */
+export type PublishedSource = { source: string; answer: "found" | "none" | "failed"; at: number; kind?: string; doi?: string;
+  dblp_key?: string; text?: string; stage?: string; checked?: "agrees" | "disagrees" | "unchecked"; lookup_error?: string;
+  verifier?: string; p?: number };
+/** Is there a published version of this preprint? (roadmap 5) */
+export type Published = { status: "confirmed" | "candidate" | "not_found" | "failed"; stage: "" | "vor" | "accepted";
+  checked_at: number; sources: PublishedSource[];
+  target: { dblp_key?: string; doi?: string; title?: string; venue?: string; year?: string; checked?: string } | null };
+/** How the kept record was found (bib.json `match`): code facts only. Absent on older entries and pasted ones. */
+export type MatchConsidered = { key: string; title: string; venue: string; year: string; type: string; preprint: boolean;
+  found_by: string; score: number; authors: "agrees" | "differs" | "unchecked"; why: string; p?: number; verified_by?: string };
+export type Match = { found_by: string; at: number; score?: number | null; authors?: "agrees" | "differs" | "unchecked";
+  settled?: boolean | null; title_from?: string; verifier?: { by: string; p: number }; considered?: MatchConsidered[] };
 export type Paper = Omit<PaperSummary, "bib_status" | "bib_key" | "is_preprint" | "has_upgrade" | "has_candidate"> & {
   abstract: string; url: string;
   bib: { raw: string; status: PaperSummary["bib_status"]; source_url: string; is_preprint: boolean;
-         key?: string; candidate?: DblpHit | null; upgrade?: DblpHit | null; checked_at: number;
-         generated?: boolean; record?: Record<string, any> | null; alternates?: DblpHit[];
-         lookup_error?: string | null; upgrade_error?: string | null; render_warnings?: string[];
+         key?: string; candidate?: DblpHit | null; published?: Published | null; checked_at: number;
+         generated?: boolean; record?: Record<string, any> | null; alternates?: DblpHit[]; match?: Match | null;
+         lookup_error?: string | null; render_warnings?: string[];
          history?: { raw: string; status: string; source_url: string; replaced_at: number }[];
          key_history?: { from: string; to: string; at: number }[];
          // the user's corrections (kept apart from the fetched record) and other versions of the work
@@ -152,7 +165,7 @@ export const api = {
   chatgptAck: () => req<ChatGPTAuth>("POST", "/api/auth/chatgpt/ack"),
   chatgptCancel: () => req<ChatGPTAuth>("POST", "/api/auth/chatgpt/cancel"),
   chatgptLogout: () => req<ChatGPTAuth>("POST", "/api/auth/chatgpt/logout"),
-  health: () => req<{ ok: boolean; library: string; version: string }>("GET", "/api/health"),
+  health: () => req<{ ok: boolean; library: string; version: string; read_only?: boolean; read_only_reason?: string }>("GET", "/api/health"),
   folders: () => req<Folder[]>("GET", "/api/folders"),
   createFolder: (name: string, parent: string | null) => req<Folder>("POST", "/api/folders", { name, parent }),
   updateFolder: (id: string, patch: Partial<Folder>) => req<Folder>("PATCH", `/api/folders/${id}`, patch),
@@ -189,6 +202,7 @@ export const api = {
   bibText: (id: string, preset?: string) => req<string>("GET", `/api/papers/${id}/bib.txt${preset ? `?preset=${preset}` : ""}`, undefined, true),
   renameKey: (id: string, key: string) => req<Paper>("PUT", `/api/papers/${id}/bib/key`, { key }),
   checkUpgrade: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/check-upgrade`),
+  acceptPublished: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/accept-published`),
   acceptDblp: (id: string, key: string) => req<Paper>("POST", `/api/papers/${id}/bib/accept-dblp`, { key }),
   checkAllUpgrades: () => req<{ checked: number }>("POST", "/api/bib/check-upgrades"),
   exportUrl: (folder: string | null) => withToken("/api/export.bib" + (folder ? `?folder=${folder}` : "")),

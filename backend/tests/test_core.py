@@ -223,7 +223,8 @@ def test_import_arxiv_upgrades_to_dblp_and_exports(tmp_path):
     # later the ICCV version appears on dblp
     fake.records["conf/iccv/KirillovMRMRGXW23"] = SAM_ICCV
     m2 = run(service.check_upgrade(L, CFG, meta["id"], client=dclient(fake)))
-    assert m2["bib"]["upgrade"]["key"] == "conf/iccv/KirillovMRMRGXW23"
+    assert m2["bib"]["published"]["target"]["dblp_key"] == "conf/iccv/KirillovMRMRGXW23"
+    assert m2["bib"]["published"]["status"] == "confirmed"
     m3 = run(service.apply_dblp_key(L, CFG, meta["id"], "conf/iccv/KirillovMRMRGXW23", client=dclient(fake)))
     assert not m3["bib"]["is_preprint"] and m3["venue"].startswith("IEEE/CVF International Conference")
     assert [v["record"].get("eprint") for v in m3["bib"]["versions"]] == ["2304.02643"]   # roadmap 7
@@ -250,6 +251,27 @@ def test_upload_pdf_sniffs_arxiv(tmp_path):
     m = run(service.import_pdf(L, CFG, make_pdf(), None, client=c))
     assert m["arxiv_id"] == "2304.02643" and m["title"] == "Segment Anything"
     assert m["bib"]["status"] == "arxiv"
+
+
+def test_offline_upload_keeps_the_title_from_page_one(tmp_path):
+    """A real arXiv PDF: the margin stamp is the largest text on page 1, set sideways and far down the text
+    order. With no network the title and arXiv id come from the PDF, and the lookup says it couldn't ask."""
+    doc = pymupdf.open()
+    p = doc.new_page()
+    p.insert_text((228, 112), "Segment Anything", fontsize=17.2)
+    p.insert_text((238, 180), "Meta AI Research, FAIR", fontsize=12)
+    p.insert_text((72, 260), "We introduce the Segment Anything project. " * 120, fontsize=10)
+    p.insert_text((30, 555), "arXiv:2304.02643v1 [cs.CV] 5 Apr 2023", fontsize=20, rotate=90)
+
+    def offline(req):
+        raise httpx.ConnectError("offline", request=req)
+    L = Library(tmp_path)
+    c = httpx.AsyncClient(transport=httpx.MockTransport(offline))
+    m = run(service.import_pdf(L, CFG, doc.tobytes(), None, client=c))
+    m = L.get(m["id"])
+    assert m["title"] == "Segment Anything" and m["arxiv_id"] == "2304.02643"
+    assert m["id_title"] == "Segment Anything" and m["id_from"]["title"] == "pdf"
+    assert m["bib"]["lookup_error"]  # "couldn't ask", not "not found"
 
 
 def test_doi_on_page_one_is_used_only_if_it_is_this_papers(tmp_path):
@@ -490,3 +512,19 @@ def test_index_is_revalidated(tmp_path, monkeypatch):
     if r.status_code == 200 and "text/html" in r.headers.get("content-type", ""):
         assert r.headers.get("cache-control") == "no-cache"
     server._state.clear()
+
+
+def test_an_arxiv_import_paces_its_pdf_request_like_every_arxiv_request(tmp_path, _paced_without_waiting):
+    clock = _paced_without_waiting
+    asked = []  # (url, fake time) of every arXiv request
+    inner = dclient(FakeDblp({"journals/corr/abs-2304-02643": SAM_CORR}),
+                    {"export.arxiv.org": ARXIV_ATOM, "arxiv.org/pdf/2304.02643": make_pdf()})
+
+    async def handler(req):
+        if "arxiv.org" in req.url.host:
+            asked.append((str(req.url), clock["t"]))
+        return await inner._transport.handle_async_request(req)
+    c = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    run(service.import_query(Library(tmp_path), CFG, "2304.02643", None, client=c))
+    times = [t for _, t in asked]
+    assert len(times) == 2 and times[1] - times[0] >= 3.0, asked
